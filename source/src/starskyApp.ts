@@ -635,6 +635,7 @@ let lastHeavy = 0;
 let lastHk = '';
 let lastPx = 0;
 let retryN = 0;
+let lastConnectStart = 0;
 let lastReplyAt = 0;
 // at most 10 reads on the wire at once: hundreds of parallel pool reads used to choke the node and the tunnel, which looked like a dropped connection
 // Two lanes, so a big background scan can never hold up what you are looking at: light reads (prices, balances, pool state now) always
@@ -687,7 +688,7 @@ async function tryNode(url: string, gen: number): Promise<{ client: xrpl.Client;
   });
 
   await client.connect();
-  const r = await client.request({ command: 'server_info' });
+  const r: any = await Promise.race([client.request({ command: 'server_info' }), new Promise((_, rej) => setTimeout(() => rej(new Error('The node did not answer server_info')), 10000))]).catch(e => { try { client.disconnect().catch(() => {}); } catch {} throw e; });
   return { client, info: (r.result as any).info };
 }
 
@@ -765,12 +766,12 @@ function handleTransaction(ev: any) {
 export async function connectNodes() {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   const myGen = ++connectGen;
+  lastConnectStart = Date.now();
 
   if (st.client) {
-    try {
-      st.client.removeAllListeners();
-      await st.client.disconnect();
-    } catch {}
+    const old = st.client;
+    try { old.removeAllListeners(); } catch {}
+    try { old.disconnect().catch(() => {}); } catch {}   // never wait for a dead socket to close: that wait used to freeze every reconnect
   }
   st.client = null;
   st.status = 'connecting'; Lg.log('network', 'info', 'Connecting to the node');
@@ -3503,6 +3504,15 @@ export function initAutoLock() {
     }
   }, 15000);
 }
+
+// Self-heal: whatever went wrong (a hung close, a lost timer, a tab that slept), if the wallet is unlocked and not online
+// 25 s after the last attempt began, start a fresh attempt. Nobody should have to press Connect.
+setInterval(() => {
+  if (!VAULT || st.status === 'online') return;
+  if (Date.now() - lastConnectStart < 25000) return;
+  retryN = 0; Lg.log('network', 'warn', 'Offline for too long without a running attempt: reconnecting');
+  connectNodes().catch(() => {});
+}, 5000);
 
 // Keep the node connection alive and replace a silently dead one (idle timeouts, sleeping laptops, restarted nodes).
 // A busy node (big pool reads) can be slow to answer a ping while the socket is perfectly fine, so a ping only counts as a failure when
