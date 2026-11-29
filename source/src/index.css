@@ -1541,3 +1541,7 @@ main:has(#vt_root){max-width:none;width:100%}
   .pm-note{font-size:.68rem;margin:.25rem 0}
   .pm-btns button{padding:.6rem .8rem;font-size:.9rem}
 }
+.ppsort{flex:0 0 auto;min-height:2.3rem;align-items:center;padding:.1rem 0 .3rem}
+.ppsort button{flex:0 0 auto;line-height:1.2;padding:.45rem .8rem}
+.ppq,.pphd{flex:0 0 auto}
+.pplist{flex:1 1 auto;min-height:0}
