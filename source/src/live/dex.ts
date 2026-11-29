@@ -203,6 +203,12 @@ function ppOpen() {
   ppList(); void ppVolumes(); setTimeout(() => { try { qi.focus(); } catch { /* ignore */ } }, 50);
 }
 
+function dxFit() {
+  const r = document.querySelector('#dx_head .dxrow') as HTMLElement | null; if (!r) return;
+  (r.style as any).zoom = '1'; const box = r.parentElement && r.parentElement.parentElement ? (document.getElementById('dx_head') as HTMLElement) : null;
+  const avail = box ? box.clientWidth : r.clientWidth, need = r.scrollWidth; if (need > avail && avail > 0) (r.style as any).zoom = String(Math.max(0.45, (avail - 2) / need));
+}
+window.addEventListener('resize', () => dxFit()); (window as any).__dxFit = dxFit;
 /* ---------- loading ---------- */
 export function shell() {
   return `<div class="dx" id="dx">
@@ -546,8 +552,8 @@ function renderHead() {
   const d24 = DX.pc ? DX.pc.ch['24h'] : null;
   const qusd = usdOfQuote();
   // price block: redrawn on every call, even while the pair list is focused (it used to be skipped, which left the old pair's price under the new pair's name)
-  const dyn = `<div class="dxprice"><span class="mono">${p == null ? '–' : fmt(p)}</span> <small>${esc(nm(m.quote))}</small>${qusd != null && p != null ? ` <small class="mut">≈ ${usd(p * qusd)}</small>` : ''}</div>
-     ${d24 ? `<div>${pctHtml(d24.v)}${d24.partial ? '<small class="mut" title="Longer than this market has existed: change since it listed"> *</small>' : ''}<small class="mut"> 24h</small></div>` : ''}`;
+  const dyn = `<div class="dxrow"><div class="dxprice"><span class="mono">${p == null ? '–' : fmt(p)}</span> <small>${esc(nm(m.quote))}</small>${qusd != null && p != null ? ` <small class="mut">≈ ${usd(p * qusd)}</small>` : ''}</div>
+     ${d24 ? `<div class="dx24">${pctHtml(d24.v)}${d24.partial ? '<small class="mut" title="Longer than this market has existed: change since it listed"> *</small>' : ''}<small class="mut"> 24h</small></div>` : ''}</div>`;
   const dynEl = document.getElementById('dx_hdyn') as any;
   setHtml(
     'dx_head',
@@ -558,6 +564,7 @@ function renderHead() {
      <button class="sm ghost dxshare" title="Share to Social" aria-label="Share to Social" onclick="window.dx.share()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v14"/></svg></button>
      <span class="dxbrk"></span><span class="mut dxnote">${DX.cd && DX.cd.note ? esc(DX.cd.note) : ''}</span>`
   );
+  dxFit(); setTimeout(dxFit, 60);
 }
 function renderTools() {
   setHtml(

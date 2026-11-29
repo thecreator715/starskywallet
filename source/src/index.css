@@ -1493,6 +1493,7 @@ main:has(#tkpg){max-width:none}
 #dx_head>.dxshare{order:3;padding:.4rem .5rem}
 #dx_head>.dxbrk{display:block;order:4;flex:0 0 100%;height:0}
 #dx_head #dx_hdyn>*{order:5}
+#dx_head .dxrow{flex:0 0 100%}
 #dx_head>div[style*="flex:1"]{display:none}
 #dx_head>.dxnote{order:7}
 }
@@ -1520,3 +1521,5 @@ main:has(#vt_root){max-width:none;width:100%}
 .ppr{display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left;padding:.55rem .65rem;border-radius:.7rem;border:1px solid transparent;background:rgba(255,255,255,.03);color:inherit;cursor:pointer;width:100%}
 .ppr:hover,.ppr.on{border-color:rgba(0,255,140,.4);background:rgba(0,255,140,.06)}
 .ppn,.ppv{display:grid;gap:.1rem}.ppv{text-align:right;white-space:nowrap}.ppn small,.ppv small{font-size:.72rem}.ppn b{font-size:1rem}
+
+.dxrow{display:flex;align-items:baseline;flex-wrap:nowrap;gap:.6rem;white-space:nowrap;width:max-content;max-width:none}
