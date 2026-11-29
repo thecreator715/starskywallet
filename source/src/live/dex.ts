@@ -151,6 +151,58 @@ const balOf = (a: Asset): number => {
 };
 const hasLine = (a: Asset) => isNative(a) || (DX.bal && DX.bal.lines.some((x: any) => x.currency === a.c && x.account === a.i));
 
+
+/* ---------- pair picker: search, balances, sort by volume / 24h / liquidity ---------- */
+const PP: any = { q: '', sort: 'liq', vol: new Map<string, number | null>(), busy: false };
+function ppRows() {
+  const snap: any = DX.tok && DX.tok.now, rows: any[] = DX.tok ? DX.tok.rows : [];
+  return DX.markets.map((x: M.Market) => {
+    const s = snap && x.pool ? snap.pools.find((p: any) => p.account === x.pool!.account) : null, pxa = snap && x.pool ? snap.px.get(akey(x.pool.a)) : null;
+    const tvlN = s && pxa != null ? s.ra * pxa * 2 : null, tvl = tvlN != null && snap.usdPerNative != null ? tvlN * snap.usdPerNative : null;
+    const br = rows.find(r => r.key === akey(x.base));
+    return { x, id: x.id, label: x.label, tvl, chg: br ? br.chg['24h'] : null, vol: PP.vol.get(x.id) ?? null, bb: DX.bal ? balOf(x.base) : null, qb: DX.bal ? balOf(x.quote) : null };
+  });
+}
+function ppList() {
+  const el = document.getElementById('pp_list'); if (!el) return;
+  const q = PP.q.trim().toLowerCase(), k = PP.sort;
+  const r = ppRows().filter((o: any) => !q || o.label.toLowerCase().includes(q));
+  const num = (v: any) => (v == null || !isFinite(v) ? -Infinity : v);
+  const key = (o: any) => (k === 'vol' ? o.vol : k === 'chg' ? o.chg : k === 'bal' ? (o.bb || 0) + (o.qb || 0) : o.tvl);
+  if (k === 'az') r.sort((a: any, b: any) => a.label.localeCompare(b.label)); else r.sort((a: any, b: any) => num(key(b)) - num(key(a)));
+  const shown = r.slice(0, 120);
+  el.innerHTML = shown.length ? shown.map((o: any) => `<button class="ppr ${o.id === DX.mid ? 'on' : ''}" onclick="window.dx.pairPick('${esc(o.id)}')"><span class="ppn"><b>${esc(o.label)}</b>${o.x.pool ? '' : '<small class="mut">order book</small>'}<small class="mut">${o.bb != null ? 'You hold ' + fmt(o.bb, 4) + ' ' + esc(nm(o.x.base)) + ' · ' + fmt(o.qb, 4) + ' ' + esc(nm(o.x.quote)) : 'Connect a wallet to see balances'}</small></span><span class="ppv"><span>${o.chg != null ? pctHtml(o.chg) : '<span class="mut">–</span>'}</span><small class="mut">Vol ${o.vol != null ? usd(o.vol) : PP.busy ? '…' : '–'}</small><small class="mut">Liq ${o.tvl != null ? usd(o.tvl) : '–'}</small></span></button>`).join('') + (r.length > shown.length ? `<div class="mut" style="text-align:center;padding:.5rem">Showing ${shown.length} of ${r.length}. Type to narrow the list.</div>` : '') : '<div class="mut" style="text-align:center;padding:1.2rem">No pair matches that search.</div>';
+}
+async function ppVolumes() {
+  if (PP.busy) return; PP.busy = true; ppList();
+  try {
+    const snap: any = DX.tok && DX.tok.now;
+    const rows = ppRows().filter((o: any) => o.x.pool).sort((a: any, b: any) => (b.tvl || 0) - (a.tvl || 0)).slice(0, 14);
+    await Promise.all(rows.map(async (o: any) => {
+      try {
+        const v = await cached('ppv' + o.id, 60000, async () => {
+          const tr = (await M.trades(o.x, 200).catch(() => [])) as M.Trade[]; const qpx = isNative(o.x.quote) ? 1 : snap && snap.px.get(akey(o.x.quote));
+          if (qpx == null || !snap || snap.usdPerNative == null) return null;
+          return tr.filter(t => (t.kind === 'buy' || t.kind === 'sell') && Date.now() - t.ms < 86400e3).reduce((a, t) => a + t.quote, 0) * qpx * snap.usdPerNative;
+        });
+        PP.vol.set(o.id, v);
+      } catch { /* leave blank */ }
+    }));
+  } finally { PP.busy = false; ppList(); }
+}
+function ppKey(e: KeyboardEvent) { if (e.key === 'Escape') ppClose(); }
+function ppClose() { const e = document.getElementById('pp_ov'); if (e) e.remove(); document.removeEventListener('keydown', ppKey); }
+function ppOpen() {
+  ppClose(); PP.q = '';
+  const ov = document.createElement('div'); ov.id = 'pp_ov'; ov.className = 'ppov';
+  ov.onclick = e => { if (e.target === ov) ppClose(); };
+  const chips = [['liq', 'Liquidity'], ['vol', 'Volume 24h'], ['chg', '24h change'], ['bal', 'My balance'], ['az', 'A–Z']];
+  ov.innerHTML = `<div class="ppbox"><div class="pphd"><b>Choose a pair</b><button class="sm ghost" onclick="window.dx.pairClose()">✕</button></div><input id="pp_q" class="ppq" placeholder="Search pairs, e.g. BTCZ or LUMA" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="ppsort" id="pp_sort">${chips.map(([k, l]) => `<button class="sm ${PP.sort === k ? 'pri' : 'ghost'}" data-k="${k}" onclick="window.dx.pairSort('${k}')">${l}</button>`).join('')}</div><div id="pp_list" class="pplist"></div></div>`;
+  document.body.appendChild(ov); document.addEventListener('keydown', ppKey);
+  const qi = document.getElementById('pp_q') as HTMLInputElement; qi.oninput = () => { PP.q = qi.value; ppList(); };
+  ppList(); void ppVolumes(); setTimeout(() => { try { qi.focus(); } catch { /* ignore */ } }, 50);
+}
+
 /* ---------- loading ---------- */
 export function shell() {
   return `<div class="dx" id="dx">
@@ -496,20 +548,14 @@ function renderHead() {
   // price block: redrawn on every call, even while the pair list is focused (it used to be skipped, which left the old pair's price under the new pair's name)
   const dyn = `<div class="dxprice"><span class="mono">${p == null ? '–' : fmt(p)}</span> <small>${esc(nm(m.quote))}</small>${qusd != null && p != null ? ` <small class="mut">≈ ${usd(p * qusd)}</small>` : ''}</div>
      ${d24 ? `<div>${pctHtml(d24.v)}${d24.partial ? '<small class="mut" title="Longer than this market has existed: change since it listed"> *</small>' : ''}<small class="mut"> 24h</small></div>` : ''}`;
-  const cur = document.querySelector('#dx_head .dxsel') as HTMLSelectElement | null, dynEl = document.getElementById('dx_hdyn') as any;
-  if (cur && dynEl && document.activeElement === cur) {   // pair list is open: never rebuild it (price ticks used to close it), but still refresh the price and keep the choice shown
-    if (dynEl.__h !== dyn) { dynEl.innerHTML = dyn; dynEl.__h = dyn; const hh = document.getElementById('dx_head') as any; if (hh) hh.__h = ''; }
-    if (cur.value !== DX.mid) cur.value = DX.mid;
-    return;
-  }
-  const opts = DX.markets.map((x: M.Market) => `<option value="${esc(x.id)}" ${x.id === DX.mid ? 'selected' : ''}>${esc(x.id === DX.mid ? m.label : x.label)}${x.pool ? '' : ' (book)'}</option>`).join('');
+  const dynEl = document.getElementById('dx_hdyn') as any;
   setHtml(
     'dx_head',
-    `<select class="dxsel" onchange="window.dx.pick(this.value)">${opts}</select>
+    `<button class="dxpb" title="Choose a pair" onclick="window.dx.pairOpen()"><b>${esc(m.label)}</b><span>▾</span></button>
      <button class="sm ghost" title="Flip base and quote" onclick="window.dx.flip()">⇄</button>
      <span id="dx_hdyn" style="display:contents">${dyn}</span>
      <div style="flex:1"></div>
-     <button class="sm ghost" title="Post this chart and the token data to Social" onclick="window.dx.share()">Share to Social</button>
+     <button class="sm ghost dxshare" title="Share to Social" aria-label="Share to Social" onclick="window.dx.share()"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v14"/></svg></button>
      <span class="dxbrk"></span><span class="mut dxnote">${DX.cd && DX.cd.note ? esc(DX.cd.note) : ''}</span>`
   );
 }
@@ -1075,6 +1121,10 @@ export const api: any = {
     const m = DX.markets.find((x: M.Market) => akey(x.base) === k && isNative(x.quote)) || DX.markets.find((x: M.Market) => akey(x.base) === k) || DX.markets.find((x: M.Market) => akey(x.quote) === k);
     return m ? m.id : '';
   },
+  pairOpen() { ppOpen(); },
+  pairClose() { ppClose(); },
+  pairSort(k: string) { PP.sort = k; document.querySelectorAll('#pp_sort button').forEach((b: any) => { const on = b.getAttribute('data-k') === k; b.classList.toggle('pri', on); b.classList.toggle('ghost', !on); }); ppList(); },
+  pairPick(id: string) { ppClose(); (window as any).dx.pick(id); },
   pick(id: string) {
     try { (document.activeElement as HTMLElement | null)?.blur?.(); } catch { /* ignore */ }
     (DX as any).picked = true; DX.mid = id;

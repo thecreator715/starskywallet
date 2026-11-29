@@ -1488,12 +1488,12 @@ main:has(#tkpg){max-width:none}
 .dxbrk{display:none}
 @media(max-width:700px){
 #dx_head{flex-wrap:wrap;gap:.45rem}
-#dx_head>.dxsel{order:1;flex:1 1 0;min-width:0;max-width:52%}
+#dx_head>.dxpb{order:1;flex:1 1 0;min-width:0}
 #dx_head>button[onclick*="flip"]{order:2}
-#dx_head>button[onclick*="share"]{order:3;margin-left:auto;white-space:nowrap;padding:.4rem .6rem;font-size:.74rem}
+#dx_head>.dxshare{order:3;padding:.4rem .5rem}
 #dx_head>.dxbrk{display:block;order:4;flex:0 0 100%;height:0}
-#dx_head>.dxprice{order:5}
-#dx_head>div:not(.dxprice){order:6}
+#dx_head #dx_hdyn>*{order:5}
+#dx_head>div[style*="flex:1"]{display:none}
 #dx_head>.dxnote{order:7}
 }
 .brbox{padding:.6rem .75rem;border:1px solid rgba(0,255,140,.25);border-radius:.7rem;background:rgba(0,255,140,.04);font-size:.86rem;display:grid;gap:.2rem}
@@ -1506,3 +1506,17 @@ main:has(#ld_root){max-width:none;width:100%}
 
 main:has(#sc_root){max-width:none;width:100%}
 main:has(#vt_root){max-width:none;width:100%}
+
+.dxpb{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem .8rem;border-radius:.8rem;border:1px solid rgba(120,110,255,.35);background:rgba(20,16,50,.7);color:inherit;font-size:1rem;cursor:pointer;min-width:9rem}
+.dxpb span{opacity:.7}
+.dxshare{display:inline-flex;align-items:center;justify-content:center}
+.ppov{position:fixed;inset:0;z-index:9999;background:rgba(3,2,14,.72);backdrop-filter:blur(3px);display:flex;align-items:flex-start;justify-content:center;padding:4vh .6rem}
+.ppbox{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;gap:.6rem;padding:.9rem;border-radius:1rem;border:1px solid rgba(120,110,255,.4);background:linear-gradient(180deg,#171238,#0c0a22);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.pphd{display:flex;align-items:center;justify-content:space-between}
+.ppq{width:100%;padding:.65rem .8rem;border-radius:.7rem;font-size:1rem}
+.ppsort{display:flex;gap:.35rem;overflow-x:auto;padding-bottom:.15rem}
+.ppsort button{white-space:nowrap}
+.pplist{overflow-y:auto;display:grid;gap:.3rem;min-height:8rem}
+.ppr{display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left;padding:.55rem .65rem;border-radius:.7rem;border:1px solid transparent;background:rgba(255,255,255,.03);color:inherit;cursor:pointer;width:100%}
+.ppr:hover,.ppr.on{border-color:rgba(0,255,140,.4);background:rgba(0,255,140,.06)}
+.ppn,.ppv{display:grid;gap:.1rem}.ppv{text-align:right;white-space:nowrap}.ppn small,.ppv small{font-size:.72rem}.ppn b{font-size:1rem}
