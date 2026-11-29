@@ -1523,3 +1523,21 @@ main:has(#vt_root){max-width:none;width:100%}
 .ppn,.ppv{display:grid;gap:.1rem}.ppv{text-align:right;white-space:nowrap}.ppn small,.ppv small{font-size:.72rem}.ppn b{font-size:1rem}
 
 .dxrow{display:flex;align-items:baseline;flex-wrap:nowrap;gap:.6rem;white-space:nowrap;width:max-content;max-width:none}
+
+/* swap / action review: fit a phone screen, scroll if it still doesn't, keep buttons in view */
+.modal .card:has(.pm){max-height:calc(100dvh - 1.5rem);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;display:flex;flex-direction:column}
+.modal:has(.pm){align-items:center}
+.pm-btns{position:sticky;bottom:0;padding:.6rem 0 .1rem;background:linear-gradient(180deg,transparent,rgba(12,8,30,.97) 35%)}
+@media (max-width:700px){
+  .modal:has(.pm){padding:.5rem}
+  .modal .card:has(.pm){padding:.8rem;width:calc(100vw - 1rem)}
+  .pm-h{font-size:.95rem;margin-bottom:.45rem}
+  .pm-flow,.pm-hero{padding:.55rem .7rem;font-size:.92rem}
+  .pm-flow b,.pm-hero b{font-size:1.05rem}
+  .pm-grid{margin:.5rem 0}
+  .pm-r{padding:.3rem .6rem;font-size:.76rem;gap:.6rem}
+  .pm-r i{display:none}
+  .pm-warn{padding:.4rem .6rem;font-size:.74rem;margin:.35rem 0}
+  .pm-note{font-size:.68rem;margin:.25rem 0}
+  .pm-btns button{padding:.6rem .8rem;font-size:.9rem}
+}
