@@ -6,6 +6,7 @@ import * as M from './market.ts';
 import { Asset, akey, esc, fmt, hexName, rippleToMs, short, usd, ago } from './util.ts';
 import { cached, pool as poolMap, tryReq, info } from './chain.ts';
 import * as NP from './nftplus.ts';
+import * as Rd from './rnft.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const setHtml = (id: string, h: string) => {
@@ -638,7 +639,7 @@ export function marketShell() {
     <div class="nmh"><h3>Latest NFTs</h3><small class="mut">newest mints on the network</small></div><div id="nm_new" class="nf5"></div>
     <div class="card" style="margin-top:1.4rem">
       <div class="row nmtb" style="gap:.45rem;flex-wrap:nowrap;align-items:center;overflow-x:auto;padding-bottom:.2rem">
-        <div class="seg" id="nm_tabs" style="flex:none">${[['items', 'All NFTs'], ['collections', 'Collections'], ['activity', 'Sales & activity']].map(([k, l]) => `<button data-k="${k}" class="${NF.tab === k ? 'on' : ''}" onclick="window.nm.tab('${k}')">${l}</button>`).join('')}</div>
+        <div class="seg" id="nm_tabs" style="flex:none">${[['items', 'All NFTs'], ['collections', 'Collections'], ['activity', 'Sales & activity'], ['redeem', 'Redeemable']].map(([k, l]) => `<button data-k="${k}" class="${NF.tab === k ? 'on' : ''}" onclick="window.nm.tab('${k}')">${l}</button>`).join('')}</div>
         <input id="nm_q" placeholder="Search name, collection, ID, owner" value="${esc(NF.q)}" oninput="window.nm.search(this.value)" style="flex:1 1 11rem;min-width:9rem">
         <span id="nm_flt" style="display:contents">
           <select id="nm_st" title="Status" onchange="window.nm.fl('st',this.value)" style="flex:none">${[['all', 'All items'], ['listed', 'Listed'], ['unlisted', 'Not listed'], ['mine', 'Mine'], ['fav', 'Favorites']].map(([k, t]) => `<option value="${k}" ${NF.st === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -709,7 +710,7 @@ function paintMarket() {
     ['Volume 24h', vol ? fmt(vol) + ' ' + nat() : '–', vol ? usdTxt(vol) : ''],
   ].map(([k, v, s]) => `<div class="tile kvt"><div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.78rem">${s}</div></div>`).join(''));
   paintHero();
-  if (!items.length) { setHtml('nm_four', ''); setHtml('nm_cols', ''); setHtml('nm_new', ''); setHtml('nm_list', ''); setHtml('nm_pager', ''); return; }
+  if (!items.length && NF.tab !== 'redeem') { setHtml('nm_four', ''); setHtml('nm_cols', ''); setHtml('nm_new', ''); setHtml('nm_list', ''); setHtml('nm_pager', ''); return; }
   const ranked = items.slice().sort((a, b) => { const x = listingOf(a.id), y = listingOf(b.id); return (y ? priceN(y.amt) ?? 0 : -1) - (x ? priceN(x.amt) ?? 0 : -1) || b.serial - a.serial; });
   setHtml('nm_four', ranked.filter(i => i.id !== NF.feat).slice(0, 4).map(card).join(''));
   setHtml('nm_cols', cols.slice().sort((a, b) => (b.vol - a.vol) || b.list.length - a.list.length).slice(0, 6).map(colCard).join('') || '<div class="mut">No collections yet.</div>');
@@ -736,6 +737,8 @@ function paintMarket() {
     const l = cols.filter(c => !q || c.name.toLowerCase().includes(q)).sort((a, b) => { const x = kf(a), y = kf(b); return (x < y ? -1 : x > y ? 1 : 0) * cd || (b.vol - a.vol) || b.list.length - a.list.length; });
     setHtml('nm_list', NF.view === 'grid' ? `<div class="nf6 nfgrid">${l.map(colCard).join('')}</div>` : `<div style="overflow:auto"><table class="dxt nmtab"><colgroup><col style="width:3.6rem"><col style="width:24%"><col span="8"></colgroup><thead><tr><th></th>${[['name', 'Collection', ''], ['items', 'Items', 'r'], ['owners', 'Owners', 'r'], ['listed', 'Listed', 'r'], ['floor', 'Floor', 'r'], ['avg', 'Avg listed', 'r'], ['top', 'Top holder', 'r'], ['sales', 'Sales', 'r'], ['vol', 'Volume', 'r']].map(([k, t, c]) => `<th class="${c}" style="cursor:pointer;user-select:none" title="Double-click to sort" ondblclick="window.nm.cs('${k}')">${t}${NF.csort === k ? (NF.cdir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead><tbody>${l.map(c => `<tr class="clk" onclick="window.nm.coll('${esc(c.k)}')"><td style="width:3.4rem">${img(c.cover, 'sm')}</td><td><b>${esc(c.name)}</b><br><small class="mut mono">${esc(sh(c.list[0].issuer))}</small></td><td class="r">${c.list.length}</td><td class="r">${c.owners}</td><td class="r">${c.listed}</td><td class="r">${c.floor != null ? fmt(c.floor) + ' ' + nat() : '–'}</td><td class="r">${c.avg != null ? fmt(c.avg) : '–'}</td><td class="r">${(c.top * 100).toFixed(0)}%</td><td class="r">${c.sales}</td><td class="r">${c.vol ? fmt(c.vol) + ' ' + nat() : '–'}</td></tr>`).join('')}</tbody></table></div>`);
     pager = `<span class="mut">${l.length} collection${l.length === 1 ? '' : 's'}</span>`;
+  } else if (NF.tab === 'redeem') {
+    Rd.mount(paintMarket); { const ae = document.activeElement as HTMLElement | null; if (!(ae && /^(INPUT|SELECT)$/.test(ae.tagName) && ae.closest('#nm_list'))) setHtml('nm_list', Rd.html()); } pager = '';
   } else {
     setHtml('nm_list', `<div style="overflow:auto">${actTable(NF.act.slice(0, 200))}</div>`);
   }

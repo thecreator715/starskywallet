@@ -1,0 +1,106 @@
+// Redeemable NFTs: design a PNG card, mint it as NFTs, and lock tokens behind each one. Burning a card pays out its tokens.
+// The tokens sit in an escrow wallet run by the control panel operator (custody, not a smart contract).
+import { ctx } from './ctx.ts';
+import { esc, fmt, hexName } from './util.ts';
+import { opGet } from './oproots.ts';
+import { ipfsAdd } from './nft.ts';
+
+const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
+const hex = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+const THEMES: [string, string, string, string][] = [['Aurora', '#34f5a4', '#7c6cff', '#0a0d1f'], ['Sunset', '#ff9a4d', '#ff4d8d', '#1d0b17'], ['Ocean', '#4dd2ff', '#3a6bff', '#06142b'], ['Gold', '#ffd45e', '#ff9d2e', '#1a1405'], ['Rose', '#ff7ab8', '#b06cff', '#1b0a22'], ['Mint', '#7dffc4', '#2fd6a3', '#04180f']];
+const D: any = { title: 'Gift card', line: 'Burn this NFT to claim the tokens inside.', foot: 'Redeemable on LUMA', theme: 0, c1: THEMES[0][1], c2: THEMES[0][2], bg: THEMES[0][3], tok: 'native', amt: '10', qty: '1' };
+let TAB: 'create' | 'redeem' = 'create', INFO: any = null, MINE: any[] = [], OWN: any[] = [], BUSY = '', LOG = '', PREV = '', toks: Array<{ k: string; name: string; cur: string; iss: string; bal: number }> = [], loaded = false, PT: any = 0;
+const rr = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+
+export interface CardData { title: string; line: string; foot: string; c1: string; c2: string; bg: string; amount: string; token: string }
+/** the 1200x675 PNG card: colors and every text on it come from the form */
+export async function drawCard(d: CardData): Promise<Blob> {
+  const W = 1200, H = 675, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d') as CanvasRenderingContext2D, F = '-apple-system, "SF Pro Display", Inter, "Segoe UI", Helvetica, Arial, sans-serif';
+  c.fillStyle = d.bg; c.fillRect(0, 0, W, H);
+  for (const [x, y, r, col] of [[1050, 80, 520, d.c2 + '66'], [120, 640, 480, d.c1 + '44'], [980, 600, 380, d.c1 + '30']] as const) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 80; i++) { c.fillStyle = `rgba(255,255,255,${(0.08 + rnd() * 0.35).toFixed(2)})`; c.beginPath(); c.arc(rnd() * W, rnd() * H, rnd() * 1.6 + 0.3, 0, 7); c.fill(); }
+  rr(c, 40, 40, W - 80, H - 80, 36); c.fillStyle = 'rgba(8,10,28,.55)'; c.fill(); c.lineWidth = 2; const sg = c.createLinearGradient(40, 40, W, H); sg.addColorStop(0, d.c1 + 'cc'); sg.addColorStop(1, d.c2 + 'cc'); c.strokeStyle = sg; c.stroke();
+  c.textBaseline = 'middle'; c.fillStyle = d.c1; c.beginPath(); c.arc(100, 106, 15, 0, 7); c.fill(); c.beginPath(); c.arc(100, 106, 27, 0, 7); c.lineWidth = 4; c.strokeStyle = d.c2; c.stroke();
+  c.fillStyle = '#f2f4ff'; c.font = `800 28px ${F}`; c.fillText('STARSKY', 142, 98); c.fillStyle = '#9aa3d0'; c.font = `500 18px ${F}`; c.fillText('Redeemable NFT', 142, 126);
+  const fit = (t: string, px: number, max: number, wt = 800) => { let s = px; c.font = `${wt} ${s}px ${F}`; while (c.measureText(t).width > max && s > 22) { s -= 2; c.font = `${wt} ${s}px ${F}`; } return t; };
+  c.fillStyle = '#fff'; c.fillText(fit(d.title || 'Redeemable NFT', 78, W - 160), 80, 235);
+  const amt = d.amount + ' ' + d.token, g2 = c.createLinearGradient(80, 290, 800, 420); g2.addColorStop(0, d.c1); g2.addColorStop(1, d.c2); c.fillStyle = g2; c.fillText(fit(amt, 128, W - 160), 80, 355);
+  c.fillStyle = '#c9d0f5'; c.fillText(fit(d.line, 30, W - 160, 600), 80, 470);
+  rr(c, 80, 520, 330, 56, 28); c.fillStyle = d.c1 + '26'; c.fill(); c.strokeStyle = d.c1; c.lineWidth = 2; c.stroke(); c.fillStyle = d.c1; c.font = `800 22px ${F}`; c.fillText('BURN TO CLAIM', 110, 549);
+  c.textAlign = 'right'; c.fillStyle = '#9aa3d0'; c.font = `600 22px ${F}`; c.fillText(fit(d.foot, 22, 560, 600), W - 80, 626); c.textAlign = 'left';
+  return await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('Could not draw the image.'))), 'image/png'));
+}
+const cardOf = (): CardData => { const t = toks.find(x => x.k === D.tok); return { title: D.title, line: D.line, foot: D.foot, c1: D.c1, c2: D.c2, bg: D.bg, amount: String(+D.amt || 0), token: t ? t.name : ctx.native() }; };
+async function preview() { try { const b = await drawCard(cardOf()); if (PREV) URL.revokeObjectURL(PREV); PREV = URL.createObjectURL(b); const i = document.getElementById('rd_pv') as HTMLImageElement | null; if (i) i.src = PREV; } catch { /* canvas unavailable */ } }
+const sched = () => { clearTimeout(PT); PT = setTimeout(preview, 120); };
+async function loadToks() {
+  const me = ctx.account(); if (!me) return; const out: typeof toks = [{ k: 'native', name: ctx.native(), cur: '', iss: '', bal: 0 }];
+  try { const r = await ctx.req('account_info', { account: me, ledger_index: 'validated' }); out[0].bal = Number(r.account_data.Balance) / 1e6; } catch { /* ignore */ }
+  try { const r = await ctx.req('account_lines', { account: me, limit: 400 }); for (const l of r.lines || []) if (+l.balance > 0) out.push({ k: l.currency + '|' + l.account, name: hexName(l.currency), cur: l.currency, iss: l.account, bal: +l.balance }); } catch { /* ignore */ }
+  toks = out;
+}
+async function load() {
+  const me = ctx.account();
+  try { const r = await opGet('/api/public/rnft' + (me ? '?addr=' + encodeURIComponent(me) : '')); INFO = r.j && r.j.ok ? r.j : { ok: false, error: (r.j && r.j.error) || 'status ' + r.s }; MINE = (INFO.mine || []); } catch (e: any) { INFO = { ok: false, error: String(e.message || e) }; }
+  if (me) { try { const ids: any[] = []; let marker: any; for (let p = 0; p < 5; p++) { const r = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); ids.push(...(r.account_nfts || [])); marker = r.marker; if (!marker) break; }
+      const q = ids.map(x => x.NFTokenID).slice(0, 400); const r = q.length ? await opGet('/api/public/rnft?ids=' + q.join(',')) : { j: { backed: {} } }; const b = (r.j && r.j.backed) || {}; OWN = q.filter(i => b[i] && b[i].state === 'live').map(i => ({ id: i, ...b[i] })); } catch { OWN = []; } }
+  await loadToks(); loaded = true;
+}
+const log = (m: string) => { LOG = m; const e = document.getElementById('rd_log'); if (e) e.textContent = m; };
+const batchRow = (b: any) => `<div class="row" style="gap:.6rem;align-items:center;flex-wrap:wrap;padding:.5rem 0;border-top:1px solid var(--line,#2a2f4a)"><b>${esc(b.name || 'Redeemable NFT')}</b><span class="mut">${fmt(+b.amount)} ${esc(b.token)} each</span><span class="mut">${b.registered}/${b.qty} backed · ${b.redeemed} redeemed</span>${b.registered < b.qty ? `<button class="sm" onclick="window.rd.finish('${b.id}')">Finish minting</button>` : ''}</div>`;
+export function html(): string {
+  if (!ctx.account()) return '<div class="card" style="margin-top:.8rem">Open a wallet to create or redeem NFTs.</div>';
+  const seg = `<div class="seg" style="margin:.2rem 0 .8rem">${([['create', 'Create'], ['redeem', 'Redeem']] as const).map(([k, l]) => `<button class="${TAB === k ? 'on' : ''}" onclick="window.rd.tab('${k}')">${l}${k === 'redeem' && OWN.length ? ` (${OWN.length})` : ''}</button>`).join('')}</div>`;
+  const note = INFO && INFO.ok === false ? `<div class="card" style="border-color:#ff6b6b;margin-bottom:.6rem">The control panel did not answer: ${esc(INFO.error || '')}</div>` : '';
+  if (TAB === 'redeem') return `<div style="margin-top:.8rem">${seg}${note}<div class="card"><h3 style="margin:0 0 .3rem">Redeem</h3><div class="mut" style="margin-bottom:.6rem">Burning one of your redeemable NFTs sends you the tokens locked behind it. This cannot be undone.</div>${!loaded ? '<div class="mut">Loading…</div>' : OWN.length ? OWN.map(n => `<div class="row" style="gap:.6rem;align-items:center;flex-wrap:wrap;padding:.5rem 0;border-top:1px solid var(--line,#2a2f4a)"><b>${esc(n.name || 'Redeemable NFT')}</b><span style="color:${esc(n.color || '#34f5a4')}">${fmt(+n.amount)} ${esc(n.token)}</span><span class="mut">${esc(n.id.slice(0, 10))}…</span><span style="flex:1"></span><button class="pri acc sm" ${BUSY ? 'disabled' : ''} onclick="window.rd.redeem('${n.id}')">Burn and claim</button></div>`).join('') : '<div class="mut">You hold no redeemable NFTs.</div>'}<div id="rd_log" class="mut" style="margin-top:.5rem">${esc(LOG)}</div></div></div>`;
+  const t = toks.find(x => x.k === D.tok), total = (+D.amt || 0) * (+D.qty || 0);
+  const inp = (id: string, l: string, v: string, extra = '') => `<label class="mut" style="display:block;margin-top:.5rem">${l}<input id="${id}" value="${esc(v)}" style="width:100%" oninput="window.rd.set('${id.slice(3)}',this.value)" ${extra}></label>`;
+  return `<div style="margin-top:.8rem">${seg}${note}<div class="row" style="gap:1rem;align-items:flex-start;flex-wrap:wrap">
+    <div class="card" style="flex:1 1 20rem;min-width:16rem"><h3 style="margin:0 0 .2rem">Create redeemable NFTs</h3><div class="mut">Each NFT is a PNG card with tokens locked behind it. Whoever burns the NFT receives the tokens.</div>
+      <label class="mut" style="display:block;margin-top:.5rem">Token<select id="rd_tok" style="width:100%" onchange="window.rd.set('tok',this.value)">${toks.map(x => `<option value="${esc(x.k)}" ${x.k === D.tok ? 'selected' : ''}>${esc(x.name)}${x.bal ? ' · ' + fmt(x.bal) : ''}</option>`).join('')}</select></label>
+      <div class="row" style="gap:.5rem">${inp('rd_amt', 'Tokens per NFT', D.amt, 'inputmode="decimal"')}${inp('rd_qty', 'How many NFTs', D.qty, 'inputmode="numeric"')}</div>
+      <div class="mut" style="margin-top:.3rem">You lock <b>${fmt(total)} ${esc(t ? t.name : ctx.native())}</b> in total${INFO && INFO.maxQty ? ` (up to ${INFO.maxQty} NFTs)` : ''}.</div>
+      <div style="margin-top:.6rem"><div class="mut">Color</div><div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.25rem">${THEMES.map((th, i) => `<button class="sm ${D.theme === i ? 'pri' : 'ghost'}" title="${th[0]}" onclick="window.rd.theme(${i})"><span style="display:inline-block;width:.9rem;height:.9rem;border-radius:50%;vertical-align:-2px;background:linear-gradient(135deg,${th[1]},${th[2]})"></span> ${th[0]}</button>`).join('')}</div>
+      <div class="row" style="gap:.6rem;margin-top:.4rem;align-items:center"><label class="mut">Main <input type="color" style="width:3rem;height:2rem;padding:0;border:0;background:none" id="rd_c1" value="${D.c1}" oninput="window.rd.set('c1',this.value)"></label><label class="mut">Second <input type="color" style="width:3rem;height:2rem;padding:0;border:0;background:none" id="rd_c2" value="${D.c2}" oninput="window.rd.set('c2',this.value)"></label><label class="mut">Background <input type="color" style="width:3rem;height:2rem;padding:0;border:0;background:none" id="rd_bg" value="${D.bg}" oninput="window.rd.set('bg',this.value)"></label></div></div>
+      ${inp('rd_title', 'Title', D.title, 'maxlength="40"')}${inp('rd_line', 'Message', D.line, 'maxlength="70"')}${inp('rd_foot', 'Footer', D.foot, 'maxlength="50"')}
+      <div class="row" style="gap:.5rem;margin-top:.8rem;align-items:center"><button class="pri acc" ${BUSY ? 'disabled' : ''} onclick="window.rd.create()">${BUSY ? 'Working…' : 'Mint and lock tokens'}</button><span id="rd_log" class="mut">${esc(LOG)}</span></div></div>
+    <div class="card" style="flex:1 1 20rem;min-width:16rem"><div class="mut" style="margin-bottom:.4rem">Live preview</div><img id="rd_pv" src="${PREV}" alt="Card preview" style="width:100%;border-radius:14px;display:block">
+      <div class="mut" style="margin-top:.7rem;font-size:.82rem">The tokens are held by the control panel operator in an escrow wallet and paid out once per NFT when it is burned.</div></div></div>
+    ${MINE.length ? `<div class="card" style="margin-top:.8rem"><h3 style="margin:0 0 .3rem">My batches</h3>${MINE.map(batchRow).join('')}</div>` : ''}</div>`;
+}
+let loading = false;
+let repaint: () => void = () => {};
+const re = () => repaint();
+const post = async (p: string, b: any) => (await opGet(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) })).j;
+const retry = async (p: string, b: any) => { let last: any; for (let i = 0; i < 10; i++) { last = await post(p, b); if (last && last.ok) return last; if (!/not validated|try again/i.test(String(last && last.error))) break; await new Promise(r => setTimeout(r, 2500)); } throw new Error((last && last.error) || 'The control panel did not answer.'); };
+const mintN = async (uri: string, n: number) => { for (let i = 0; i < n; i++) { log(`Minting ${i + 1} of ${n}…`); const r = await ctx.submit({ TransactionType: 'NFTokenMint', Account: ctx.account(), NFTokenTaxon: 0, Flags: 8, TransferFee: 0, URI: hex(uri) }); if (!r.ok) throw new Error('Mint was rejected: ' + r.msg); } };
+async function guard(fn: () => Promise<void>) { if (BUSY) return; BUSY = 'x'; re(); try { await fn(); } catch (e: any) { log(String(e.message || e)); ctx.toast(String(e.message || e), true); } BUSY = ''; await load(); re(); }
+export const api = {
+  tab(k: 'create' | 'redeem') { TAB = k; re(); if (k === 'create') sched(); },
+  set(k: string, v: string) { D[k] = v; if (k === 'tok') re(); sched(); },
+  theme(i: number) { D.theme = i; [, D.c1, D.c2, D.bg] = THEMES[i] as any; re(); sched(); },
+  create: () => guard(async () => {
+    const me = ctx.account(), t = toks.find(x => x.k === D.tok), a = +D.amt, q = Math.floor(+D.qty); if (!me || !t) throw new Error('Open a wallet first.');
+    if (!(a > 0) || !(q >= 1)) throw new Error('Enter an amount and a number of NFTs.'); if (q > Math.min(100, (INFO && INFO.maxQty) || 100)) throw new Error('Create up to 100 NFTs at a time.');
+    if (!INFO || !INFO.escrow) throw new Error('The control panel has no escrow wallet yet. Try again in a moment.'); if (!INFO.on) throw new Error('Redeemable NFTs are switched off by the node operator.');
+    if (t.k !== 'native' && a * q > t.bal + 1e-9) throw new Error('You do not hold enough of that token.');
+    log('Drawing and uploading the card…'); const card = cardOf(); const img = await ipfsAdd(await drawCard(card), 'redeemable.png');
+    const meta = { name: D.title, description: `${D.line} Holds ${card.amount} ${card.token}.`, image: 'ipfs://' + img, attributes: [{ trait_type: 'Token', value: card.token }, { trait_type: 'Amount', value: card.amount }], redeemable: { token: card.token, issuer: t.iss || null, amount: card.amount } };
+    const uri = 'ipfs://' + await ipfsAdd(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json');
+    log(`Locking ${fmt(a * q)} ${card.token} in escrow…`); const total = Math.round(a * q * 1e6) / 1e6;
+    const memo = { u: uri, a, q, n: D.title, c2: D.c1, ...(t.k === 'native' ? {} : { c: t.cur, i: t.iss }) };
+    const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: INFO.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-rnft-create'), MemoData: hex(JSON.stringify(memo)) } }] });
+    if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
+    log('Registering the batch…'); const b = await retry('/api/public/rnft/create', { hash: r.hash });
+    await mintN(uri, q); log('Linking the NFTs to their tokens…'); await retry('/api/public/rnft/register', { batch: b.batch });
+    log(`Done: ${q} NFT${q > 1 ? 's' : ''} created.`); ctx.toast('Redeemable NFTs created.');
+  }),
+  finish: (id: string) => guard(async () => { const b = MINE.find(x => x.id === id); if (!b) return; log('Linking minted NFTs…'); let r = await retry('/api/public/rnft/register', { batch: id }); if (r.left > 0) { await mintN(b.uri, r.left); r = await retry('/api/public/rnft/register', { batch: id }); } log('Done.'); }),
+  redeem: (id: string) => guard(async () => {
+    const n = OWN.find(x => x.id === id), me = ctx.account(); if (!n || !me) return;
+    if (!confirm(`Burn this NFT and claim ${n.amount} ${n.token}? The NFT is destroyed.`)) return;
+    log('Burning the NFT…'); const r = await ctx.submit({ TransactionType: 'NFTokenBurn', Account: me, NFTokenID: id }); if (!r.ok || !r.hash) throw new Error('The burn failed: ' + (r.msg || 'no hash'));
+    log('Claiming the tokens…'); const j = await retry('/api/public/rnft/redeem', { hash: r.hash }); log(`Claimed ${j.amount} ${j.token}.`); ctx.toast(`Claimed ${j.amount} ${j.token}.`);
+  }),
+};
+export function mount(rp: () => void) { repaint = rp; (window as any).rd = api; if (!loaded && !loading) { loading = true; void load().then(() => { loading = false; rp(); sched(); }); } else sched(); }
