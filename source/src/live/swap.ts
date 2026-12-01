@@ -32,7 +32,7 @@ async function hop(from: Asset, to: Asset, x: number): Promise<Hop | null> {
 /** every sensible route for this trade, best first */
 export async function findRoutes(from: Asset, to: Asset, x: number): Promise<Route[]> {
   const refs = await M.poolRefs(); S.refs = refs;
-  const mids = new Map<string, Asset>(); const add = (a: Asset) => { if (!same(a, from) && !same(a, to)) mids.set(akey(a), a); };
+  const mids = new Map<string, Asset>(); const add = (a: Asset) => { if (!M.isOldUsd(a) && !same(a, from) && !same(a, to)) mids.set(akey(a), a); };
   add(NATIVE); if (S.snap && S.snap.usdKey) add(fromKey(S.snap.usdKey));
   const deg = new Map<string, number>(); for (const p of refs) for (const a of [p.a, p.b]) deg.set(akey(a), (deg.get(akey(a)) || 0) + 1);
   [...deg.entries()].sort((p, q) => q[1] - p[1]).slice(0, 4).forEach(([k]) => add(fromKey(k)));
@@ -56,7 +56,8 @@ async function loadBase() {
   for (const l of S.lines) { const a: Asset = { c: l.currency, i: l.account }; seen.set(akey(a), a); }
   for (const p of S.refs) { seen.set(akey(p.a), p.a); seen.set(akey(p.b), p.b); }
   try { for (const a of await M.discoverTokens()) seen.set(akey(a), a); } catch { /* ignore */ }
-  S.rows = [...seen.values()].map(a => ({ a, bal: balOf(a) }));
+  S.rows = [...seen.values()].filter(a => !M.isOldUsd(a)).map(a => ({ a, bal: balOf(a) }));
+  if (S.to && M.isOldUsd(S.to)) S.to = null; if (M.isOldUsd(S.from)) S.from = NATIVE; S.extra = S.extra.filter((a: Asset) => !M.isOldUsd(a));
   if (!S.to) { const t = S.rows.find((r: Row) => !isNative(r.a) && /usd/i.test(nm(r.a))) || S.rows.find((r: Row) => !isNative(r.a)); if (t) S.to = t.a; }
 }
 async function requote() {
