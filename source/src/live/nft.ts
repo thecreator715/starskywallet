@@ -938,7 +938,7 @@ const expiry = (id: string) => {
 /* ------------------------------ mint studio (full page) + collection page ------------------------------ */
 const stem = (n: string) => n.replace(/\.[^.]+$/, '');
 const natCmp = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-const ST: any = { items: [], cover: null, coverUrl: '', coll: '', cdesc: '', pat: '{coll} {n}', dpat: '', start: 1, pad: 0, roy: 5, taxon: '', tr: true, bu: true, price: '', ptok: 'native', sale: true, busy: false, stop: false, log: '', prog: 0, from: 'nfts' };
+const ST: any = { items: [], cover: null, coverUrl: '', coll: '', cdesc: '', pat: '{coll} {n}', dpat: '', start: 1, pad: 0, roy: 5, taxon: '', tr: true, bu: true, price: '', ptok: 'native', sale: true, rd: false, rdAmt: '', rtok: 'native', rdOne: false, rdBatch: '', busy: false, stop: false, log: '', prog: 0, from: 'nfts' };
 const fillPat = (p: string, n: number, f: string, total: number) =>
   p.replace(/\{coll\}/g, ST.coll || 'NFT').replace(/\{n\}/g, ST.pad > 0 ? String(n).padStart(ST.pad, '0') : String(n)).replace(/\{file\}/g, f).replace(/\{total\}/g, String(total));
 const swapRoot = (html: string, id: string) => {
@@ -994,6 +994,10 @@ function studioHtml() {
     <div class="mut" style="font-size:.76rem;margin-top:.3rem">Example: pattern “MAGICMINT {n}”, start 1 with 500 images gives MAGICMINT 1 … MAGICMINT 500. Names you edit by hand are kept when you change the pattern, unless you press Apply to every item.</div></div>
    <div class="card" style="margin-top:1rem"><div class="k">3 · Cover image (minted as the collection’s NFT)</div>
     <div class="row" style="gap:.8rem;align-items:center">${ST.coverUrl ? `<img src="${ST.coverUrl}" class="nscov">` : '<div class="nscov ph">no cover</div>'}<div><input id="ns_cv" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/svg+xml" onchange="window.ns.cover(this.files)">${ST.coverUrl ? '<button class="sm ghost" onclick="window.ns.cover(null)">Remove</button>' : ''}<div class="mut" style="font-size:.76rem;margin-top:.3rem">It is a real NFT in the same collection: you can move, send or list it like any other. The collection page uses it as its picture.</div></div></div></div>
+   <div class="card" style="margin-top:1rem"><div class="k">Redeemable for tokens (optional)</div>
+    <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rd ? 'checked' : ''} style="width:auto" onchange="ST_set('rd',this.checked)"> <span>Lock tokens behind every NFT: whoever burns an NFT claims them</span></label>
+    ${ST.rd ? `<div class="btgrid"><label class="btf"><span>Tokens per NFT</span><div class="row" style="gap:.4rem"><input id="ns_ra" class="grow" value="${esc(ST.rdAmt)}" inputmode="decimal" placeholder="e.g. 5" oninput="ST_set('rdAmt',this.value)">${tokSelect('ns_rt', ST.rtok).replace('<select ', '<select onchange="ST_set(\'rtok\',this.value)" ')}</div><small class="mut">You lock ${fmt((+ST.rdAmt || 0) * ST.items.length)} in total. The NFT keeps its own image.</small></label>
+     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rdOne ? 'checked' : ''} style="width:auto" onchange="ST_set('rdOne',this.checked)"> <span>Each wallet can claim only once</span></label></div>` : ''}</div>
    <div class="card" style="margin-top:1rem"><div class="k">4 · Rules &amp; price</div>
     <div class="btgrid"><label class="btf"><span>Royalty % for the whole collection (or the single NFT)</span><input id="ns_r" type="number" min="0" max="50" step="0.1" value="${ST.roy}" oninput="ST_set('roy',this.value)"><small class="mut">Paid to you automatically on every resale: a 100 ${esc(nat())} sale pays you ${(Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0))).toFixed(2)} ${esc(nat())}${price > 0 ? `; at your mint price of ${esc(fmt(price))} that is ${esc(fmt(price * (Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0)) / 100), 6))} per resale` : ''}. Set a different % on any single NFT in its row below. Fixed forever once minted.</small></label><label class="btf"><span>Collection ID (taxon, empty = auto)</span><input value="${esc(ST.taxon)}" oninput="ST_set('taxon',this.value)"></label>
      <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.tr ? 'checked' : ''} style="width:auto" onchange="ST_set('tr',this.checked)"> <span>Transferable</span></label><label class="row" style="gap:.5rem"><input type="checkbox" ${ST.bu ? 'checked' : ''} style="width:auto" onchange="ST_set('bu',this.checked)"> <span>Burnable by me</span></label>
@@ -1009,7 +1013,8 @@ function studioHtml() {
   </div></div>`;
 }
 (window as any).ST_set = (k: string, v: any) => {
-  ST[k] = k === 'tr' || k === 'bu' || k === 'sale' ? !!v : v;
+  ST[k] = k === 'tr' || k === 'bu' || k === 'sale' || k === 'rd' || k === 'rdOne' ? !!v : v;
+  if (k === 'rd' || k === 'rtok') { studioPaint(); return; }
   if (['coll', 'pat', 'start', 'pad', 'dpat'].includes(k)) {
     if (k === 'coll' && /^\{coll\} \{n\}$/.test(ST.pat) === false && !ST.pat) ST.pat = '{coll} {n}';
     applyNames(false);
@@ -1083,6 +1088,7 @@ const nsApi: any = {
     const price = parseFloat(ST.price);
     const sale = price > 0 && ST.sale;
     if (ST.price && !(price > 0)) return msg('The mint price must be a number above zero (or empty).');
+    if (ST.rd && !(+ST.rdAmt > 0)) return msg('Enter how many tokens each NFT holds, or switch off “Redeemable for tokens”.');
     const coll = String(ST.coll || '').trim();
     if (sale && !coll && n > 1) return msg('Give the collection a name so the public mint has a collection page.');
     let taxon = parseInt(ST.taxon, 10);
@@ -1147,6 +1153,9 @@ const nsApi: any = {
         it.id = await mintOne(it.uri, it.roy);
         it.minted = true;
         done++;
+      }
+      if (ST.rd && +ST.rdAmt > 0) {
+        ST.rdBatch = await Rd.backNfts({ amt: +ST.rdAmt, tok: ST.rtok, one: !!ST.rdOne, name: coll || 'NFT', uris: ST.items.map((i: any) => i.uri), batch: ST.rdBatch, log: (m: string) => msg(m, step()) });
       }
       // 3) public mint: sell offers at the mint price in the chosen token
       if (sale) {

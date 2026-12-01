@@ -114,6 +114,25 @@ export const api = {
     log('Claiming the tokens…'); const j = await retry('/api/public/rnft/redeem', { hash: r.hash }); log(`Claimed ${j.amount} ${j.token}.`); ctx.toast(`Claimed ${j.amount} ${j.token}.`);
   }),
 };
+/** back a set of ordinary NFTs (already minted, each with its own image) with tokens: the same escrow, claim and one-per-wallet rules as redeemable cards */
+export async function backNfts(o: { amt: number; tok: string; one: boolean; name: string; uris: string[]; batch?: string; log?: (m: string) => void }): Promise<string> {
+  const say = o.log || (() => {}), me = ctx.account(); if (!me) throw new Error('Open a wallet first.');
+  let batch = o.batch || '';
+  if (!batch) {
+    await load(); await loadToks(); const t = toks.find(x => x.k === o.tok), q = o.uris.length;
+    if (!t) throw new Error('You do not hold that token.'); if (!(o.amt > 0) || q < 1) throw new Error('Enter the tokens per NFT.');
+    if (!INFO || !INFO.escrow) throw new Error('The control panel has no escrow wallet yet. Try again in a moment.'); if (!INFO.on) throw new Error('Redeemable NFTs are switched off by the node operator.');
+    if (q > ((INFO && INFO.maxQty) || 100)) throw new Error(`The control panel allows up to ${INFO.maxQty} backed NFTs per batch.`);
+    const total = Math.round(o.amt * q * 1e6) / 1e6; if (t.bal + 1e-9 < total) throw new Error(`You need ${fmt(total)} ${t.name} to back ${q} NFTs.`);
+    say(`Locking ${fmt(total)} ${t.name} in escrow…`);
+    const memo = { u: 'multi', a: o.amt, q, n: o.name.slice(0, 40), c2: '#34f5a4', k: '', ...(o.one ? { o: 1 } : {}), ...(t.k === 'native' ? {} : { c: t.cur, i: t.iss }) };
+    const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: INFO.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-rnft-create'), MemoData: hex(JSON.stringify(memo)) } }] });
+    if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
+    batch = (await retry('/api/public/rnft/create', { hash: r.hash })).batch;
+  }
+  say('Linking the NFTs to their tokens…'); await retry('/api/public/rnft/register', { batch, uris: o.uris });
+  return batch;
+}
 export function mount(rp: () => void) { repaint = rp; (window as any).rd = api; if (!loaded && !loading) { loading = true; void load().then(() => { loading = false; rp(); sched(); }); } else sched(); }
 // a scanned card link (#rdm=code) opens this wallet on the NFT page once the wallet is unlocked
 let hashDone = false;
