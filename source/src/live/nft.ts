@@ -639,7 +639,7 @@ export function marketShell() {
     <div class="nmh"><h3>Latest NFTs</h3><small class="mut">newest mints on the network</small></div><div id="nm_new" class="nf5"></div>
     <div class="card" style="margin-top:1.4rem">
       <div class="row nmtb" style="gap:.45rem;flex-wrap:nowrap;align-items:center;overflow-x:auto;padding-bottom:.2rem">
-        <div class="seg" id="nm_tabs" style="flex:none">${[['items', 'All NFTs'], ['collections', 'Collections'], ['activity', 'Sales & activity'], ['redeem', 'Redeemable']].map(([k, l]) => `<button data-k="${k}" class="${NF.tab === k ? 'on' : ''}" onclick="window.nm.tab('${k}')">${l}</button>`).join('')}</div>
+        <div class="seg" id="nm_tabs" style="flex:none">${[['items', 'All NFTs'], ['collections', 'Collections'], ['activity', 'Sales & activity']].map(([k, l]) => `<button data-k="${k}" class="${NF.tab === k ? 'on' : ''}" onclick="window.nm.tab('${k}')">${l}</button>`).join('')}</div>
         <input id="nm_q" placeholder="Search name, collection, ID, owner" value="${esc(NF.q)}" oninput="window.nm.search(this.value)" style="flex:1 1 11rem;min-width:9rem">
         <span id="nm_flt" style="display:contents">
           <select id="nm_st" title="Status" onchange="window.nm.fl('st',this.value)" style="flex:none">${[['all', 'All items'], ['listed', 'Listed'], ['unlisted', 'Not listed'], ['mine', 'Mine'], ['fav', 'Favorites']].map(([k, t]) => `<option value="${k}" ${NF.st === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -649,7 +649,7 @@ export function marketShell() {
         <select title="Sort" onchange="window.nm.sort(this.value)" style="flex:none">${[['new:-1', 'Newest'], ['new:1', 'Oldest'], ['price:1', 'Price ↑'], ['price:-1', 'Price ↓'], ['name:1', 'Name A–Z'], ['rarity:1', 'Rarest first']].map(([k, l]) => `<option value="${k}" ${NF.sort + ':' + NF.sdir === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <span id="nm_vt" style="flex:none">${viewToggle()}</span><input type="range" min="150" max="320" step="10" value="${NF.dens || 200}" title="Card size" style="width:80px;flex:none" oninput="window.nm.dens(this.value)">
         <button class="sm ghost" style="flex:none" title="Export the filtered list as CSV" onclick="window.nm.csv()">⇩ CSV</button><button class="sm ghost" style="flex:none" onclick="window.nm.reset()">Reset</button>
-        <button class="sm ghost" style="flex:none" onclick="window.nm.refresh()">Refresh</button><button class="sm pri acc" style="flex:none" onclick="window.nm.mint()">+ Mint</button></div>
+        <button class="sm ghost" style="flex:none" onclick="window.nm.refresh()">Refresh</button><button class="sm pri acc" style="flex:none" onclick="window.nm.mint()">+ Mint</button><button class="sm pri acc" style="flex:none" onclick="window.nm.redeemable()">+ Redeemable</button></div>
       <div id="nm_tr"></div><div id="nm_list" style="margin-top:.8rem"></div><div id="nm_pager" class="nmpg"></div></div></div>`;
 }
 export function marketMount() {
@@ -711,7 +711,7 @@ function paintMarket() {
     ['Volume 24h', vol ? fmt(vol) + ' ' + nat() : '–', vol ? usdTxt(vol) : ''],
   ].map(([k, v, s]) => `<div class="tile kvt"><div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.78rem">${s}</div></div>`).join(''));
   paintHero();
-  if (!items.length && NF.tab !== 'redeem') { setHtml('nm_four', ''); setHtml('nm_cols', ''); setHtml('nm_new', ''); setHtml('nm_list', ''); setHtml('nm_pager', ''); return; }
+  if (!items.length) { setHtml('nm_four', ''); setHtml('nm_cols', ''); setHtml('nm_new', ''); setHtml('nm_list', ''); setHtml('nm_pager', ''); return; }
   const ranked = items.slice().sort((a, b) => { const x = listingOf(a.id), y = listingOf(b.id); return (y ? priceN(y.amt) ?? 0 : -1) - (x ? priceN(x.amt) ?? 0 : -1) || b.serial - a.serial; });
   setHtml('nm_four', ranked.filter(i => i.id !== NF.feat).slice(0, 4).map(card).join(''));
   setHtml('nm_cols', cols.slice().sort((a, b) => (b.vol - a.vol) || b.list.length - a.list.length).slice(0, 6).map(colCard).join('') || '<div class="mut">No collections yet.</div>');
@@ -738,8 +738,6 @@ function paintMarket() {
     const l = cols.filter(c => !q || c.name.toLowerCase().includes(q)).sort((a, b) => { const x = kf(a), y = kf(b); return (x < y ? -1 : x > y ? 1 : 0) * cd || (b.vol - a.vol) || b.list.length - a.list.length; });
     setHtml('nm_list', NF.view === 'grid' ? `<div class="nf6 nfgrid">${l.map(colCard).join('')}</div>` : `<div style="overflow:auto"><table class="dxt nmtab"><colgroup><col style="width:3.6rem"><col style="width:24%"><col span="8"></colgroup><thead><tr><th></th>${[['name', 'Collection', ''], ['items', 'Items', 'r'], ['owners', 'Owners', 'r'], ['listed', 'Listed', 'r'], ['floor', 'Floor', 'r'], ['avg', 'Avg listed', 'r'], ['top', 'Top holder', 'r'], ['sales', 'Sales', 'r'], ['vol', 'Volume', 'r']].map(([k, t, c]) => `<th class="${c}" style="cursor:pointer;user-select:none" title="Double-click to sort" ondblclick="window.nm.cs('${k}')">${t}${NF.csort === k ? (NF.cdir < 0 ? ' ▼' : ' ▲') : ''}</th>`).join('')}</tr></thead><tbody>${l.map(c => `<tr class="clk" onclick="window.nm.coll('${esc(c.k)}')"><td style="width:3.4rem">${img(c.cover, 'sm')}</td><td><b>${esc(c.name)}</b><br><small class="mut mono">${esc(sh(c.list[0].issuer))}</small></td><td class="r">${c.list.length}</td><td class="r">${c.owners}</td><td class="r">${c.listed}</td><td class="r">${c.floor != null ? fmt(c.floor) + ' ' + nat() : '–'}</td><td class="r">${c.avg != null ? fmt(c.avg) : '–'}</td><td class="r">${(c.top * 100).toFixed(0)}%</td><td class="r">${c.sales}</td><td class="r">${c.vol ? fmt(c.vol) + ' ' + nat() : '–'}</td></tr>`).join('')}</tbody></table></div>`);
     pager = `<span class="mut">${l.length} collection${l.length === 1 ? '' : 's'}</span>`;
-  } else if (NF.tab === 'redeem') {
-    Rd.mount(paintMarket); { const ae = document.activeElement as HTMLElement | null; if (!(ae && /^(INPUT|SELECT)$/.test(ae.tagName) && ae.closest('#nm_list'))) setHtml('nm_list', Rd.html()); } pager = '';
   } else {
     setHtml('nm_list', `<div style="overflow:auto">${actTable(NF.act.slice(0, 200))}</div>`);
   }
@@ -841,17 +839,17 @@ function actTable(rows: Act[]) {
 export function myShell() {
   return `<div id="mn" class="nwpage">
     <div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.6rem"><div><div class="k" style="margin:0">My NFTs</div><div class="mut" style="font-size:.82rem;margin-top:.3rem">Everything you own, list, offer and claim, with full history.</div></div>
-      <div class="row" style="gap:.5rem"><button class="pri acc" onclick="window.nm.mint()">+ Mint NFT / collection</button><button onclick="window.goTab('nftmarket')">Open marketplace</button><button class="ghost" onclick="window.nm.refresh()">Refresh</button></div></div></div>
+      <div class="row" style="gap:.5rem"><button class="pri acc" onclick="window.nm.mint()">+ Mint NFT / collection</button><button class="pri acc" onclick="window.nm.redeemable()">+ Redeemable NFT</button><button onclick="window.goTab('nftmarket')">Open marketplace</button><button class="ghost" onclick="window.nm.refresh()">Refresh</button></div></div></div>
     <div id="mn_stats" class="pgrid nwk"></div>
-    <div class="nwh">Redeemable NFTs <span class="mut" style="font-weight:400;font-size:.8rem">design a card, lock tokens behind it, burn to claim</span></div><div id="mn_rd"></div>
     <div class="nwh">Claims &amp; offers for you</div><div class="card nwscroll" id="mn_claims" style="max-height:20rem"></div>
     <div class="nwh">Owned</div><div id="mn_bulk"></div><div id="mn_owned" class="nf4 many"></div>
     <div class="nwh">Your listings and offers</div><div class="card nwscroll" id="mn_offers" style="max-height:20rem"></div>
     <div class="nwh">History</div><div class="card nwscroll" id="mn_hist" style="max-height:26rem"></div></div>`;
 }
-function paintRd() { const e = $('mn_rd'); if (!e) return; const ae = document.activeElement as HTMLElement | null; if (ae && /^(INPUT|SELECT)$/.test(ae.tagName) && e.contains(ae)) return; e.innerHTML = Rd.html(); }
+let rdmOpened = false;
 function paintMine() {
-  loadHeld(); Rd.mount(paintRd); paintRd();
+  loadHeld();
+  if (!rdmOpened && /#rdm=/.test(location.hash)) { rdmOpened = true; setTimeout(() => (window as any).nm.redeemable(), 300); }
   const acc = me();
   const mine: Item[] = NF.items.filter((i: Item) => i.owner === acc);
   const myOffers: Offer[] = NF.offers.filter((o: Offer) => o.owner === acc);
@@ -1459,7 +1457,18 @@ export const nmApi = {
     tx({ TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: '0', Destination: to, Flags: 1 }, btn, 'Transfer offered');
   },
   /* ---- mint: full page ---- */
-  mint() { nsApi.open($('mn') ? 'nfts' : 'nftmarket'); }
+  mint() { nsApi.open($('mn') ? 'nfts' : 'nftmarket'); },
+  redeemable() {
+    if (!me()) return ctx.toast('Select or create a wallet first.', true);
+    const from = $('mn') ? 'nfts' : 'nftmarket';
+    if (!swapRoot('', 'nmr')) return;
+    const paint = () => {
+      const r = $('nmr'); if (!r) return;
+      const ae = document.activeElement as HTMLElement | null; if (ae && /^(INPUT|SELECT)$/.test(ae.tagName) && r.contains(ae)) return;
+      r.innerHTML = `<div class="card" style="margin-bottom:.8rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.6rem"><div><div class="k" style="margin:0">Redeemable NFTs</div><div class="mut" style="font-size:.82rem;margin-top:.3rem">Design a PNG card, lock tokens behind it, burn to claim. Sell them for any token.</div></div><button onclick="window.goTab('${from}')">← Back</button></div></div>${Rd.html()}`;
+    };
+    Rd.mount(paint); paint();
+  }
 };
 
 /** Upload one file to the network IPFS (the same storage NFT minting uses). Returns its CID. */

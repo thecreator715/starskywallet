@@ -26,6 +26,7 @@ import * as Claim from './live/claim.ts';
 import * as Rewards from './live/rewards.ts';
 import * as Scan from './live/scan.ts';
 import * as Vt from './live/vaults.ts';
+import * as Sw from './live/swap.ts';
 import * as Social from './live/social.ts';
 import * as Bio from './live/bio.ts';
 import * as XDex from './live/xdex.ts';
@@ -316,7 +317,7 @@ export const persistVault = async () => {
 };
 
 export interface AppState {
-  tab: 'home' | 'wallets' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
+  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
   scanSubTab: 'pulse' | 'ledgers' | 'activity' | 'pools' | 'accounts' | 'health';
   walletMode: 'luma' | 'xrpl';
   client: xrpl.Client | null;
@@ -909,7 +910,7 @@ export async function refreshAccount(quiet = false) {
     const sig = JSON.stringify([String(bal.drops), bal.owner, lines, st.hist.length, (st.hist[0] as any)?.tx?.hash || (st.hist[0] as any)?.hash || '', st.px, st.nfts.length, st.mpts.length]);
     const changed = sig !== lastSig;
     lastSig = sig;
-    if (['dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
+    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
     else if ((changed || !quiet) && !(quiet && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement as HTMLElement | null)?.tagName || ''))) renderApp();   // never rebuild the page under someone who is typing
     else renderTop();
   } catch (e: any) {
@@ -1192,6 +1193,7 @@ export const TABS: Array<[AppState['tab'], string]> = [
   ['nfts', 'My NFTs'],
   ['activity', 'History'],
   ['holders', 'Token Holders'],
+  ['swap', 'SWAP'],
   ['dex', 'DEX'],
   ['pools', 'Liquidity Pools'],
   ['bridge', 'Bridge'],
@@ -1660,6 +1662,10 @@ export function renderApp() {
       body = Rewards.shell();
       break;
 
+    case 'swap':
+      body = Sw.shell();
+      break;
+
     case 'vaults':
       body = Vt.shell();
       break;
@@ -1908,6 +1914,7 @@ export function renderApp() {
 
         <div class="nav-section">DEX & AMM</div>
         ${renderNavItem('nftmarket', 'NFT Marketplace')}
+        ${renderNavItem('swap', 'SWAP')}
         ${renderNavItem('dex', 'DEX')}
         ${renderNavItem('pools', 'Liquidity Pools')}
         ${renderNavItem('bridge', 'Bridge')}
@@ -2017,6 +2024,8 @@ export function renderApp() {
   else Pages.marketsUnmount();
   if (st.tab === 'bridge') Pages.bridgeMount();
   if (st.tab === 'claim') Claim.mount();
+  if (st.tab === 'swap' && st.walletMode !== 'xrpl') void Sw.mount();
+  else Sw.unmount();
   if (st.tab === 'vaults') Vt.mount();
   else Vt.unmount();
   if (st.tab === 'scan') Scan.mount();
@@ -2444,6 +2453,7 @@ export function initWindowBindings() {
   (window as any).ck = Ck.api;
   (window as any).ld = Ld.api;
   (window as any).vt = Vt.api;
+  (window as any).sw = Sw.api;
   (window as any).ai = Ai.api;
   (window as any).dv = Dv.api;
   (window as any).ad = Ad.api;
@@ -2571,7 +2581,7 @@ export function initWindowBindings() {
     st.lines = [];
     st.hist = [];
     clearCache();   // nothing fetched from the other network may be shown again
-    if (mode === 'xrpl' && ['dex', 'pools', 'network', 'supply', 'burn', 'bot', 'margin', 'holders'].includes(st.tab)) st.tab = 'home';
+    if (mode === 'xrpl' && ['swap', 'dex', 'pools', 'network', 'supply', 'burn', 'bot', 'margin', 'holders'].includes(st.tab)) st.tab = 'home';
     Object.assign(Nft.NF, { items: [], offers: [], act: [], hist: [], loadedAt: 0, histAt: 0, xmints: [], err: '' });   // NFTs follow the wallet tab: LUMA ledger or XRP Ledger
     renderApp();
     refreshAccount();
