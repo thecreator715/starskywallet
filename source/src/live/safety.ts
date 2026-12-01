@@ -34,6 +34,7 @@ export interface PreflightIn {
 /** Decide what to tell the person before a payment is signed. Pure: all facts are passed in. */
 export function preflightCheck(i: PreflightIn): Finding[] {
   const out: Finding[] = [], tx = i.tx; if (tx.TransactionType !== 'Payment') return out;
+  if (tx.Destination === i.self && tx.SendMax && tx.Paths) return out; // cross-currency swap to yourself (SWAP page): not a transfer
   const dest: string = tx.Destination, nat = typeof tx.Amount === 'string', amt = nat ? Number(tx.Amount) / 1e6 : Number(tx.Amount?.value);
   if (dest === i.self) out.push({ level: 'block', code: 'self', msg: 'You are sending to your own address.' });
   if (i.scam.includes(dest)) out.push({ level: 'block', code: 'scam', msg: 'This address is on the network operator\'s warning list. Do not send.' });

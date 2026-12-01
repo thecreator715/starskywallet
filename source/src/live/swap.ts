@@ -11,7 +11,7 @@ interface Hop { from: Asset; to: Asset; out: number; impact: number; feePct: num
 export interface Route { id: string; label: string; hops: Hop[]; out: number; impact: number; feePct: number; via: Asset | null }
 interface Row { a: Asset; bal: number }
 
-const S: any = { from: NATIVE as Asset, to: null as Asset | null, amt: '', slip: 1, custom: '', routes: [] as Route[], pick: 0, busy: false, err: '', loadedAt: 0, rows: [] as Row[], snap: null as M.Snap | null, refs: [] as M.PoolRef[], native: 0, lines: [] as any[], q: '', picking: '', tq: 0, age: 0, msg: '', spin: 0 };
+const S: any = { from: NATIVE as Asset, to: null as Asset | null, amt: '', slip: 1, custom: '', routes: [] as Route[], pick: 0, busy: false, err: '', loadedAt: 0, rows: [] as Row[], snap: null as M.Snap | null, refs: [] as M.PoolRef[], native: 0, lines: [] as any[], q: '', picking: '', tq: 0, age: 0, msg: '', spin: 0, extra: [] as Asset[], splitQ: [] as any[] };
 let timer: any = 0, tick: any = 0, qSeq = 0;
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 const nm = (a: Asset) => M.labelOf(a);
@@ -63,9 +63,16 @@ async function requote() {
   const my = ++qSeq, x = num(S.amt);
   if (!S.to || !(x > 0) || same(S.from, S.to)) { S.routes = []; S.err = ''; paintEst(); return; }
   S.spin = 1; paintEst();
-  try { const r = await findRoutes(S.from, S.to, x); if (my !== qSeq) return; S.routes = r; S.pick = Math.min(S.pick, Math.max(0, r.length - 1)); S.err = r.length ? '' : 'No route found for this pair. Neither a pool nor the order book can fill it.'; S.age = 0; }
+  try { const r = await findRoutes(S.from, S.to, x); if (my !== qSeq) return; S.routes = r; S.pick = Math.min(S.pick, Math.max(0, r.length - 1)); S.err = r.length ? '' : 'No route found for this pair. Neither a pool nor the order book can fill it.'; S.age = 0; void splitQuote(); }
   catch (e: any) { if (my !== qSeq) return; S.routes = []; S.err = String(e.message || e); }
   S.spin = 0; paintEst();
+}
+async function splitQuote() {
+  const t = ALLT(), x = num(S.amt); S.splitQ = [];
+  if (t.length < 2 || !(x > 0)) { paintForm(); return; }
+  const out: number[] = [];
+  for (const a of t) { try { const r = await findRoutes(S.from, a, x / t.length); out.push(r[0] ? r[0].out : 0); } catch { out.push(0); } }
+  S.splitQ = out; paintForm();
 }
 const slip = () => (S.custom !== '' ? Math.max(0.01, Math.min(50, num(S.custom))) : S.slip);
 const best = (): Route | null => S.routes[S.pick] || null;
@@ -90,7 +97,7 @@ const CSS = `<style>
 .swn{display:flex;flex-direction:column;align-items:center;gap:.25rem;font-size:.72rem;font-weight:700;flex:none}.swlk{flex:1 0 3.2rem;min-width:3.2rem;height:2px;position:relative;background:linear-gradient(90deg,#7c6cff55,#34f5a455);border-radius:2px;margin-bottom:1.2rem}
 .swlk i{position:absolute;top:-3px;width:8px;height:8px;border-radius:50%;background:#9be9ff;box-shadow:0 0 12px #9be9ff;animation:swrun 1.9s linear infinite}.swlk small{position:absolute;top:.5rem;left:0;right:0;text-align:center;font-size:.66rem;color:var(--mut,#9aa3d0);white-space:nowrap}
 @keyframes swrun{from{left:0}to{left:calc(100% - 8px)}}@media(prefers-reduced-motion:reduce){.swlk i{animation:none;left:calc(50% - 4px)}}
-.swrc{display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem}.swrr{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.7rem .85rem;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:.2s;color:inherit;text-align:left;width:100%;font:inherit}.swrr:hover{border-color:rgba(155,233,255,.4)}.swrr.on{border-color:#34f5a4;background:linear-gradient(100deg,rgba(52,245,164,.12),rgba(124,108,255,.1))}
+.swrc{display:flex;flex-direction:column;gap:.5rem;margin-top:.4rem;max-height:15.5rem;overflow-y:auto;overscroll-behavior:contain;padding-right:.2rem}.swcnt{font-size:.74rem;font-weight:700;padding:.15rem .55rem;border-radius:999px;background:rgba(255,255,255,.08);margin-left:.4rem}.swxt{display:flex;flex-wrap:wrap;gap:.4rem;margin:.6rem 0 0}.swxt span{display:inline-flex;align-items:center;gap:.35rem;padding:.25rem .3rem .25rem .5rem;border-radius:999px;background:rgba(255,255,255,.07);font-size:.8rem}.swxt button{border:0;background:none;color:inherit;cursor:pointer;font-size:1rem;line-height:1;opacity:.7}.swadd{margin-top:.6rem;width:100%;padding:.55rem;border-radius:14px;border:1px dashed rgba(255,255,255,.22);background:none;color:inherit;cursor:pointer;font-size:.85rem}.swrr{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.7rem .85rem;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:.2s;color:inherit;text-align:left;width:100%;font:inherit}.swrr:hover{border-color:rgba(155,233,255,.4)}.swrr.on{border-color:#34f5a4;background:linear-gradient(100deg,rgba(52,245,164,.12),rgba(124,108,255,.1))}
 .swbad{font-size:.65rem;font-weight:800;padding:.12rem .5rem;border-radius:999px;background:#34f5a4;color:#06101a;margin-left:.4rem}
 .swgau{height:8px;border-radius:9px;background:linear-gradient(90deg,#34f5a4,#fcd34d 40%,#f87171);position:relative;margin:.3rem 0 .1rem;opacity:.9}.swgau i{position:absolute;top:-4px;width:4px;height:16px;border-radius:3px;background:#fff;box-shadow:0 0 8px #fff}
 .swring{width:20px;height:20px;transform:rotate(-90deg)}.swspin{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:#9be9ff;animation:swsp .8s linear infinite}@keyframes swsp{to{transform:rotate(360deg)}}
@@ -98,6 +105,14 @@ const CSS = `<style>
 .swerr{color:#fca5a5;font-size:.86rem;margin-top:.6rem}.swmsg{font-size:.86rem;margin-top:.6rem;color:#9be9ff}
 </style>`;
 export function shell() { return `${CSS}<div class="swp" id="sw_root"><div class="swh"><div><h2>SWAP</h2><div class="mut" style="font-size:.9rem;margin-top:.2rem">Any token for any token. Every route searched, the best one sent.</div></div><div id="sw_stat" class="mut" style="font-size:.8rem"></div></div><div class="swg"><div class="swcard" id="sw_form"></div><div class="swcard" id="sw_est"></div></div></div>`; }
+const ALLT = () => [S.to, ...S.extra].filter(Boolean) as Asset[];
+function splitUi() {
+  if (!S.to) return '';
+  const n = ALLT().length, x = num(S.amt);
+  const chips = S.extra.map((a: Asset, i: number) => { const q = S.splitQ[i + 1]; return `<span>${coin(a, 1.2)}${esc(nm(a))}${q ? ' <small class="mut">≈ ' + fmt(q, 6) + '</small>' : ''}<button title="Remove" onclick="window.sw.dropX(${i})">×</button></span>`; }).join('');
+  const per = n > 1 && x > 0 ? `<div class="mut" style="font-size:.78rem;margin-top:.5rem">Your ${fmt(x)} ${esc(nm(S.from))} is split equally: ${fmt(x / n, 6)} into each of ${n} tokens, each on its own best route.</div>` : '';
+  return `<div class="swtop" style="margin:.7rem 0 0"><span>Receive in ${n} of 4 tokens</span></div>${chips ? `<div class="swxt">${chips}</div>` : ''}${n < 4 ? `<button class="swadd" onclick="window.sw.pickOpen('extra')">+ Add another token (${n}/4)</button>` : ''}${per}`;
+}
 function paintForm() {
   const el = $('sw_form'); if (!el) return; const a = document.activeElement as HTMLElement | null; const keep = a && a.id === 'sw_amt' ? (a as HTMLInputElement).selectionStart : null;
   const x = num(S.amt), r = best(), p = (s: number) => `<button class="${S.custom === '' && S.slip === s ? 'on' : ''}" onclick="window.sw.slip(${s})">${s}%</button>`;
@@ -109,6 +124,7 @@ function paintForm() {
     <div class="swbox"><div class="swtop"><span>You receive (estimate)</span></div>
     <div class="swin"><input id="sw_out" readonly placeholder="0.0" value="${esc(outTxt)}" tabindex="-1"><button class="swtok" onclick="window.sw.pickOpen('to')">${S.to ? coin(S.to, 1.6) + esc(nm(S.to)) : 'Select token'} ▾</button></div>
     <div class="swtop" style="margin:.4rem 0 0"><span>${usdOut}</span><span>${S.to ? 'Balance ' + fmt(balOf(S.to)) : ''}</span></div></div>
+    ${splitUi()}
     <div class="swtop" style="margin:.9rem 0 .3rem"><span>Slippage tolerance</span><span class="swchips">${[0.1, 0.5, 1, 3].map(p).join('')}<input id="sw_cs" placeholder="Custom %" value="${esc(S.custom)}" inputmode="decimal" style="width:5.4rem;padding:.15rem .5rem;font-size:.75rem;border-radius:999px" oninput="window.sw.cslip(this.value)"></span></div>
     <button class="swgo" id="sw_go" ${S.busy || !r || !(x > 0) ? 'disabled' : ''} onclick="window.sw.go()">${S.busy ? 'Working…' : !ctx.account() ? 'Open a wallet' : !S.to ? 'Choose a token to receive' : same(S.from, S.to) ? 'Pick two different tokens' : !(x > 0) ? 'Enter an amount' : S.err ? 'No route' : !r ? 'Finding the best route…' : x > balOf(S.from) + 1e-9 ? 'Not enough ' + nm(S.from) : 'Review swap'}</button>
     ${S.msg ? `<div class="swmsg">${S.msg}</div>` : ''}`;
@@ -145,7 +161,7 @@ async function paintEst() {
       ${need ? `<div class="r"><span>Setup</span><b>adds a ${esc(nm(S.to))} trust line first</b></div>` : ''}
     </div>
     ${r.impact > 0.05 ? `<div class="swerr">High price impact. Try a smaller amount.</div>` : ''}
-    <div style="font-weight:800;margin:1rem 0 .2rem">All routes ${gain != null && gain > 0.01 ? `<span class="swbad">+${gain.toFixed(2)}% vs next best</span>` : ''}</div>
+    <div style="font-weight:800;margin:1rem 0 .2rem">All routes<span class="swcnt">${S.routes.length} choice${S.routes.length === 1 ? '' : 's'}</span> ${gain != null && gain > 0.01 ? `<span class="swbad">+${gain.toFixed(2)}% vs next best</span>` : ''}</div>
     <div class="swrc">${S.routes.map((q: Route, i: number) => `<button class="swrr ${i === S.pick ? 'on' : ''}" onclick="window.sw.route(${i})"><span><b>${esc(q.label)}</b>${i === 0 ? '<span class="swbad">BEST</span>' : ''}<br><small class="mut">${q.hops.map(h => esc(h.src)).join(' → ')} · impact ${(q.impact * 100).toFixed(2)}%</small></span><span style="text-align:right"><b>${fmt(q.out, 6)}</b><br><small class="mut">${esc(nm(S.to))}</small></span></button>`).join('')}</div>`;
 }
 function openPicker(which: string) {
@@ -154,8 +170,8 @@ function openPicker(which: string) {
   paintPicker(); setTimeout(() => $('sw_pq')?.focus(), 50);
 }
 function paintPicker() {
-  const el = $('sw_pl'); if (!el) return; const q = S.q.toLowerCase(), other = S.picking === 'from' ? S.to : S.from;
-  const rows = (S.rows as Row[]).map(r => ({ ...r, bal: balOf(r.a) })).filter(r => !same(r.a, other) && (!q || (nm(r.a) + ' ' + r.a.i).toLowerCase().includes(q))).sort((a, b) => ((px(b.a) || 0) * b.bal - (px(a.a) || 0) * a.bal) || b.bal - a.bal || nm(a.a).localeCompare(nm(b.a)));
+  const el = $('sw_pl'); if (!el) return; const q = S.q.toLowerCase(), other = S.picking === 'from' ? S.to : S.from, taken = ALLT();
+  const rows = (S.rows as Row[]).map(r => ({ ...r, bal: balOf(r.a) })).filter(r => (S.picking === 'extra' ? !same(r.a, S.from) && !taken.some(t => same(t, r.a)) : !same(r.a, other)) && (!q || (nm(r.a) + ' ' + r.a.i).toLowerCase().includes(q))).sort((a, b) => ((px(b.a) || 0) * b.bal - (px(a.a) || 0) * a.bal) || b.bal - a.bal || nm(a.a).localeCompare(nm(b.a)));
   el.innerHTML = rows.slice(0, 120).map(r => `<button class="swpr" onclick="window.sw.choose('${esc(akey(r.a))}')">${coin(r.a, 2.1)}<span><b>${esc(nm(r.a))}</b><br><small class="mut">${isNative(r.a) ? 'Native coin' : esc(short(r.a.i, 6, 5))}</small></span><span class="b">${r.bal ? fmt(r.bal) : ''}<br><small class="mut">${r.bal && px(r.a) != null ? usd((px(r.a) as number) * r.bal) : ''}</small></span></button>`).join('') || '<div class="mut" style="padding:1rem">No tokens match.</div>';
 }
 
@@ -167,7 +183,33 @@ export async function mount() {
 }
 export function unmount() { clearInterval(timer); clearInterval(tick); }
 const rq = () => { clearTimeout(S.tq); S.tq = setTimeout(requote, 350); };
+async function goSplit() {
+  const me = ctx.account(), x = num(S.amt), t = ALLT(), each = x / t.length; if (!me || S.busy) return;
+  S.busy = true; S.msg = ''; paintForm();
+  try {
+    const plan: { a: Asset; r: Route }[] = [];
+    for (const a of t) { const rs = await findRoutes(S.from, a, each); if (!rs[0]) throw new Error('No route for ' + nm(a) + '. Remove it or change the amount.'); plan.push({ a, r: rs[0] }); }
+    const m = slip() / 100;
+    const ok = await PM.review({ title: `Split ${nm(S.from)} into ${t.length} tokens`, tone: 'buy', pay: { label: `${fmt(x)} ${nm(S.from)}`, sub: usdTxt(S.from, x) }, get: { label: t.map(a => nm(a)).join(' + '), sub: `${t.length} swaps, equal shares` }, warns: t.length > 1 ? ['This sends one swap per token. If a later swap fails, the earlier ones still go through.'] : [], confirm: 'Confirm split',
+      rows: plan.map(p => ({ k: `${fmt(each, 6)} → ${esc(nm(p.a))}`, v: `≈ ${fmt(p.r.out, 8)} (min ${fmt(p.r.out * (1 - m), 8)})` })).concat([{ k: 'Slippage tolerance', v: slip() + '%' }] as any) });
+    if (!ok) throw new Error('Cancelled.');
+    const pg = PM.progress(`Splitting ${nm(S.from)}`, plan.map(p => 'Swap to ' + nm(p.a)), 'buy'); let done = 0;
+    for (let i = 0; i < plan.length; i++) {
+      const { a, r } = plan[i]; pg.set(i, 'run'); const min = r.out * (1 - m);
+      if (!isNative(a) && !S.lines.some((l: any) => l.currency === a.c && l.account === a.i)) { const tl = await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: a.c, issuer: a.i, value: '999999999999999' } }); if (!tl.ok) { pg.fail('Trust line for ' + nm(a) + ' failed: ' + tl.msg); throw new Error('Stopped after ' + done + ' of ' + plan.length + ' swaps.'); } }
+      let tx: any;
+      if (r.hops.length === 1) tx = { TransactionType: 'OfferCreate', Account: me, TakerGets: amtTx(S.from, each), TakerPays: amtTx(a, min), Flags: 0x00080000 | 0x00020000 };
+      else { const v = r.via as Asset; tx = { TransactionType: 'Payment', Account: me, Destination: me, Amount: amtTx(a, r.out), SendMax: amtTx(S.from, each), DeliverMin: amtTx(a, min), Flags: 0x00020000 | 0x00010000, Paths: [[isNative(v) ? { currency: 'XRP' } : { currency: v.c, issuer: v.i }]] }; }
+      const res = await ctx.submit(tx); if (!res.ok) { pg.fail(nm(a) + ' swap rejected: ' + res.msg); throw new Error('Stopped after ' + done + ' of ' + plan.length + ' swaps: ' + res.msg); }
+      done++; pg.set(i, 'ok', short(res.hash || '', 8, 6));
+    }
+    pg.done(`<div class="pm-r"><span>Split</span><b>${fmt(x)} ${esc(nm(S.from))} → ${plan.map(p => esc(nm(p.a))).join(', ')}</b></div>`);
+    ctx.toast('✓ Split complete'); S.amt = ''; S.routes = []; S.splitQ = []; S.msg = `Done. ${done} swaps validated.`; await loadBase();
+  } catch (e: any) { if (!/^Cancelled/.test(String(e.message))) S.err = String(e.message || e); }
+  S.busy = false; paintEst();
+}
 async function go() {
+  if (S.extra.length) return goSplit();
   const r = best(), me = ctx.account(), to = S.to as Asset | null, x = num(S.amt); if (!r || !me || !to || S.busy) return;
   S.busy = true; S.msg = ''; paintForm();
   try {
@@ -203,6 +245,7 @@ export const api = {
   cslip(v: string) { S.custom = v.replace(/[^0-9.]/g, ''); const el = $('sw_cs'); const pos = el ? el.selectionStart : 0; paintEst(); const e2 = $('sw_cs'); if (e2) { e2.focus(); e2.setSelectionRange(pos, pos); } },
   flip() { if (!S.to) return; const t = S.from; S.from = S.to; S.to = t; S.amt = ''; S.routes = []; paintEst(); },
   pickOpen: openPicker, search(v: string) { S.q = v; paintPicker(); },
-  choose(k: string) { const a = fromKey(k); if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.routes = []; paintEst(); rq(); },
+  choose(k: string) { const a = fromKey(k); if (S.picking === 'extra') { if (ALLT().length < 4) S.extra.push(a); ctx.closeModal(); void splitQuote(); paintEst(); return; } if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.extra = S.extra.filter((e: Asset) => !same(e, S.from) && !same(e, S.to)); S.routes = []; paintEst(); rq(); },
+  dropX(i: number) { S.extra.splice(i, 1); S.splitQ = []; void splitQuote(); paintEst(); },
   route(i: number) { S.pick = i; paintEst(); }, go, requote,
 };
