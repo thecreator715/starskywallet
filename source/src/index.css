@@ -1545,3 +1545,16 @@ main:has(#vt_root){max-width:none;width:100%}
 .ppsort button{flex:0 0 auto;line-height:1.2;padding:.45rem .8rem}
 .ppq,.pphd{flex:0 0 auto}
 .pplist{flex:1 1 auto;min-height:0}
+
+/* ---- Leverage page on phones: header wraps, stat cards fill the row, tables scroll instead of squashing ---- */
+@media(max-width:920px){
+  .top{flex-wrap:wrap;row-gap:.5rem}
+  .top>*{min-width:0}
+  .top button{white-space:nowrap}
+  #mg_stats.nwk{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #mg_stats.nwk>*:last-child:nth-child(odd){grid-column:1/-1}
+  #mgp .nwscroll{-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  #mgp .nwscroll table{min-width:36rem}
+  #mgp .nwg3{grid-template-columns:1fr!important}
+}
+#toast{font-size:.9rem;line-height:1.4;padding:.7rem 1rem;bottom:calc(5.5rem + env(safe-area-inset-bottom,0px))}

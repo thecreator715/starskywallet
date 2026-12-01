@@ -305,14 +305,20 @@ function tvlOfAsset(sn: M.Snap, key: string): number {
   }
   return t;
 }
+const within = <T,>(p: Promise<T>, ms: number, what: string): Promise<T> =>
+  new Promise<T>((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout reading ' + what)), ms);
+    p.then(v => { clearTimeout(t); res(v); }, e => { clearTimeout(t); rej(e); });
+  });
 let retryN = 0;
 export async function refresh(force = false) {
-  if (MG.loading || (!force && Date.now() - MG.at < 4000)) return;
-  MG.loading = true;
+  // a read that has hung for over 30 s (a stuck node call) must not block every later refresh
+  if ((MG.loading && Date.now() - (MG.lt || 0) < 30000) || (!force && Date.now() - MG.at < 4000)) return;
+  MG.loading = true; MG.lt = Date.now();
   try {
-    const g = await genesis();
+    const g = await within(genesis(), 15000, 'the genesis wallet');
     const acc = ctx.account();
-    MG.px = await M.snapshot();
+    MG.px = await within(M.snapshot(), 25000, 'prices');
     MG.tvl = new Map();
     for (const k of MG.px.px.keys()) if (k !== 'native') MG.tvl.set(k, tvlOfAsset(MG.px, k));
     if (g) {
@@ -326,7 +332,7 @@ export async function refresh(force = false) {
         lastFull = Date.now();
         sv.last = 0;
       }
-      MG.mine = await derive(await events(acc), g);
+      MG.mine = await within(events(acc).then(ev => derive(ev, g)), 60000, 'positions');
     }
     else MG.mine = [];
     MG.err = g ? '' : 'The genesis wallet was not found on this network, so leverage is not available.';
@@ -334,6 +340,15 @@ export async function refresh(force = false) {
     alerts();
   } catch (e: any) {
     const msg = String(e?.message || e);
+    try {
+      // node down: still show what this device saved, so open positions never look like they vanished
+      const ac = ctx.account();
+      const sv = ac ? stores.get(ac) || loadStore(ac) : null;
+      if (sv && sv.evs.length && !(MG.mine as Pos[]).length) {
+        const gg = await within(genesis(), 4000, 'the genesis wallet');
+        if (gg) MG.mine = await derive(sv.evs, gg);
+      }
+    } catch {}
     if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 10) {
       // a dropped or still-opening link is not an error worth showing: keep the saved data and try again until it is back
       retryN++; MG.err = retryN > 3 ? 'Reconnecting to the node… showing the last saved data.' : '';
@@ -345,17 +360,52 @@ export async function refresh(force = false) {
   paintAll();
 }
 /** Forget the saved copy and read every leverage memo for this wallet again from the chain (memos hold the position id, terms and SL/TP, so nothing is lost). */
+let recalling = false;
+const recallBtn = (on: boolean) => {
+  try {
+    const b = document.getElementById('mg_recall') as HTMLButtonElement | null;
+    if (b) { b.disabled = on; b.textContent = on ? 'Recalling…' : 'Recall positions from chain'; }
+  } catch {}
+};
 export async function recall(): Promise<void> {
   const acc = ctx.account();
-  if (!acc) return;
-  stores.delete(acc);
-  const st: Store = { last: 0, evs: [] };
-  stores.set(acc, st);
-  saveStore(acc, st);
-  ctx.toast('Recalling leverage positions from the chain…', false);
-  await refresh(true);
-  const n = (MG.mine as Pos[]).length;
-  ctx.toast(n ? `Recalled ${n} position(s) from the chain.` : 'No leverage memos found for this wallet on this network.', !n);
+  if (!acc) { ctx.toast('Open a wallet first.', true); return; }
+  if (recalling) return;
+  recalling = true;
+  recallBtn(true);
+  // The saved copy is only replaced once the node has really answered: a dropped link must never wipe the list.
+  const backup: Store = JSON.parse(JSON.stringify(stores.get(acc) || loadStore(acc)));
+  try {
+    for (let i = 0; i < 40 && MG.loading; i++) await new Promise(r => setTimeout(r, 250)); // let a running refresh finish first
+    if (MG.loading) MG.lt = 0; // still stuck after 10 s: let a fresh read take over
+    ctx.toast('Recalling leverage positions from the chain…', false);
+    stores.set(acc, { last: 0, evs: [] });
+    MG.err = ''; MG.stale = false;
+    MG.at = 0;
+    await refresh(true);
+    const n = (MG.mine as Pos[]).length;
+    const st = stores.get(acc);
+    const failed = !!MG.err || MG.stale || !st || !MG.at;
+    if (failed) {
+      stores.set(acc, backup); saveStore(acc, backup);
+      MG.mine = await within(genesis(), 4000, 'the genesis wallet').then(g => derive(backup.evs, g || '')).catch(() => MG.mine);
+      paintAll();
+      ctx.toast('Could not reach the node, so nothing was changed. Your saved positions are kept. Try again in a moment.', true);
+    } else if (!n && backup.evs.length) {
+      stores.set(acc, backup); saveStore(acc, backup);
+      MG.mine = await within(genesis(), 4000, 'the genesis wallet').then(g => derive(backup.evs, g || '')).catch(() => MG.mine);
+      paintAll();
+      ctx.toast(`The node returned no leverage memos, but ${backup.evs.length} are saved on this device. The saved copy was kept (the node may only keep recent history).`, true);
+    } else {
+      ctx.toast(n ? `Recalled ${n} position(s) from the chain.` : 'No leverage memos found for this wallet on this network. If you have opened positions, check you are on the same network and wallet.', !n);
+    }
+  } catch (e: any) {
+    stores.set(acc, backup); saveStore(acc, backup);
+    ctx.toast('Recall failed: ' + String(e?.message || e).slice(0, 120) + '. Your saved positions were kept.', true);
+  } finally {
+    recalling = false;
+    recallBtn(false);
+  }
 }
 let lastFull = Date.now();
 export const liveList = (ps: Pos[]) => ps.map(p => evalPos(p, markOf(p.key)));
@@ -627,7 +677,7 @@ export function portfolioShell() {
 export function pageShell() {
   return `<div id="mgp" class="nwpage">
     <div id="mg_alerts"></div>
-    <div class="row" style="margin-bottom:.6rem;align-items:center;gap:.6rem"><button class="sm" onclick="window.mg.recall()">Recall positions from chain</button><span class="mut" style="font-size:.76rem">Every position is stored on the ledger as a memo with its ID. This re-reads them all, so nothing is ever lost.</span></div>
+    <div class="row" style="margin-bottom:.6rem;align-items:center;gap:.6rem"><button class="sm" id="mg_recall" onclick="window.mg.recall()">Recall positions from chain</button><span class="mut" style="font-size:.76rem">Every position is stored on the ledger as a memo with its ID. This re-reads them all, so nothing is ever lost.</span></div>
     <div class="pgrid nwk" id="mg_stats" style="margin-bottom:1rem"></div>
     <div class="card"><div class="k">Open positions</div><div id="mg_open" class="nwscroll" style="max-height:24rem"></div></div>
     <div class="card" style="margin-top:1rem"><div class="row" style="align-items:center;gap:.6rem;flex-wrap:wrap"><div class="k" style="margin:0">Chart</div><select id="mg_cpair" onchange="window.mg.chartPair(this.value)"></select><div class="seg" id="mg_crange"></div><span class="mut" style="font-size:.74rem">Entry, liquidation, stop loss and take profit lines of your positions are drawn on the chart.</span></div><div id="mg_chart" style="margin-top:.5rem;min-height:260px"></div></div>
@@ -756,7 +806,7 @@ export function ticketHtml(key: string, asLong: boolean, label: string) {
     <div class="mut" id="mg_msg" style="font-size:.78rem;margin-top:.4rem;color:${TK.bad ? 'var(--crit)' : 'var(--ok)'}">${esc(TK.msg || err)}</div>
     <div class="mut" style="font-size:.72rem;margin-top:.4rem">Margin is sent to the genesis wallet. The operator settles stop loss, take profit, liquidation and closes. You cannot lose more than your margin.</div></div>`;
 }
-export const mgApi: any = {
+export const mgApi: any = { MG,
   share(id: string) {
     const p: Pos | undefined = MG.mine.find((x: Pos) => x.id === id); if (!p) return;
     const pnl = p.pay - p.coll, long = sd(p.key, p.long);
