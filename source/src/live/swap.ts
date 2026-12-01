@@ -111,7 +111,7 @@ function splitUi() {
   const n = ALLT().length, x = num(S.amt);
   const chips = S.extra.map((a: Asset, i: number) => { const q = S.splitQ[i + 1]; return `<span>${coin(a, 1.2)}${esc(nm(a))}${q ? ' <small class="mut">≈ ' + fmt(q, 6) + '</small>' : ''}<button title="Remove" onclick="window.sw.dropX(${i})">×</button></span>`; }).join('');
   const per = n > 1 && x > 0 ? `<div class="mut" style="font-size:.78rem;margin-top:.5rem">Your ${fmt(x)} ${esc(nm(S.from))} is split equally: ${fmt(x / n, 6)} into each of ${n} tokens, each on its own best route.</div>` : '';
-  return `<div class="swtop" style="margin:.7rem 0 0"><span>Receive in ${n} of 4 tokens</span></div>${chips ? `<div class="swxt">${chips}</div>` : ''}${n < 4 ? `<button class="swadd" onclick="window.sw.pickOpen('extra')">+ Add another token (${n}/4)</button>` : ''}${per}`;
+  return `<div class="swtop" style="margin:.7rem 0 0"><span>Receive in ${n} of 10 tokens</span></div>${chips ? `<div class="swxt">${chips}</div>` : ''}${n < 10 ? `<button class="swadd" onclick="window.sw.pickOpen('extra')">+ Add another token (${n}/10)</button>` : ''}${per}`;
 }
 function paintForm() {
   const el = $('sw_form'); if (!el) return; const a = document.activeElement as HTMLElement | null; const keep = a && a.id === 'sw_amt' ? (a as HTMLInputElement).selectionStart : null;
@@ -245,7 +245,7 @@ export const api = {
   cslip(v: string) { S.custom = v.replace(/[^0-9.]/g, ''); const el = $('sw_cs'); const pos = el ? el.selectionStart : 0; paintEst(); const e2 = $('sw_cs'); if (e2) { e2.focus(); e2.setSelectionRange(pos, pos); } },
   flip() { if (!S.to) return; const t = S.from; S.from = S.to; S.to = t; S.amt = ''; S.routes = []; paintEst(); },
   pickOpen: openPicker, search(v: string) { S.q = v; paintPicker(); },
-  choose(k: string) { const a = fromKey(k); if (S.picking === 'extra') { if (ALLT().length < 4) S.extra.push(a); ctx.closeModal(); void splitQuote(); paintEst(); return; } if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.extra = S.extra.filter((e: Asset) => !same(e, S.from) && !same(e, S.to)); S.routes = []; paintEst(); rq(); },
+  choose(k: string) { const a = fromKey(k); if (S.picking === 'extra') { if (ALLT().length < 10) S.extra.push(a); ctx.closeModal(); void splitQuote(); paintEst(); return; } if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.extra = S.extra.filter((e: Asset) => !same(e, S.from) && !same(e, S.to)); S.routes = []; paintEst(); rq(); },
   dropX(i: number) { S.extra.splice(i, 1); S.splitQ = []; void splitQuote(); paintEst(); },
   route(i: number) { S.pick = i; paintEst(); }, go, requote,
 };
