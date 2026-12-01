@@ -5,10 +5,12 @@ import * as M from './market.ts';
 import * as BP from './botplus.ts';
 import { Asset, NATIVE, akey, amtNum, amtTx, esc, fmt, fromKey, hexName, isNative, short, usd } from './util.ts';
 import { tryReq, clearCache } from './chain.ts';
+import * as AI from './botai.ts';
+import { makeHunter } from './hunter.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const setHtml = (id: string, h: string) => { const e = $(id) as any; if (e && e.__h !== h) { e.innerHTML = h; e.__h = h; } };
-type Strat = 'maker' | 'arb' | 'rotate' | 'hybrid';
+type Strat = 'maker' | 'arb' | 'rotate' | 'hybrid' | 'hunter';
 interface Cfg {
   strat: Strat; dir: 'neutral' | 'bull' | 'bear'; buyPct: number; every: number; customOn: boolean;
   slip: number; swaps: number; compound: boolean; reinvest: number; tpOn: boolean; tpAmt: number; reserve: number;
@@ -16,11 +18,12 @@ interface Cfg {
   method: 'base' | 'pct' | 'target'; buySz: number; sellSz: number; baseAmt: number; targetAmt: number; over: Record<string, { buy: number; sell: number }>;
   pair: string; mode: 'cycle' | 'dedicated'; ded: string; off: string[]; baseOn: string[]; allPools: boolean; tri: string[]; arbMin: number;
   spread: number; ttl: number; maxOpen: number; stopLoss: number; stopDraw: number; stopOrders: number; autoTrust: boolean;
+  ai: Record<string, boolean | number>;
 }
 const DEF: Cfg = {
   strat: 'maker', dir: 'neutral', buyPct: 50, every: 5, customOn: false, slip: 0.5, swaps: 1, compound: true, reinvest: 50, tpOn: false, tpAmt: 50, reserve: 20,
   act: { dep: true, wd: true, swap: true }, method: 'pct', buySz: 25, sellSz: 25, baseAmt: 10, targetAmt: 10, over: {},
-  pair: 'all', mode: 'cycle', ded: '', off: [], baseOn: ['native'], allPools: true, tri: ['native'], arbMin: 0.5, spread: 0.6, ttl: 180, maxOpen: 6, stopLoss: 0, stopDraw: 0, stopOrders: 0, autoTrust: true,
+  pair: 'all', mode: 'cycle', ded: '', off: [], baseOn: ['native'], allPools: true, tri: ['native'], arbMin: 0.5, spread: 0.6, ttl: 180, maxOpen: 6, stopLoss: 0, stopDraw: 0, stopOrders: 0, autoTrust: true, ai: {},
 };
 interface Entry { id: number; ts: number; kind: 'trade' | 'lp' | 'arb' | 'note' | 'warn'; tag: string; msg: string; route?: string; size?: string; st: 'pending' | 'ok' | 'fail' | 'info'; hash?: string }
 const zero = () => ({ arb: 0, vol: 0, tx: 0, gas: 0, deps: 0, wds: 0, swaps: 0, orders: 0, arbs: 0, cancelled: 0, fails: 0 });
@@ -33,23 +36,28 @@ export const BT: any = {
 const SK = () => 'starsky.bot2.cfg.' + ctx.netKey();
 const AK = () => `starsky.bot2.acct.${ctx.netKey()}.${ctx.account() || ''}`;
 function loadCfg() {
-  try { const j = JSON.parse(localStorage.getItem(SK()) || '{}'); BT.cfg = { ...DEF, ...j, act: { ...DEF.act, ...(j.act || {}) } }; } catch { BT.cfg = { ...DEF }; }
+  try { const j = JSON.parse(localStorage.getItem(SK()) || '{}'); BT.cfg = { ...DEF, ...j, act: { ...DEF.act, ...(j.act || {}) }, ai: { ...(j.ai || {}) } }; } catch { BT.cfg = { ...DEF, ai: {} }; }
 }
 const saveCfg = () => { try { localStorage.setItem(SK(), JSON.stringify(BT.cfg)); } catch {} };
 function loadAcct() {
   const a = ctx.account() || '';
   if (BT.acct === a) return;
-  BT.acct = a;
+  BT.acct = a; HU().loadBrain();
   try { const j = JSON.parse(localStorage.getItem(AK()) || '{}'); BT.life = { ...zero(), ...(j.life || {}) }; BT.cost = j.cost || {}; } catch { BT.life = zero(); BT.cost = {}; }
 }
 const saveAcct = () => { try { localStorage.setItem(AK(), JSON.stringify({ life: BT.life, cost: BT.cost })); } catch {} };
+let HUI: ReturnType<typeof makeHunter> | null = null;
+const HU = () => HUI || (HUI = makeHunter({
+  BT, send: (tx, kind, tag, msg, route, size) => send(tx, kind, tag, msg, route, size), note: (k, t, m, st, r, z) => note(k, t, m, st, r, z), balOf: a => balOf(a), ensureTrust: a => ensureTrust(a), snap: f => snap(f), wallet: () => wallet(),
+  pxN: a => pxN(a), nm: a => nm(a), saveAcct: () => saveAcct(), bump: (k, n) => bump(k as any, n), sleep: ms => sleep(ms) as Promise<void>, paint: () => { paint(); paintPane(); }, stop: why => stop(why),
+}));
 const nm = (a: Asset) => (isNative(a) ? ctx.native() : M.labelOf(a));
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 const rnow = () => Math.floor(Date.now() / 1000) - 946684800;
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 const issue = (a: Asset) => (isNative(a) ? { currency: 'XRP' } : { currency: a.c, issuer: a.i });
 const bump = (k: keyof ReturnType<typeof zero>, n = 1) => { BT.sess[k] += n; BT.life[k] += n; };
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
 /* ---------- log ---------- */
 function note(kind: Entry['kind'], tag: string, msg: string, st: Entry['st'] = 'info', route?: string, size?: string): Entry {
@@ -63,6 +71,7 @@ async function send(tx: any, kind: Entry['kind'], tag: string, msg: string, rout
   const e = note(kind, tag, msg, 'pending', route, size);
   let r: { ok: boolean; msg?: string; hash?: string };
   try { r = await ctx.submit(tx); } catch (x: any) { r = { ok: false, msg: String(x?.message || x) }; }
+  (BT.txTimes || (BT.txTimes = [])).push(Date.now()); if (BT.txTimes.length > 200) BT.txTimes.shift();
   e.st = r.ok ? 'ok' : 'fail'; e.hash = r.hash;
   if (r.ok) { bump('tx'); bump('gas', BT.feeN); } else { e.msg += ' — ' + (r.msg || 'rejected'); bump('fails'); }
   paintLog();
@@ -180,22 +189,37 @@ async function doSwap(v: Venue, buy: boolean, W: any): Promise<boolean> {
 async function doMaker(v: Venue, W: any) {
   const c: Cfg = BT.cfg, acc = ctx.account() as string, px = priceTinB(v);
   if (!(px > 0)) return;
-  const mine = W.offers.slice().sort((a: any, b: any) => a.seq - b.seq);
+  const hu = HU(); hu.init();
+  const S = hu.S(), br: AI.Brain = BT.brain, regime = br.regime(S), pid = v.p.account;
+  if (AI.makerResting(S, regime)) { note('note', 'MAKER REST', 'The market is hot, so no new limit orders were placed.'); return; }
+  let mine = W.offers.slice().sort((a: any, b: any) => a.seq - b.seq);
+  const pm = BT.placedMid[pid];
+  if (pm && AI.needsRefresh(pm, px, S)) {   // the pool price moved: pull this pair's resting orders so they can be re-priced
+    const stale = mine.filter((o: any) => hu.offerHas(o, v.T) && hu.offerHas(o, v.B)); let n = 0;
+    for (const o of stale) { const r = await ctx.submit({ TransactionType: 'OfferCancel', Account: acc, OfferSequence: o.seq }); if (r.ok) { bump('cancelled'); n++; } }
+    if (n) { note('note', 'MAKER REFRESH', `The pool price moved more than ${AI.num(S, 'driftRefresh')}, so ${n} resting orders were replaced.`, 'ok', v.m.label); mine = mine.filter((o: any) => !stale.includes(o)); }
+  }
   while (mine.length >= c.maxOpen - 1) { const o = mine.shift(); const r = await ctx.submit({ TransactionType: 'OfferCancel', Account: acc, OfferSequence: o.seq }); if (r.ok) bump('cancelled'); else break; }
   const wb = clamp(c.buyPct / 50, 0.2, 2), ws = clamp((100 - c.buyPct) / 50, 0.2, 2);
-  const off = rnd(0.5, 1) * (c.spread / 100);
+  const valT = toN(v.T, W.bal(v.T)), valB = toN(v.B, W.bal(v.B)), skew = valT + valB > 0 ? valT / (valT + valB) : 0.5;
+  const q = AI.makerQuotes(px, S, br.vol[pid]?.ev || 0, skew, regime, rnd(0.5, 1) * c.spread);
   const xb = Math.min(sizeBuy(v, W) * wb, W.avail(v.B)), xs = Math.min(sizeSell(v, W) * ws, W.sellable(v.T));
   const exp = rnow() + c.ttl;
-  if (xb > 0 && toN(v.B, xb) >= minNotional() && W.has(v.T)) {
-    const p = px * (1 - off), rec = xb / p;
-    const r = await send({ TransactionType: 'OfferCreate', Account: acc, TakerGets: amtTx(v.B, xb), TakerPays: amtTx(v.T, rec), Expiration: exp }, 'trade', 'LIMIT BID', `Bid ${fmt(rec)} ${nm(v.T)} @ ${fmt(p, 6)} ${nm(v.B)}`, v.m.label, `${fmt(xb)} ${nm(v.B)}`);
-    if (r.ok) bump('orders');
+  for (let i = 0; i < q.bids.length; i++) {
+    const part = xb / q.bids.length;
+    if (!(part > 0 && toN(v.B, part) >= minNotional() && W.has(v.T))) break;
+    const p = q.bids[i], rec = part / p;
+    const r = await send({ TransactionType: 'OfferCreate', Account: acc, TakerGets: amtTx(v.B, part), TakerPays: amtTx(v.T, rec), Expiration: exp }, 'trade', 'LIMIT BID', `Bid ${fmt(rec)} ${nm(v.T)} @ ${fmt(p, 6)} ${nm(v.B)}${q.bids.length > 1 ? ` (step ${i + 1})` : ''}`, v.m.label, `${fmt(part)} ${nm(v.B)}`);
+    if (r.ok) bump('orders'); else break;
   }
-  if (xs > 0 && toN(v.T, xs) >= minNotional()) {
-    const p = px * (1 + off);
-    const r = await send({ TransactionType: 'OfferCreate', Account: acc, TakerGets: amtTx(v.T, xs), TakerPays: amtTx(v.B, xs * p), Expiration: exp }, 'trade', 'LIMIT ASK', `Ask ${fmt(xs)} ${nm(v.T)} @ ${fmt(p, 6)} ${nm(v.B)}`, v.m.label, `${fmt(xs)} ${nm(v.T)}`);
-    if (r.ok) bump('orders');
+  for (let i = 0; i < q.asks.length; i++) {
+    const part = xs / q.asks.length;
+    if (!(part > 0 && toN(v.T, part) >= minNotional())) break;
+    const p = q.asks[i];
+    const r = await send({ TransactionType: 'OfferCreate', Account: acc, TakerGets: amtTx(v.T, part), TakerPays: amtTx(v.B, part * p), Expiration: exp }, 'trade', 'LIMIT ASK', `Ask ${fmt(part)} ${nm(v.T)} @ ${fmt(p, 6)} ${nm(v.B)}${q.asks.length > 1 ? ` (step ${i + 1})` : ''}`, v.m.label, `${fmt(part)} ${nm(v.T)}`);
+    if (r.ok) bump('orders'); else break;
   }
+  BT.placedMid[pid] = px;
 }
 async function doDeposit(v: Venue, W: any) {
   const c: Cfg = BT.cfg, acc = ctx.account() as string, p = v.p;
@@ -325,7 +349,7 @@ async function tick(force = false) {
       const tgtN = BT.SN.usdPerNative ? c.tpAmt / BT.SN.usdPerNative : c.tpAmt;
       if (sessLp >= tgtN && sessLp > 0) { BT.tpHit = true; note('lp', 'TAKE PROFIT', `LP yield ${money(sessLp)} reached your ${BT.SN.usdPerNative ? '$' + c.tpAmt : c.tpAmt + ' ' + ctx.native()} target.`, 'ok'); await withdrawAll(W, 'Take profit'); W = (await wallet()) || W; }
     }
-    if (!vs.length && c.strat !== 'arb') { note('warn', 'NO ROUTES', 'No pools match your base pools and token selection.'); return; }
+    if (!vs.length && c.strat !== 'arb' && c.strat !== 'hunter') { note('warn', 'NO ROUTES', 'No pools match your base pools and token selection.'); return; }
     const canSwap = c.act.swap, doLp = c.act.dep && !BT.tpHit;
     const doOne = async (buyP: number) => {
       const v = pick(vs); if (!v) return;
@@ -333,6 +357,7 @@ async function tick(force = false) {
       if (buy && W.avail(v.B) <= 0) buy = false; else if (!buy && W.sellable(v.T) <= 0) buy = true;
       await doSwap(v, buy, W);
     };
+    if (c.strat === 'hunter') { HU().init(); await HU().tick(sn, W, canSwap); BT.sess.fails = BT.sess.fails; BT.failRun = 0; return; }
     if (c.strat === 'arb' || c.strat === 'hybrid') {
       if (canSwap) {
         const op = arbScan(sn, W);
@@ -378,6 +403,7 @@ const STRATS: Record<Strat, [string, string]> = {
   maker: ['Automated Liquidity Maker', 'Places adaptive dual limit orders (a bid and an ask) around the pool price and adds liquidity to the pools to harvest matching commissions and LP fees.'],
   arb: ['Triangular Arbitrage', 'Scans every three-pool loop (for example LUMA → A → B → LUMA) and trades it only when the net profit after pool fees beats your minimum spread.'],
   rotate: ['Rotational Swap Trader', 'Rotates through the allowed tokens and makes AMM swaps that follow your buy/sell bias, sized by your sizing rules.'],
+  hunter: ['AI Hunter: best arbitrage across pools and order books', 'Hunts every loop across all pools and the order book (two, three and four legs), solves the best size, scores the risk with on-device statistics that learn from each trade, and trades only the single best loop that passes every safety gate. See the Hunter and AI tabs.'],
   hybrid: ['Hybrid: Maker + Arb + LP', 'Runs everything: arbitrage first, then swaps, limit orders and liquidity deposits, all within your safety rules.'],
 };
 function tokens(): Asset[] {
@@ -406,6 +432,8 @@ function tokenChips(): string {
 }
 function paneHtml(tab: string): string {
   const c: Cfg = BT.cfg;
+  if (tab === 'hunter') return HU().hunterPane();
+  if (tab === 'ai') return HU().aiPane();
   if (tab === 'logs') return `<div class="row btlh"><div class="k" style="margin:0">&gt;_ Engine log stream</div><label class="mut" style="font-size:.78rem"><input type="checkbox" ${BT.done ? 'checked' : ''} onchange="window.bt.done(this.checked)"> Completed trades only</label><div class="btseg sm">${[['all', 'All'], ['trade', 'Trades'], ['lp', 'LP'], ['arb', 'Arb']].map(([k, l]) => `<button class="${BT.logf === k ? 'on' : ''}" onclick="window.bt.logf('${k}')">${l}</button>`).join('')}<button class="clr" onclick="window.bt.clear()">Clear</button></div></div><div id="bt_log" class="btlog"></div>`;
   if (tab === 'orders') return `<div class="row btlh"><div class="k" style="margin:0">Open orders</div><button class="sm ghost" onclick="window.bt.cancelAll(this)">Cancel all</button></div><div id="bt_offers" class="nwscroll"></div>
     <div class="btsub">Order-book maker settings</div><div class="btfields">
@@ -511,7 +539,7 @@ export function botShell() {
       <div id="bt_wallet" class="btwal"></div><div id="bt_msg" class="mut sm" style="margin-top:.4rem"></div></div>
     <div class="btgrid6" id="bt_tiles"></div><div class="btgrid5" id="bt_totals"></div>
     <div class="btmain"><div class="btleft">
-      <div class="bttabs">${[['logs', 'Logs'], ['orders', 'Orders'], ['sizing', 'Sizing'], ['pathways', 'Pathways'], ['safety', 'Safety']].map(([k, l]) => `<button class="${BT.tab === k ? 'on' : ''}" onclick="window.bt.tab('${k}')">${l}</button>`).join('')}</div>
+      <div class="bttabs">${[['logs', 'Logs'], ['orders', 'Orders'], ['hunter', 'Hunter'], ['ai', 'AI'], ['sizing', 'Sizing'], ['pathways', 'Pathways'], ['safety', 'Safety']].map(([k, l]) => `<button class="${BT.tab === k ? 'on' : ''}" onclick="window.bt.tab('${k}')">${l}</button>`).join('')}</div>
       <div class="btbox"><div class="k" style="margin:0 0 .6rem">▣ Primary core strategy</div><select class="btsel" onchange="window.bt.strat(this.value)">${(Object.keys(STRATS) as Strat[]).map(k => `<option value="${k}" ${c.strat === k ? 'selected' : ''}>${esc(STRATS[k][0])}</option>`).join('')}</select><div id="bt_sdesc" class="mut sm" style="margin-top:.5rem">${esc(STRATS[c.strat][1])}</div>
         <div class="btsub">Trading directional bias</div>${seg([['neutral', 'Neutral'], ['bull', 'Bullish'], ['bear', 'Bearish']], c.dir, 'dir')}</div>
       <div class="btbox"><div class="row btlh"><div class="k" style="margin:0">↗ Trading direction bias</div><span id="bt_leanchip" class="chip"></span></div>
@@ -578,7 +606,7 @@ export const btApi = {
   logf(k: string) { BT.logf = k; paintPane(); },
   done(on: boolean) { BT.done = on; paintLog(); },
   clear() { BT.log = []; paintLog(); },
-  reset() { const keep = BT.cfg.over; BT.cfg = { ...DEF, act: { ...DEF.act }, over: keep }; saveCfg(); if (BT.running) startTimer(); botRepaint(); },
+  reset() { const keep = BT.cfg.over; BT.cfg = { ...DEF, act: { ...DEF.act }, over: keep, ai: {} }; saveCfg(); if (BT.running) startTimer(); botRepaint(); },
   async toggle() {
     if (BT.running) return stop('Stopped by you');
     const msg = $('bt_msg'), say = (t: string) => msg && (msg.textContent = t);
@@ -593,7 +621,7 @@ export const btApi = {
     BT.running = true; BT.sess = zero(); BT.tpHit = false; BT.uncomp = 0; BT.ticks = 0; BT.startedAt = Date.now(); BT.failRun = 0;
     BT.W = W; const v = computeView(W, sn); BT.start0 = v.eq; BT.peak = v.eq; BT.lp0 = v.lpYield;
     note('note', 'ENGINE', `Started: ${STRATS[BT.cfg.strat as Strat][0]} on ${BT.pools} pools with ${w.label}, every ${BT.cfg.every}s.`);
-    startTimer(); tick(); paint();
+    HU().loadBrain(); HU().history(); startTimer(); tick(); paint();
   },
   async once(btn: HTMLButtonElement) {
     const msg = $('bt_msg'); if (!ctx.account()) return void (msg && (msg.textContent = 'Select a wallet first.'));
@@ -602,6 +630,14 @@ export const btApi = {
     if (BT.start0 == null) BT.sess = zero();
     await tick(true); btn.disabled = false;
   },
+  aiSet(id: string, v: any) { HU().api.aiSet(id, v); saveCfg(); },
+  aiPreset(k: string) { HU().api.aiPreset(k); saveCfg(); paintPane(); },
+  aiReset() { HU().api.aiReset(); saveCfg(); paintPane(); },
+  brainReset() { HU().api.brainReset(); paintPane(); },
+  approve(id: string) { HU().api.approve(id as any); },
+  reject(id: string) { HU().api.reject(id as any); paintPane(); },
+  csv() { HU().api.csv(); },
+  huntNow(btn: HTMLButtonElement) { if (!ctx.account()) return; HU().api.scanNow(btn); },
   async cancelAll(btn: HTMLButtonElement) {
     const acc = ctx.account(); if (!acc) return; btn.disabled = true; let n = 0;
     for (const o of BT.offers || []) { const r = await ctx.submit({ TransactionType: 'OfferCancel', Account: acc, OfferSequence: o.seq }); if (r.ok) n++; }
