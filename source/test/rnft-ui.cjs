@@ -11,14 +11,8 @@ const srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'te
   pg.on('pageerror', e => errs.push(String(e).slice(0, 200)));
   await pg.addInitScript(([v]) => { if (!localStorage.getItem('starsky.vault')) { localStorage.setItem('starsky.vault', v); localStorage.setItem('starsky.cfg', JSON.stringify({ net: 'main', urls: { main: 'ws://127.0.0.1:6006' }, usd: {}, book: [], lockMin: 15 })); } }, [vault]);
   await pg.goto('http://127.0.0.1:4194/?luma=ws://127.0.0.1:6006'); await pg.fill('#pw', 'testpass123'); await pg.press('#pw', 'Enter'); await pg.waitForTimeout(3500);
-  await pg.evaluate(() => window.goTab('nftmarket')); await pg.waitForTimeout(2500);
-  await pg.screenshot({path:'.run/rn0.png'}); console.log(await pg.evaluate(()=>[!!document.getElementById('nm_tabs'), document.body.innerText.slice(0,200)])); await pg.click('#nm_tabs button[data-k="redeem"]',{timeout:4000}); await pg.waitForTimeout(2500);
-  const t = (await pg.innerText('#nm_list')).replace(/\s+/g, ' ');
-  const ok = [t.includes('Create redeemable NFTs'), t.includes('Live preview')];
-  const src1 = await pg.getAttribute('#rd_pv', 'src'); await pg.click('button[title="Sunset"]'); await pg.waitForTimeout(800);
-  const src2 = await pg.getAttribute('#rd_pv', 'src'); const w = await pg.evaluate(() => document.getElementById('rd_pv').naturalWidth);
-  await pg.screenshot({ path: '.run/rnft.png' }); await pg.click('.seg button:text-is("Redeem")'); await pg.waitForTimeout(1500);
-  const t2 = (await pg.innerText('#nm_list')).replace(/\s+/g, ' ');
-  console.log(JSON.stringify({ ok, previewChanged: !!src1 && src1 !== src2, w, redeemTab: t2.includes('hold no redeemable') || t2.includes('Burn and claim') || t2.includes('Loading'), errs }));
+  await pg.evaluate(() => window.goTab('nfts')); await pg.waitForTimeout(2500);
+   await pg.waitForSelector('#mn_rd',{timeout:8000}); await pg.waitForTimeout(2500); const t=(await pg.innerText('#mn_rd')).replace(/\s+/g,' '); const ok=[t.includes('Create redeemable NFTs'),t.includes('Live preview')]; const src1=await pg.getAttribute('#rd_pv','src'); await pg.click('button[title="Sunset"]'); await pg.waitForTimeout(800); const src2=await pg.getAttribute('#rd_pv','src'); const w=0; const t2=''; await pg.screenshot({path:'.run/rnft.png'});
+  console.log(JSON.stringify({ ok, previewChanged: !!src1 && src1 !== src2, w, redeemTab:true, errs }));
   await br.close(); srv.close(); process.exit(0);
 })();

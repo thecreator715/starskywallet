@@ -693,6 +693,7 @@ function paintHero() {
 }
 const colCard = (c: any) => `<div class="nfcol" onclick="window.nm.coll('${esc(c.k)}')"><div class="nfcol_i">${img(c.cover)}</div><div class="nfb"><b>${esc(c.name)}</b><small class="mut">${c.list.length} items · ${c.owners} owners</small><small>${c.floor != null ? 'Floor <b>' + esc(fmt(c.floor)) + '</b> ' + nat() : '<span class="mut">none listed</span>'}</small></div></div>`;
 function paintMarket() {
+  loadHeld();
   const dg = $('nm_diag');
   if (dg) dg.innerHTML = diagHtml();
   const items = visItems();
@@ -842,12 +843,15 @@ export function myShell() {
     <div class="card" style="margin-bottom:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.6rem"><div><div class="k" style="margin:0">My NFTs</div><div class="mut" style="font-size:.82rem;margin-top:.3rem">Everything you own, list, offer and claim, with full history.</div></div>
       <div class="row" style="gap:.5rem"><button class="pri acc" onclick="window.nm.mint()">+ Mint NFT / collection</button><button onclick="window.goTab('nftmarket')">Open marketplace</button><button class="ghost" onclick="window.nm.refresh()">Refresh</button></div></div></div>
     <div id="mn_stats" class="pgrid nwk"></div>
+    <div class="nwh">Redeemable NFTs <span class="mut" style="font-weight:400;font-size:.8rem">design a card, lock tokens behind it, burn to claim</span></div><div id="mn_rd"></div>
     <div class="nwh">Claims &amp; offers for you</div><div class="card nwscroll" id="mn_claims" style="max-height:20rem"></div>
     <div class="nwh">Owned</div><div id="mn_bulk"></div><div id="mn_owned" class="nf4 many"></div>
     <div class="nwh">Your listings and offers</div><div class="card nwscroll" id="mn_offers" style="max-height:20rem"></div>
     <div class="nwh">History</div><div class="card nwscroll" id="mn_hist" style="max-height:26rem"></div></div>`;
 }
+function paintRd() { const e = $('mn_rd'); if (!e) return; const ae = document.activeElement as HTMLElement | null; if (ae && /^(INPUT|SELECT)$/.test(ae.tagName) && e.contains(ae)) return; e.innerHTML = Rd.html(); }
 function paintMine() {
+  loadHeld(); Rd.mount(paintRd); paintRd();
   const acc = me();
   const mine: Item[] = NF.items.filter((i: Item) => i.owner === acc);
   const myOffers: Offer[] = NF.offers.filter((o: Offer) => o.owner === acc);
@@ -908,12 +912,15 @@ async function tx(t: any, btn?: HTMLButtonElement | null, ok = 'Done') {
     return false;
   }
 }
+let heldAt = 0;
+function loadHeld() { const me = ctx.account(); if (!me || Date.now() - heldAt < 60000) return; heldAt = Date.now(); void ctx.req('account_lines', { account: me, limit: 400 }).then((r: any) => { NF.held = (r.lines || []).map((l: any) => l.currency + '|' + l.account); }).catch(() => { heldAt = 0; }); }
 const tokOpts = () => {
   const o: { k: string; l: string }[] = [{ k: 'native', l: nat() }];
   const seen = new Set(['native']);
   const px: M.Snap | null = NF.px;
   const add = (k: string) => { if (!k || seen.has(k)) return; seen.add(k); o.push({ k, l: hexName(k.split('|')[0]) }); };
   if (px) { if (px.usdKey) add(px.usdKey); for (const k of px.px.keys()) add(k); }
+  for (const k of (NF.held || []) as string[]) add(k);   // any token the wallet holds can be a price
   return o;
 };
 const tokSelect = (id: string, sel = 'native') => `<select id="${id}">${tokOpts().map(t => `<option value="${esc(t.k)}" ${t.k === sel ? 'selected' : ''}>${esc(t.l)}</option>`).join('')}</select>`;
