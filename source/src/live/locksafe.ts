@@ -13,7 +13,7 @@ function place() {
   Object.assign(host.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
 }
 export function mount(net = '#luma'): void {
-  const url = './locksafe/index.html?v=6' + net;
+  const url = './locksafe/index.html?v=8' + net;
   if (!host) {
     host = document.createElement('div');
     host.id = 'ls_host';
