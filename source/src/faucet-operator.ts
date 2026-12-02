@@ -115,6 +115,83 @@ async function claim(b: any, ip: string) {
   });
 }
 
+
+// ---------- LockSafe rewards: escrows locked for 365 days or more earn 10% of their USD value, paid in USD (1% fee on each collection) ----------
+const REWARD_PCT = 10, REWARD_DAYS = 365, REWARD_FEE = 1, RIPPLE_EPOCH = 946684800;
+const REWARD_DAY_MAX = Number(E.REWARD_DAILY_USD || 100000);   // ceiling for all collections together per 24 h
+const rfile = E.REWARDS_FILE || path.join(path.dirname(file), 'faucet-rewards.json');
+interface RPay { id: string; addr: string; at: number; gross: number; fee: number; net: number; hash?: string; note?: string }
+let rpaid: RPay[] = [];
+try { rpaid = JSON.parse(fs.readFileSync(rfile, 'utf8')); } catch (e: any) { if (e.code !== 'ENOENT') { console.error('Cannot read ' + rfile + '. Fix or move it first, so nobody is paid twice.'); process.exit(1); } }
+const rsave = () => { fs.writeFileSync(rfile + '.tmp', JSON.stringify(rpaid)); fs.renameSync(rfile + '.tmp', rfile); };
+const paidFor = (id: string) => rpaid.filter(x => x.id === id && (x.hash || x.note)).reduce((s, x) => s + x.gross, 0);   // an unclear payment counts as paid: never paid twice
+async function lumaUsd(): Promise<number> {
+  const r = await node('amm_info', { asset: { currency: 'LUMA' }, asset2: { currency: USD_CODE, issuer: ISSUER } });
+  const a = r.amm, x = [a.amount, a.amount2], n = x.find((v: any) => typeof v === 'string'), u = x.find((v: any) => typeof v === 'object');
+  const px = n && u && Number(n) > 0 ? Number(u.value) / (Number(n) / 1e6) : 0;
+  if (!(px > 0)) throw new Error('No LUMA price right now');
+  return px;
+}
+async function rewardsOf(addr: string) {
+  const px = await lumaUsd(), out: any[] = [];
+  let marker: any;
+  for (let page = 0; page < 10; page++) {
+    const r = await node('account_objects', { account: addr, type: 'escrow', ledger_index: 'validated', limit: 200, ...(marker ? { marker } : {}) });
+    for (const o of r.account_objects || []) {
+      if (typeof o.Amount !== 'string') continue;          // LUMA escrows only for now
+      const end = o.FinishAfter || o.CancelAfter; if (!end) continue;
+      const t = (await node('tx', { transaction: o.PreviousTxnID })), tj = t.tx_json || t;
+      if (tj.TransactionType !== 'EscrowCreate' || tj.Account !== addr || !t.date) continue;
+      const start = t.date, term = end - start, id = String(o.PreviousTxnID);
+      if (term / 86400 < REWARD_DAYS - 1) continue;
+      const value = Number(o.Amount) / 1e6 * px, total = value * REWARD_PCT / 100, pc = Math.min(1, Math.max(0, (Date.now() / 1000 - RIPPLE_EPOCH - start) / term));
+      const earned = total * pc, paid = paidFor(id);
+      out.push({ id, luma: Number(o.Amount) / 1e6, usdValue: value, total, earned, paid, collectable: Math.max(0, earned - paid), endsAt: (end + RIPPLE_EPOCH) * 1000 });
+    }
+    marker = r.marker; if (!marker) break;
+  }
+  return { px, pct: REWARD_PCT, days: REWARD_DAYS, fee: REWARD_FEE, items: out };
+}
+function proof(b: any, kind: string): string {
+  const addr = String(b.address || ''), time = Number(b.time);
+  if (!xrpl.isValidClassicAddress(addr)) throw new Error('Bad address');
+  if (!(Math.abs(Date.now() - time) < 300000)) throw new Error('The request expired. Check this device clock and try again.');
+  // the wallet signs a never-submitted transaction that carries the message: Sequence 0, no fee, so it cannot be used on the ledger
+  const blob = String(b.blob || ''); let tx: any;
+  try { tx = xrpl.decode(blob); } catch { throw new Error('Bad signature'); }
+  const want = Buffer.from(`starsky-${kind}:${NETID}:${addr}:${time}`).toString('hex').toUpperCase();
+  const memo = String(tx.Memos?.[0]?.Memo?.MemoData || '').toUpperCase();
+  let good = false; try { good = tx.Account === addr && tx.Sequence === 0 && String(tx.Fee) === '0' && memo === want && deriveAddress(tx.SigningPubKey) === addr && xrpl.verifySignature(blob); } catch {}
+  if (!good) throw new Error('Signature does not match this wallet');
+  if (used.has(blob)) throw new Error('This request was already used');
+  used.add(blob);
+  return addr;
+}
+async function rewardsCollect(b: any) {
+  const addr = proof(b, 'reward');
+  return serial(async () => {
+    await mainnet();
+    const info = await rewardsOf(addr), line = await usdLine(addr);
+    if (!line) throw new Error('Add the USD trust line first');
+    const items = info.items.filter(i => i.collectable >= 0.01);
+    const gross = items.reduce((s, i) => s + i.collectable, 0);
+    if (!(gross >= 0.01)) throw new Error('Nothing to collect yet');
+    const todayUsd = rpaid.filter(x => x.at > Date.now() - DAY).reduce((s, x) => s + x.gross, 0);
+    if (todayUsd + gross > REWARD_DAY_MAX) throw new Error('The rewards wallet reached its daily limit. Try again tomorrow.');
+    const fee = gross * REWARD_FEE / 100, net = Math.floor((gross - fee) * 1e6) / 1e6;
+    const t = await treasury(); if ((t.usd || 0) < net) throw new Error('The rewards wallet has no USD to pay with yet');
+    const rec: RPay[] = items.map(i => ({ id: i.id, addr, at: Date.now(), gross: i.collectable, fee: i.collectable * REWARD_FEE / 100, net: i.collectable * (1 - REWARD_FEE / 100), note: 'pending' }));
+    rpaid.push(...rec); rsave();   // recorded before paying
+    try {
+      const r = await pay(addr, { currency: USD_CODE, issuer: ISSUER, value: String(net) });
+      if (r.ok) rec.forEach(x => { x.hash = r.hash; delete x.note; }); else rec.forEach(x => { x.note = 'failed ' + r.code; });
+      rsave();
+      if (!r.ok) { rpaid = rpaid.filter(x => !rec.includes(x)); rsave(); throw new Error('The ledger refused the payment (' + r.code + ')'); }
+      return { ok: true, gross, fee, net, hash: r.hash, escrows: items.length };
+    } catch (e: any) { if (!/ledger refused/.test(String(e?.message))) rec.forEach(x => { x.note = 'check payment'; }); rsave(); throw e; }
+  });
+}
+
 http.createServer((req, res) => {
   const send = (code: number, j: any) => { res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,ngrok-skip-browser-warning', 'access-control-allow-private-network': 'true', 'cache-control': 'no-store' }); res.end(JSON.stringify(j)); };
   if (req.method === 'OPTIONS') return send(204, {});
@@ -123,6 +200,11 @@ http.createServer((req, res) => {
   const ip = (E.TRUST_PROXY ? String(req.headers['x-forwarded-for'] || '').split(',').pop()!.trim() : '') || req.socket.remoteAddress || '';
   const fail = (e: any) => send(400, { ok: false, error: String(e?.message || e) });
   if (req.method === 'GET' && u.pathname.endsWith('/api/faucet/status')) return void status(u.searchParams.get('addr') || '').then(j => send(200, j), fail);
+  if (req.method === 'GET' && u.pathname.endsWith('/api/faucet/rewards')) { const a = u.searchParams.get('addr') || ''; return void Promise.resolve().then(async () => { if (!xrpl.isValidClassicAddress(a)) throw new Error('Bad address'); await mainnet(); return { ok: true, ...(await rewardsOf(a)), pool: (await treasury()).usd }; }).then(j => send(200, j), fail); }
+  if (req.method === 'POST' && u.pathname.endsWith('/api/faucet/reward')) {
+    let body = ''; req.on('data', d => { body += d; if (body.length > 8000) req.destroy(); });
+    return void req.on('end', () => { Promise.resolve().then(() => rewardsCollect(JSON.parse(body))).then(j => send(200, j), fail); });
+  }
   if (req.method === 'POST' && u.pathname.endsWith('/api/faucet/claim')) {
     let body = ''; req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });
     return void req.on('end', () => { Promise.resolve().then(() => claim(JSON.parse(body), ip)).then(j => send(200, j), fail); });

@@ -8,7 +8,7 @@ import { base } from './nodelink.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const live = () => !ctx.xrpl() && ctx.netKey() === 'main';
-const roots = (): string[] => { const c = (window as any).STARSKY_CONFIG || {}, q = new URLSearchParams(location.search).get('faucet'); return [q, c.main?.faucetApi, base() ? base() + '/faucet' : '', 'http://127.0.0.1:8092'].filter(Boolean).map(s => String(s).replace(/\/+$/, '')); };
+const roots = (): string[] => { const c = (window as any).STARSKY_CONFIG || {}, q = new URLSearchParams(location.search).get('faucet'); return [q, c.main?.faucetApi, base() ? base() + '/faucet' : '', 'https://node.starsky-luma.org/faucet', 'https://node.lumanetwork.org/faucet', 'http://127.0.0.1:8092'].filter(Boolean).map(s => String(s).replace(/\/+$/, '')).filter((x, i, l) => l.indexOf(x) === i); };
 let good = '';   // the address that answered the status read; claims go only there
 async function call(p: string, body?: any): Promise<any> {
   for (const r of body ? [good || roots()[0]] : roots()) {
