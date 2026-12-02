@@ -1001,7 +1001,7 @@ function studioHtml() {
    <div class="card" style="margin-top:1rem"><div class="k">4 · Rules &amp; price</div>
     <div class="btgrid"><label class="btf"><span>Royalty % for the whole collection (or the single NFT)</span><input id="ns_r" type="number" min="0" max="50" step="0.1" value="${ST.roy}" oninput="ST_set('roy',this.value)"><small class="mut">Paid to you automatically on every resale: a 100 ${esc(nat())} sale pays you ${(Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0))).toFixed(2)} ${esc(nat())}${price > 0 ? `; at your mint price of ${esc(fmt(price))} that is ${esc(fmt(price * (Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0)) / 100), 6))} per resale` : ''}. Set a different % on any single NFT in its row below. Fixed forever once minted.</small></label><label class="btf"><span>Collection ID (taxon, empty = auto)</span><input value="${esc(ST.taxon)}" oninput="ST_set('taxon',this.value)"></label>
      <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.tr ? 'checked' : ''} style="width:auto" onchange="ST_set('tr',this.checked)"> <span>Transferable</span></label><label class="row" style="gap:.5rem"><input type="checkbox" ${ST.bu ? 'checked' : ''} style="width:auto" onchange="ST_set('bu',this.checked)"> <span>Burnable by me</span></label>
-     <label class="btf"><span>Mint price per NFT (empty = not for sale)</span><div class="row" style="gap:.4rem"><input id="ns_pr" class="grow" value="${esc(ST.price)}" inputmode="decimal" placeholder="e.g. 25" oninput="ST_set('price',this.value)">${tokSelect('ns_pt', ST.ptok).replace('<select ', '<select onchange="ST_set(\'ptok\',this.value)" ')}</div></label>
+     <label class="btf"><span>Mint price per NFT (empty = not for sale, 0 = free)</span><div class="row" style="gap:.4rem"><input id="ns_pr" class="grow" value="${esc(ST.price)}" inputmode="decimal" placeholder="e.g. 25" oninput="ST_set('price',this.value)">${tokSelect('ns_pt', ST.ptok).replace('<select ', '<select onchange="ST_set(\'ptok\',this.value)" ')}</div></label>
      <label class="row" style="gap:.5rem;align-items:flex-start"><input type="checkbox" ${ST.sale ? 'checked' : ''} style="width:auto;margin-top:.2rem" onchange="ST_set('sale',this.checked)"> <span>Open the public mint: list every item at the mint price, so anyone can press <b>Mint</b> on the collection page and receive the next one</span></label></div></div>
   </div><div>
    <div class="card" style="position:sticky;top:.6rem"><div class="k">5 · Review &amp; mint <span class="mut">${n} item${n === 1 ? '' : 's'}${ST.cover ? ' + cover' : ''}</span></div>
@@ -1027,7 +1027,7 @@ function ns_sum() {
   const n = ST.items.length + (ST.cover ? 1 : 0);
   const p = parseFloat(ST.price);
   const tl = tokOpts().find(t => t.k === ST.ptok);
-  e.textContent = `${n} mint transaction${n === 1 ? '' : 's'}${p > 0 && ST.sale ? ` + ${ST.items.length} sell offers at ${fmt(p)} ${tl ? tl.l : ''} each (total ${fmt(p * ST.items.length)} ${tl ? tl.l : ''} if everything sells)` : ''}. Each costs a small network fee.`;
+  e.textContent = `${n} mint transaction${n === 1 ? '' : 's'}${p === 0 && ST.sale && ST.price !== '' ? ` + ${ST.items.length} free sell offers` : p > 0 && ST.sale ? ` + ${ST.items.length} sell offers at ${fmt(p)} ${tl ? tl.l : ''} each (total ${fmt(p * ST.items.length)} ${tl ? tl.l : ''} if everything sells)` : ''}. Each costs a small network fee.`;
 }
 function studioPaint() {
   const r = $('nms');
@@ -1086,8 +1086,8 @@ const nsApi: any = {
     const roy = Math.round(parseFloat(String(ST.roy || 0)) * 1000);
     if (!(roy >= 0 && roy <= 50000)) return msg('Royalty must be between 0 and 50%.');
     const price = parseFloat(ST.price);
-    const sale = price > 0 && ST.sale;
-    if (ST.price && !(price > 0)) return msg('The mint price must be a number above zero (or empty).');
+    const sale = ST.price !== '' && price >= 0 && ST.sale;
+    if (ST.price !== '' && !(price >= 0)) return msg('The mint price must be a number (0 = free) or empty.');
     if (ST.rd && !(+ST.rdAmt > 0)) return msg('Enter how many tokens each NFT holds, or switch off “Redeemable for tokens”.');
     const coll = String(ST.coll || '').trim();
     if (sale && !coll && n > 1) return msg('Give the collection a name so the public mint has a collection page.');
@@ -1159,8 +1159,8 @@ const nsApi: any = {
       }
       // 3) public mint: sell offers at the mint price in the chosen token
       if (sale) {
-        if (ST.ptok !== 'native') { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: tokObj.cur, issuer: tokObj.issuer, value: '1000000000000' } }); } catch {} }
-        const amount: any = ST.ptok === 'native' ? String(Math.round(price * 1e6)) : { currency: tokObj.cur, issuer: tokObj.issuer, value: String(price) };
+        if (ST.ptok !== 'native' && price > 0) { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: tokObj.cur, issuer: tokObj.issuer, value: '1000000000000' } }); } catch {} }
+        const amount: any = price === 0 ? '0' : ST.ptok === 'native' ? String(Math.round(price * 1e6)) : { currency: tokObj.cur, issuer: tokObj.issuer, value: String(price) };
         const byUri = new Map<string, string>();
         for (const x of (await nftsOf(me()).catch(() => [])) as any[]) byUri.set(hexToStr(x.URI || ''), String(x.NFTokenID));
         for (let i = 0; i < ST.items.length; i++) {
@@ -1414,7 +1414,7 @@ export const nmApi = {
     const ids = [...((NF.sel as Set<string>) || [])]; if (!ids.length) return;
     let base: any = {}, to = '';
     try {
-      if (kind === 'list') base = { Amount: readAmt('bl_p') };
+      if (kind === 'list') base = { Amount: readAmt('bl_p', true) };
       if (kind === 'send') { to = ctx.toClassic((($('bl_to') as HTMLInputElement).value || '').trim()); }
     } catch (e: any) { return ctx.toast(e.message || 'Check the inputs', true); }
     if (btn) btn.disabled = true;
@@ -1445,10 +1445,10 @@ export const nmApi = {
     tx({ TransactionType: 'NFTokenBurn', NFTokenID: id }, btn, 'Burned');
   },
   list(id: string) {
-    ctx.modal(`<h2>List for sale</h2><p class="mut">${esc(nameOf((NF.items as Item[]).find(i => i.id === id)!))}. The buyer pays the price; the creator royalty is taken automatically.</p>${priceInput('nl_p')}<label class="mut" style="font-size:.8rem;display:block;margin:.6rem 0 .2rem">Expires after (days, empty = never)</label><input id="nl_e" inputmode="decimal"><div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Cancel</button><button class="pri acc grow" onclick="window.nm.doList('${id}',this)">List</button></div>`);
+    ctx.modal(`<h2>List for sale</h2><p class="mut">${esc(nameOf((NF.items as Item[]).find(i => i.id === id)!))}. The buyer pays the price; the creator royalty is taken automatically. Enter 0 to list it for free (the first person to take it gets it).</p>${priceInput('nl_p')}<label class="mut" style="font-size:.8rem;display:block;margin:.6rem 0 .2rem">Expires after (days, empty = never)</label><input id="nl_e" inputmode="decimal"><div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Cancel</button><button class="pri acc grow" onclick="window.nm.doList('${id}',this)">List</button></div>`);
   },
   doList(id: string, btn: HTMLButtonElement) {
-    try { tx({ TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: readAmt('nl_p'), Flags: 1, ...expiry('nl_e') }, btn, 'Listed'); } catch (e: any) { ctx.toast(e.message, true); }
+    try { tx({ TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: readAmt('nl_p', true), Flags: 1, ...expiry('nl_e') }, btn, 'Listed'); } catch (e: any) { ctx.toast(e.message, true); }
   },
   offer(id: string) {
     const i = (NF.items as Item[]).find(x => x.id === id)!;
