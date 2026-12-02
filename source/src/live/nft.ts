@@ -1176,15 +1176,30 @@ const nsApi: any = {
     let done = 0;
     const step = () => Math.round((done / total) * 100);
     try {
+      const transient = (e: any) => /websocket|closed|disconnect|not connected|timeout|threshold|socket|reach|fetch|network|abort|ECONN|50\d|429|busy|too many|offline|load failed/i.test(String(e?.message || e));
+      // never give up on a dropped connection: wait, check what already happened, and carry on until it is done (only a real rejection or Stop ends it)
+      const robust = async <T>(what: string, f: () => Promise<T>, done?: () => Promise<T | undefined>): Promise<T> => {
+        for (let n = 1; ; n++) {
+          if (ST.stop) throw new Error(`Stopped after ${done0()} of ${total}. Press Mint to continue where it left off.`);
+          try { return await f(); }
+          catch (e: any) {
+            if (!transient(e)) throw e;
+            const w = Math.min(15000, 1500 * n); msg(`${what}: connection dropped, retrying in ${Math.round(w / 1000)}s (try ${n})…`, step());
+            await new Promise(r => setTimeout(r, w));
+            if (done) { try { const d = await done(); if (d !== undefined) return d; } catch {} }
+          }
+        }
+      };
+      const done0 = () => done;
       // 1) upload everything first (3 at a time): a storage problem stops the run before anything is minted
       const queue = ST.items.filter((i: any) => !i.uri);
       let up = 0;
       const doUp = async (it: any, idx: number) => {
         if (ST.stop) throw new Error('Stopped. Nothing is lost: press Mint to continue.');
-        const cid = it.cid || (it.cid = await add(it.f, it.f.name));
+        const cid = it.cid || (it.cid = await robust('Uploading', () => add(it.f, it.f.name)));
         const attrs = String(it.attrs || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [k, ...v] = x.split('='); return { trait_type: k.trim(), value: v.join('=').trim() }; }).filter(a => a.trait_type && a.value);
         const meta = { name: it.name || stem(it.f.name), description: it.desc || '', image: 'ipfs://' + cid, attributes: attrs, edition: (+ST.start || 1) + ST.items.indexOf(it), ...(coll ? { collection: { name: coll, description: ST.cdesc || '' } } : {}) };
-        const mc = await add(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json');
+        const mc = await robust('Uploading', () => add(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json'));
         it.uri = 'ipfs://' + mc;
         up++;
         msg(`Uploading ${up}/${queue.length}…`, Math.round((up / Math.max(1, queue.length)) * 8));
@@ -1192,17 +1207,21 @@ const nsApi: any = {
       let k = 0;
       await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => { while (k < queue.length) { const it = queue[k++]; await doUp(it, 0); } }));
       if (ST.cover && !ST.coverUri) {
-        const cid = await add(ST.cover, ST.cover.name);
+        const cid = await robust('Uploading the cover', () => add(ST.cover, ST.cover.name));
         const meta = { name: `${coll || 'NFT'} · Cover`, description: ST.cdesc || '', image: 'ipfs://' + cid, attributes: [], collection: { name: coll, description: ST.cdesc || '', cover: true, total: n, mint: sale ? { price, token: tokObj, public: true } : { public: false } } };
-        ST.coverUri = 'ipfs://' + (await add(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json'));
+        ST.coverUri = 'ipfs://' + (await robust('Uploading the cover', () => add(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json')));
       }
+      const haveUri = async (uri: string) => { const l = (await nftsOf(me())) as any[]; return l.some(x => hexToStr(x.URI || '') === uri); };
       const mintOne = async (uri: string, itRoy?: any) => {
         const rr = itRoy !== undefined && itRoy !== '' && itRoy != null ? Math.round(parseFloat(String(itRoy)) * 1000) : roy;
         if (!(rr >= 0 && rr <= 50000)) throw new Error('Royalty must be between 0 and 50%.');
-        if (xr()) await payMintFee(me(), taxon, uri);
-        const r = await ctx.submit({ TransactionType: 'NFTokenMint', Account: me(), NFTokenTaxon: taxon, Flags: flags, TransferFee: flags & TF_TRANSFER ? rr : 0, URI: strToHex(uri) });
-        if (!r.ok) throw new Error('Mint was rejected: ' + r.msg);
-        return '';
+        // after any dropout the wallet is checked first, so a mint that already landed is never minted twice
+        return await robust('Minting', async () => {
+          if (xr()) await payMintFee(me(), taxon, uri);
+          const r = await ctx.submit({ TransactionType: 'NFTokenMint', Account: me(), NFTokenTaxon: taxon, Flags: flags, TransferFee: flags & TF_TRANSFER ? rr : 0, URI: strToHex(uri) });
+          if (!r.ok) throw new Error('Mint was rejected: ' + r.msg);
+          return '';
+        }, async () => (await haveUri(uri)) ? '' : undefined);
       };
       // 2) cover first (lowest serial), then the items in order
       if (ST.cover && !ST.coverId) { msg('Minting the cover NFT…', step()); ST.coverId = (await mintOne(ST.coverUri)) || 'minted'; done++; }
@@ -1224,7 +1243,7 @@ const nsApi: any = {
         if (ST.ptok !== 'native' && price > 0) { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: tokObj.cur, issuer: tokObj.issuer, value: '1000000000000' } }); } catch {} }
         const amount: any = price === 0 ? '0' : ST.ptok === 'native' ? String(Math.round(price * 1e6)) : { currency: tokObj.cur, issuer: tokObj.issuer, value: String(price) };
         const byUri = new Map<string, string>();
-        for (const x of (await nftsOf(me()).catch(() => [])) as any[]) byUri.set(hexToStr(x.URI || ''), String(x.NFTokenID));
+        for (const x of (await robust('Reading your wallet', () => nftsOf(me()))) as any[]) byUri.set(hexToStr(x.URI || ''), String(x.NFTokenID));
         for (let i = 0; i < ST.items.length; i++) {
           const it = ST.items[i];
           if (it.listed) { done++; continue; }
@@ -1232,8 +1251,7 @@ const nsApi: any = {
           if (!it.id) it.id = byUri.get(it.uri) || '';
           if (!it.id) throw new Error(`Could not find ${it.name} in your wallet to list it.`);
           msg(`Listing ${i + 1}/${n} at ${fmt(price)} ${tl ? tl.l : ''}`, step());
-          const r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: it.id, Amount: amount, Flags: 1 });
-          if (!r.ok) throw new Error('Listing was rejected: ' + r.msg);
+          await robust('Listing', async () => { const r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: it.id, Amount: amount, Flags: 1 }); if (!r.ok) throw new Error('Listing was rejected: ' + r.msg); return ''; }, async () => { const o: any[] = await ctx.req('nft_sell_offers', { nft_id: it.id, ledger_index: 'current' }).then((x: any) => x.offers || []).catch(() => []); return o.some(x => x.owner === me()) ? '' : undefined; });
           it.listed = true;
           done++;
         }
