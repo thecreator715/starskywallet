@@ -167,6 +167,16 @@ const priceN = (a: Offer['amt']): number | null => {
   return null;
 };
 const usdTxt = (n: number | null) => (n == null || !NF.px || NF.px.usdPerNative == null ? '' : usd(n * NF.px.usdPerNative));
+const giftOf = (attrs: { k: string; v: string }[]) => { const t = attrs.find(a => /^token$/i.test(a.k)), n = attrs.find(a => /^amount$/i.test(a.k)); return t && n && +n.v >= 0 && n.v !== '' ? { tok: t.v, n: +n.v } : null; };
+/** live USD worth of the tokens inside a redeemable card, from the current pool prices */
+const giftUsd = (tok: string, n: number): number | null => {
+  const sn: M.Snap | null = NF.px; if (!sn || sn.usdPerNative == null) return null;
+  if (tok.toUpperCase() === nat().toUpperCase()) return n * sn.usdPerNative;
+  if (tok.toUpperCase() === 'USD') return n;
+  for (const [k, pv] of sn.px) { if (hexName(k.split('|')[0]).toUpperCase() === tok.toUpperCase() && pv != null) return n * (pv as number) * sn.usdPerNative; }
+  return null;
+};
+const giftTxt = (tok: string, n: number) => { const u = giftUsd(tok, n); return u == null ? 'pricing…' : '≈ ' + usd(u); };
 const me = () => ctx.account() || '';
 const sh = (a: string) => short(ctx.show(a), 7, 5);
 const rnow = () => Math.floor(Date.now() / 1000) - 946684800;
@@ -862,6 +872,7 @@ function paintDetail() {
     <div class="card ndp_buy"><div class="k">${lst ? 'Current price' : 'Not listed'}</div><div class="nfh_pr">${lst ? `${esc(fmt(lst.amt.v))} <span>${esc(lst.amt.cur)}</span>` : '–'}</div><small class="mut">${lst ? usdTxt(priceN(lst.amt)) : ''}</small>
       <div class="row" style="margin-top:.7rem;gap:.5rem;flex-wrap:wrap">${mine ? `<button class="pri acc" onclick="window.nm.list('${i.id}')">${lst ? 'Change listing' : 'List for sale'}</button><button onclick="window.nm.send('${i.id}')">Send</button><button class="ghost" onclick="window.nm.burn('${i.id}',this)">Burn</button>` : `${lst && (!lst.dest || lst.dest === me()) ? `<button class="pri acc" onclick="window.nm.buy('${lst.id}',this)">Buy now</button>` : ''}<button onclick="window.nm.offer('${i.id}')">Make an offer</button>`}</div></div>
     ${m.desc ? `<p class="mut" style="margin:.8rem 0">${esc(m.desc)}</p>` : ''}
+    ${(() => { const g = giftOf(m.attrs); if (!g) return ''; setTimeout(() => { const tick = async () => { const e = document.getElementById('nd_gift'); if (!e) return; try { NF.px = await M.snapshot(); } catch {} const e2 = document.getElementById('nd_gift'); if (e2) e2.textContent = giftTxt(g.tok, g.n); setTimeout(tick, 15000); }; void tick(); }, 0); return `<div class="card" style="margin:.6rem 0;border-color:#34f5a4"><div class="k">Value inside · live</div><div class="nfh_pr">${esc(fmt(g.n))} <span>${esc(g.tok)}</span></div><b id="nd_gift" style="font-size:1.15rem;color:#34f5a4">${esc(giftTxt(g.tok, g.n))}</b><small class="mut" style="display:block">Priced from the live pool, updates every 15 s</small></div>`; })()}
     ${m.attrs.length ? `<div class="nwh" style="font-size:1rem">Traits</div><div class="row" style="gap:.4rem;flex-wrap:wrap">${m.attrs.map(a => `<div class="trait"><small>${esc(a.k)}</small><b>${esc(a.v)}</b></div>`).join('')}</div>` : ''}
     <div class="nwh" style="font-size:1rem">Details</div><div class="kvl"><div><span>Royalty</span><b>${(i.fee / 1000).toFixed(1)}%</b></div><div><span>Transferable</span><b>${i.flags & TF_TRANSFER ? 'yes' : 'no'}</b></div><div><span>Burnable</span><b>${i.flags & TF_BURN ? 'yes' : 'no'}</b></div><div><span>Serial · taxon</span><b>${i.serial} · ${i.taxon}</b></div><div style="grid-column:1/-1"><span>Token ID</span><b class="mono" style="font-size:.72rem;word-break:break-all">${esc(i.id)}</b></div>${i.uri ? `<div style="grid-column:1/-1"><span>Metadata URI</span><b class="mono" style="font-size:.72rem;word-break:break-all">${esc(i.uri)}</b></div>` : ''}</div></div></div>
   ${nftAnalytics(i, m, colItems, hist, lst || undefined)}
