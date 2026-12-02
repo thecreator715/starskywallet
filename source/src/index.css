@@ -1559,3 +1559,8 @@ main:has(#vt_root){max-width:none;width:100%}
 }
 #toast{font-size:.9rem;line-height:1.4;padding:.7rem 1rem;bottom:calc(5.5rem + env(safe-area-inset-bottom,0px))}
 @media(min-width:760px){.top h1{flex-shrink:0}}
+
+/* LockSafe and LUMA Scan: the app frame fills the whole page beside the sidebar */
+.fullpg{position:fixed;top:0;right:0;bottom:0;left:16rem;z-index:30;overflow:hidden;background:#000}
+body.panelmode .fullpg{left:0}
+@media(max-width:920px){.fullpg{left:0;top:calc(3.7rem + env(safe-area-inset-top))}}
