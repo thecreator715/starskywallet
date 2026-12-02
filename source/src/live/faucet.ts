@@ -12,14 +12,17 @@ const $ = (id: string) => document.getElementById(id);
 const live = () => !ctx.xrpl() && ctx.netKey() === 'main';
 const roots = (): string[] => { const c = (window as any).STARSKY_CONFIG || {}, q = new URLSearchParams(location.search).get('faucet'); return [q, c.main?.faucetApi, base() ? base() + '/faucet' : '', 'https://node.starsky-luma.org/faucet', 'https://node.lumanetwork.org/faucet', 'http://127.0.0.1:8092'].filter(Boolean).map(s => String(s).replace(/\/+$/, '')).filter((x, i, l) => l.indexOf(x) === i); };
 let good = '';   // the address that answered the status read; claims go only there
+const hit = async (r: string, p: string, body: any, ms: number) => {   // one request with a hard time limit: a hung connection never freezes the page
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try { const res = await fetch(r + '/api/faucet/' + p, { ...(body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' }), signal: ac.signal }); const j = await res.json(); if (j && typeof j.ok === 'boolean') { good = r; return j; } throw new Error('bad answer'); }
+  finally { clearTimeout(t); }
+};
 async function call(p: string, body?: any): Promise<any> {
-  for (const r of body ? [good || roots()[0]] : roots()) {
-    try {
-      const res = await fetch(r + '/api/faucet/' + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
-      const j = await res.json(); if (j && typeof j.ok === 'boolean') { good = r; return j; }
-    } catch {}
-  }
-  throw new Error(body ? 'No clear answer from the faucet. Check Activity before trying again.' : 'The faucet service is not reachable. The operator starts it with “npm run faucet”.');
+  const all = roots().filter(r => !(location.protocol === 'https:' && /^http:\/\/(127\.|localhost)/.test(r)));   // a secure page cannot reach a loopback http address
+  try {
+    if (body) return await hit(good || all[0], p, body, 45000);
+    return await Promise.any(all.map(r => hit(r, p, null, 8000)));   // ask every address at once, take the first clear answer
+  } catch { throw new Error(body ? 'No clear answer from the faucet. Check Activity before trying again.' : 'The faucet is busy. Tap Try again in a moment.'); }
 }
 const S: any = { d: null, err: '', busy: false, done: null, addr: '' };
 const mine = () => { try { return ctx.account() || ''; } catch { return ''; } };
