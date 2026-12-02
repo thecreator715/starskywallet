@@ -1558,3 +1558,4 @@ main:has(#vt_root){max-width:none;width:100%}
   #mgp .nwg3{grid-template-columns:1fr!important}
 }
 #toast{font-size:.9rem;line-height:1.4;padding:.7rem 1rem;bottom:calc(5.5rem + env(safe-area-inset-bottom,0px))}
+@media(min-width:760px){.top h1{flex-shrink:0}}
