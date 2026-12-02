@@ -9,6 +9,7 @@ const hexOf = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.
 type V = 'explore' | 'detail' | 'mine' | 'create' | 'native';
 const TABS: [V, string][] = [['explore', 'Vaults'], ['detail', 'Vault analytics'], ['mine', 'My vaults'], ['create', 'Create a vault'], ['native', 'Native XRPL vaults']];
 let RANGE = '1d', METRIC = 'pps', CH: any = null;
+let BAL: { luma: number; lines: any[]; at: number } | null = null;
 let VIEW: V = 'explore', LIST: any = null, DET: any = null, MINE: any = null, SEL = '', ERR = '', NAT: any = null, timer: any = 0, MSG = '';
 const F: any = { q: '', sort: 'tvl', tok: '', amt: '', name: '', cur: '', iss: '', fee: '5', nAsset: '', nVault: '', nAmt: '' };
 const AMB = '#f5b84b', GREEN = '#3ddc84', RED = '#ff6b6b';
@@ -18,6 +19,7 @@ const short = (a: string) => (a && a.length > 14 ? a.slice(0, 7) + '…' + a.sli
 async function load(force = false) {
   try {
     const r = await opGet('/api/public/vaults'); LIST = r.j; ERR = r.s >= 400 ? (r.j && r.j.error) || 'status ' + r.s : '';
+    const me0 = ctx.account(); if (me0 && (!BAL || Date.now() - BAL.at > 8000)) { try { const ai = await ctx.req('account_info', { account: me0, ledger_index: 'validated' }); const ln = await ctx.req('account_lines', { account: me0, limit: 400 }).catch(() => ({ lines: [] })); BAL = { luma: Number(ai.account_data.Balance) / 1e6, lines: ln.lines || [], at: Date.now() }; } catch {} }
     const me = ctx.account(); if (me) { const m = await opGet('/api/public/vaults/account?addr=' + encodeURIComponent(me)).catch(() => null); MINE = m && m.j && m.j.ok ? m.j : null; }
     if (SEL && (VIEW === 'detail' || force)) { const d = await opGet('/api/public/vaults/' + SEL + '?range=' + RANGE + (me ? '&addr=' + encodeURIComponent(me) : '')).catch(() => null); DET = d && d.j && d.j.ok ? d.j : null; }
   } catch (e: any) { ERR = String(e.message || e); }
@@ -157,7 +159,7 @@ function detailHtml(): string {
     <div class="mut" style="font-size:.8rem;margin-top:.5rem">First time? Your wallet trusts the share token ${esc(v.shareName)} automatically before the deposit. Adding yield raises the share price for everyone${v.ownerFeePct ? ` (the owner keeps ${fmt(v.ownerFeePct, 2)}% of it)` : ''}. Deposits to a closed vault are sent back.</div></div>`;
   const top = (DET.top || []).map((t: any) => `<tr><td class="mono">${esc(short(t.who))}</td><td class="r">${fmt(t.shares, 4)}</td><td class="r">${fmt(t.value, 4)}</td><td class="r">${t.pct.toFixed(1)}%</td></tr>`).join('');
   const flowRows = [['Deposited, all time', fmt(v.totals.in, 4) + ' ' + A], ['Withdrawn, all time', fmt(v.totals.out, 4) + ' ' + A], ['Yield added', fmt(v.totals.yield, 4) + ' ' + A + ' (' + (X.yieldShare || 0).toFixed(1) + '% of deposits)'], ['Owner fees paid', fmt(v.totals.fees, 4) + ' ' + A], ['Average deposit', fmt(X.avgDeposit || 0, 4) + ' ' + A], ['Shares outstanding', fmt(v.shares, 4)]].map(r => `<tr><td class="mut">${r[0]}</td><td class="r">${r[1]}</td></tr>`).join('');
-  return `<div style="display:contents">${tiles}</div>${chartCard}${positionCard(v, m)}${act}
+  return `<div style="display:contents">${tiles}</div>${chartCard}${positionCard(v, m)}${act}${chips(v, m ? m.shares : 0)}${projection(v)}
   <div class="card c6"><div class="k">Deposits, withdrawals and yield by day</div>${flowBars(DET.flows || [])}</div><div class="card c6"><div class="k">Money flow</div><table style="width:100%;font-size:.86rem">${flowRows}</table></div>
   <div class="card c6"><div class="k">Activity timeline</div>${timeline(DET.events || [], v, 'Nothing yet.')}</div>
   <div class="card c6"><div class="k">${m && m.events && m.events.length ? 'My activity' : 'Biggest depositors'}</div>${m && m.events && m.events.length ? timeline(m.events, v, '') : `<table style="width:100%;font-size:.85rem"><thead><tr><th>Wallet</th><th class="r">Shares</th><th class="r">Worth</th><th class="r">Share</th></tr></thead><tbody>${top || '<tr><td colspan="4" class="mut">No depositors yet.</td></tr>'}</tbody></table>`}${m && m.events && m.events.length ? `<div class="k" style="margin-top:.8rem">Biggest depositors</div><table style="width:100%;font-size:.85rem"><tbody>${top}</tbody></table>` : ''}</div>`;
@@ -191,12 +193,51 @@ function paint() {
   const root = document.getElementById('vt_root'); if (!root) return; const tabs = document.getElementById('vt_tabs'), body = document.getElementById('vt_body'); if (!tabs || !body) return;
   tabs.innerHTML = TABS.map(([k, l]) => `<button class="sm ${VIEW === k ? 'pri' : ''}" onclick="window.vt.view('${k}')">${l}</button>`).join('') + '<span class="grow"></span><button class="sm" onclick="window.vt.load(true)">Refresh</button>';
   const a = document.activeElement as HTMLElement | null; if (a && /^vt_/.test(a.id) && a.tagName === 'INPUT' && a.id !== 'vt_q') return;   // never repaint under someone typing
-  const inner = banner() + (VIEW === 'explore' ? exploreHtml() : VIEW === 'detail' ? detailHtml() : VIEW === 'mine' ? mineHtml() : VIEW === 'create' ? createHtml() : nativeHtml());
+  const inner = banner() + (VIEW === 'create' || VIEW === 'native' ? '' : walletStrip(VIEW === 'detail' ? vOf(SEL) : undefined)) + (VIEW === 'explore' ? exploreHtml() : VIEW === 'detail' ? detailHtml() : VIEW === 'mine' ? mineHtml() : VIEW === 'create' ? createHtml() : nativeHtml());
   if (body.dataset.sig !== String(inner.length) + inner.slice(0, 60) + inner.slice(-60)) { body.dataset.sig = String(inner.length) + inner.slice(0, 60) + inner.slice(-60); body.innerHTML = inner; }
 }
 export function shell() { return `<div id="vt_root" style="width:100%"><div class="row" style="gap:.4rem;margin-bottom:.7rem;flex-wrap:wrap" id="vt_tabs"></div><div id="vt_body" class="grid" style="width:100%"><div class="card c12 mut">Loading…</div></div></div>`; }
 export function mount() { clearInterval(timer); void load(true); timer = setInterval(() => { if (!document.getElementById('vt_root')) { clearInterval(timer); return; } if (!document.hidden) void load(); }, 15000); }
 export function unmount() { clearInterval(timer); }
+
+
+/* ---------- LockSafe-style extras: wallet strip, projections, a review step before anything is sent ---------- */
+const lumaPx = (): number | null => { try { const v: any = (LIST && (LIST.vaults || []).find((x: any) => x.native && x.assetUsd)); return v ? v.assetUsd : null; } catch { return null; } };
+const freeOf = (v: any): number => { if (!BAL) return 0; if (v.native) return Math.max(0, BAL.luma - 2.5); const l = BAL.lines.find((x: any) => (x.currency === v.assetCurrency) && (x.account === v.assetIssuerClassic)); return l ? Math.max(0, +l.balance) : 0; };
+function walletStrip(v?: any): string {
+  if (!ctx.account() || !BAL) return '';
+  const P: any[] = (MINE && MINE.positions) || [], inVaults = P.reduce((s: number, p: any) => s + (p.mine.valueUsd || 0), 0), px = lumaPx();
+  const cell = (k: string, val: string, sub: string) => `<div style="flex:1 1 9.5rem;min-width:0;padding:.55rem .8rem;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)"><div class="mut" style="font-size:.72rem">${k}</div><div style="font-size:1.15rem;font-weight:800;font-variant-numeric:tabular-nums">${val}</div><div class="mut" style="font-size:.74rem">${sub}</div></div>`;
+  return `<div class="card c12" style="padding:.7rem;display:flex;gap:.6rem;flex-wrap:wrap;background:linear-gradient(135deg,rgba(61,220,132,.08),rgba(122,167,255,.06))">${cell('Your ' + esc(ctx.native()), fmt(BAL.luma, 4), px ? '≈ ' + usd(BAL.luma * px) : 'free to use: ' + fmt(Math.max(0, BAL.luma - 2.5), 4))}${cell('In vaults', P.length ? usd(inVaults) : '–', P.length + ' vault' + (P.length === 1 ? '' : 's'))}${v ? cell('Free ' + esc(v.asset), fmt(freeOf(v), 6), v.assetUsd ? '≈ ' + usd(freeOf(v) * v.assetUsd) + ' to deposit' : 'ready to deposit') : ''}${v ? cell('Your shares', MINE ? fmt(((MINE.positions || []).find((p: any) => p.id === v.id) || { mine: { shares: 0 } }).mine.shares, 4) : '–', esc(v.shareName)) : ''}</div>`;
+}
+/** what the same deposit would grow to, over time, at the vault's recent yield; a plain projection, not a promise */
+function projection(v: any): string {
+  const apy = v.apy7 ?? v.apy30; const amt = Number(F.amt) || Math.max(1, Math.min(freeOf(v), 1000)) || 100;
+  if (apy == null) return `<div class="card c12"><div class="k">What could it earn?</div><div class="mut" style="margin-top:.3rem;font-size:.86rem">This vault has not paid yield for long enough to project. Check back after a few yield payments.</div></div>`;
+  const g = (yrs: number) => amt * Math.pow(1 + apy / 100, yrs), rows: [string, number][] = [['1 day', 1 / 365], ['1 week', 7 / 365], ['1 month', 1 / 12], ['3 months', 0.25], ['1 year', 1], ['3 years', 3], ['5 years', 5]];
+  const mx = Math.max(...rows.map(([, y]) => g(y) - amt), 1e-9);
+  return `<div class="card c12"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">What could it earn?</div><span class="mut" style="font-size:.78rem">at ${pc(apy, 1)} a year, the recent pace · based on ${fmt(amt, 4)} ${esc(v.asset)}</span></div>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap;align-items:center;margin:.5rem 0"><span class="mut" style="font-size:.8rem">Try an amount</span>${[10, 100, 1000, 10000].map(n => `<button class="sm" onclick="window.vt.try(${n})">${fmt(n, 0)}</button>`).join('')}${freeOf(v) > 0 ? `<button class="sm" onclick="window.vt.try(${freeOf(v)})">All I have</button>` : ''}</div>
+  <div style="overflow-x:auto"><table style="width:100%;font-size:.86rem"><thead><tr><th>After</th><th class="r">Earned</th><th class="r">Total</th>${v.assetUsd ? '<th class="r">Worth</th>' : ''}<th style="width:35%"></th></tr></thead><tbody>${rows.map(([l, y]) => { const e = g(y) - amt; return `<tr><td>${l}</td><td class="r" style="color:${GREEN}">+${fmt(e, e < 1 ? 6 : 4)}</td><td class="r">${fmt(g(y), 4)}</td>${v.assetUsd ? `<td class="r">${usd(g(y) * v.assetUsd)}</td>` : ''}<td><div style="height:7px;border-radius:5px;background:rgba(255,255,255,.08)"><div style="height:100%;width:${Math.max(2, (e / mx) * 100)}%;border-radius:5px;background:linear-gradient(90deg,${GREEN},#7aa7ff)"></div></div></td></tr>`; }).join('')}</tbody></table></div>
+  <div class="mut" style="font-size:.76rem;margin-top:.4rem">Yield here is added by the vault owner, so past pace is not a guarantee. Earnings compound because they raise the share price.</div></div>`;
+}
+function chips(v: any, mine: number): string {
+  const a = freeOf(v), s = mine, b = (l: string, f: () => void, n: string) => `<button class="sm" onclick="${n}">${l}</button>`;
+  void b; return `<div class="card c12" style="padding:.6rem"><div class="row" style="gap:.3rem;flex-wrap:wrap"><span class="mut" style="font-size:.78rem;align-self:center">Deposit</span>${[25, 50, 75, 100].map(p => `<button class="sm" onclick="window.vt.pct('dep',${p})" ${a > 0 ? '' : 'disabled'}>${p === 100 ? 'Max' : p + '%'}</button>`).join('')}<span class="mut" style="font-size:.78rem;align-self:center;margin-left:.6rem">Withdraw</span>${[25, 50, 75, 100].map(p => `<button class="sm" onclick="window.vt.pct('wd',${p})" ${s > 0 ? '' : 'disabled'}>${p === 100 ? 'All' : p + '%'}</button>`).join('')}</div></div>`;
+}
+let RV: ((ok: boolean) => void) | null = null;
+export function rv(ok: boolean) { ctx.closeModal(); if (RV) { const f = RV; RV = null; f(ok); } }
+/** one clear look at what a payment does before it is signed: Action, Cost, After */
+function review(title: string, rows: [string, string, string][], warn: string[] = []): Promise<boolean> {
+  return new Promise(res => { RV = res; const secs = ['Action', 'Cost', 'After'].map(sc => { const r = rows.filter(x => x[0] === sc); return r.length ? `<div class="k" style="margin-top:.7rem">${sc}</div><table style="width:100%;font-size:.88rem">${r.map(x => `<tr><td class="mut">${esc(x[1])}</td><td class="r"><b>${esc(x[2])}</b></td></tr>`).join('')}</table>` : ''; }).join('');
+    ctx.modal(`<h2 style="margin:0">${esc(title)}</h2>${secs}${warn.map(w => `<div style="margin-top:.7rem;padding:.5rem .7rem;border-radius:10px;border:1px solid ${AMB};font-size:.82rem">${esc(w)}</div>`).join('')}<div class="row" style="gap:.5rem;margin-top:1rem"><button class="pri" onclick="window.vt.rv(true)">Confirm and sign</button><button class="ghost" onclick="window.vt.rv(false)">Cancel</button></div>`); });
+}
+export function tryAmt(n: number) { F.amt = String(n); paint(); }
+export function pct(kind: string, p: number) {
+  const v = vOf(SEL); if (!v) return; if (kind === 'dep') F.amt = String(Math.floor(freeOf(v) * (p / 100) * 1e6) / 1e6);
+  else { const m = DET && DET.mine; if (m) F.amt = String(Math.floor(m.shares * p / 100 * 1e6) / 1e6); }
+  const e = $('vt_amt'); if (e) e.value = F.amt; paint();
+}
 
 // ---------- actions ----------
 const vOf = (id: string): any => (LIST && (LIST.vaults || []).find((v: any) => v.id === id)) || (DET && DET.vault && DET.vault.id === id ? DET.vault : null);
@@ -205,13 +246,22 @@ const fin = (r: { ok: boolean; msg?: string }, m: string) => { MSG = r.ok ? m : 
 async function hasTrust(addr: string, v: any): Promise<boolean> { const r = await ctx.req('account_lines', { account: addr, peer: v.addressClassic }).catch(() => ({ lines: [] })); return (r.lines || []).some((l: any) => l.currency === v.shareCurrency); }
 async function deposit(id: string) {
   try { const v = vOf(id), me = ctx.account(); if (!v || !me) throw new Error('Open a wallet first'); const a = num(F.amt);
-    if (!(await hasTrust(me, v))) { const t = await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: v.shareCurrency, issuer: v.addressClassic, value: '999999999999999' } }); if (!t.ok) return fin(t, ''); ctx.toast('Share token trusted. Sending your deposit…'); await new Promise(r => setTimeout(r, 4500)); }
+    const first = !(await hasTrust(me, v)), free = freeOf(v), sh = v.pps > 0 ? a / v.pps : 0, mine = ((MINE && MINE.positions) || []).find((p: any) => p.id === v.id), mv = mine ? mine.mine.value : 0;
+    if (a > free + 1e-9) throw new Error(`You have ${fmt(free, 6)} ${v.asset} free to deposit.`);
+    if (!(await review('Deposit into ' + v.name, [['Action', 'Vault', v.name], ['Action', 'Deposit', fmt(a, 6) + ' ' + v.asset + (v.assetUsd ? ' (' + usd(a * v.assetUsd) + ')' : '')], ['Action', 'Share price now', fmt(v.pps, 6)], ['Action', 'Shares you receive', '≈ ' + fmt(sh, 6) + ' ' + v.shareName], ['Cost', 'Network fee', 'about 0.00001 ' + ctx.native()], ...(first ? [['Cost', 'First deposit: share token line', '0.2 ' + ctx.native() + ' reserve, not spent'] as [string, string, string]] : []), ['After', 'Free ' + v.asset, fmt(free, 6) + ' → ' + fmt(Math.max(0, free - a), 6)], ['After', 'Your share of the vault', fmt(((mv + a) / ((v.assets || 0) + a || 1)) * 100, 2) + '%'], ['After', 'Vault total', fmt((v.assets || 0) + a, 4) + ' ' + v.asset]], ['Deposits go to the vault owner’s service, not a smart contract. You withdraw by handing the shares back.']))) return;
+    if (first) { const t = await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: v.shareCurrency, issuer: v.addressClassic, value: '999999999999999' } }); if (!t.ok) return fin(t, ''); ctx.toast('Share token trusted. Sending your deposit…'); await new Promise(r => setTimeout(r, 4500)); }
     const Amount: any = v.native ? String(Math.round(a * 1e6)) : { currency: v.assetCurrency, issuer: v.assetIssuerClassic, value: String(a) };
     fin(await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: v.addressClassic, Amount }), `Deposit of ${a} ${v.asset} sent. Your shares arrive in a few seconds.`); }
   catch (e: any) { ctx.toast(e.message || String(e), true); }
 }
-async function withdraw(id: string) { try { const v = vOf(id), me = ctx.account(); if (!v || !me) throw new Error('Open a wallet first'); const a = num(F.amt); fin(await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: v.addressClassic, Amount: { currency: v.shareCurrency, issuer: v.addressClassic, value: String(a) } }), `Withdrawal of ${a} shares sent. The ${v.asset} arrives in a few seconds.`); } catch (e: any) { ctx.toast(e.message || String(e), true); } }
+async function withdraw(id: string) { try { const v = vOf(id), me = ctx.account(); if (!v || !me) throw new Error('Open a wallet first'); const a = num(F.amt), mine = ((DET && DET.mine) || ((MINE && MINE.positions) || []).find((p: any) => p.id === v.id)?.mine || null), have = mine ? mine.shares : 0;
+    if (have && a > have + 1e-9) throw new Error(`You hold ${fmt(have, 6)} shares.`);
+    if (!(await review('Withdraw from ' + v.name, [['Action', 'Vault', v.name], ['Action', 'Shares you hand back', fmt(a, 6) + ' ' + v.shareName], ['Action', 'Share price now', fmt(v.pps, 6)], ['Action', 'You receive', '≈ ' + fmt(a * v.pps, 6) + ' ' + v.asset + (v.assetUsd ? ' (' + usd(a * v.pps * v.assetUsd) + ')' : '')], ['Cost', 'Network fee', 'about 0.00001 ' + ctx.native()], ['After', 'Shares left', fmt(Math.max(0, have - a), 6)], ['After', 'Free ' + v.asset, fmt(freeOf(v), 6) + ' → ≈ ' + fmt(freeOf(v) + a * v.pps, 6)]], ['The payout is sent by the vault service at the share price when it processes your request, which can differ slightly from this estimate.']))) return;
+    fin(await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: v.addressClassic, Amount: { currency: v.shareCurrency, issuer: v.addressClassic, value: String(a) } }), `Withdrawal of ${a} shares sent. The ${v.asset} arrives in a few seconds.`); } catch (e: any) { ctx.toast(e.message || String(e), true); } }
 async function addYield(id: string) { try { const v = vOf(id), me = ctx.account(); if (!v || !me) throw new Error('Open a wallet first'); const a = num(F.amt); const Amount: any = v.native ? String(Math.round(a * 1e6)) : { currency: v.assetCurrency, issuer: v.assetIssuerClassic, value: String(a) };
+  const tsh = v.pps > 0 ? (v.assets || 0) / v.pps : 0, fee = (v.ownerFeePct || 0) / 100, net = a * (1 - fee), npps = tsh > 0 ? ((v.assets || 0) + net) / tsh : v.pps;
+  if (a > freeOf(v) + 1e-9) throw new Error(`You have ${fmt(freeOf(v), 6)} ${v.asset} free.`);
+  if (!(await review('Add yield to ' + v.name, [['Action', 'Vault', v.name], ['Action', 'Yield added', fmt(a, 6) + ' ' + v.asset + (v.assetUsd ? ' (' + usd(a * v.assetUsd) + ')' : '')], ['Cost', 'Owner keeps', fmt(a * fee, 6) + ' ' + v.asset + ' (' + fmt(v.ownerFeePct || 0, 1) + '%)'], ['Cost', 'Network fee', 'about 0.00001 ' + ctx.native()], ['After', 'Share price', fmt(v.pps, 6) + ' → ' + fmt(npps, 6)], ['After', 'Raise for every holder', '+' + fmt(v.pps > 0 ? (npps / v.pps - 1) * 100 : 0, 4) + '%']], ['Yield cannot be taken back. It goes to the people holding shares.']))) return;
   fin(await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: v.addressClassic, Amount, Memos: [{ Memo: { MemoType: hexOf('luma-vault-yield'), MemoData: hexOf('{}') } }] }), `${a} ${v.asset} added as yield.`); } catch (e: any) { ctx.toast(e.message || String(e), true); } }
 function maxShares(n: number) { F.amt = String(Math.floor(n * 1e6) / 1e6); const e = $('vt_amt'); if (e) e.value = F.amt; }
 async function create() {
@@ -220,6 +270,7 @@ async function create() {
     if (!native && !iss) throw new Error('Enter the token issuer, or hold the token so Starsky can find it');
     const fee = Math.round((Number(F.fee) || 0) * 100); if (fee < 0 || fee > 2000) throw new Error('Owner cut must be 0% to 20%');
     const body = JSON.stringify({ n: name, c: native ? 'LUMA' : cur, i: native ? '' : ctx.toClassic(iss), f: fee });
+    if (!(await review('Create vault “' + name + '”', [['Action', 'Vault name', name], ['Action', 'Token', native ? ctx.native() : cur], ['Action', 'Your cut of yield', fmt(fee / 100, 2) + '%'], ['Cost', 'Creation fee', fmt(LIST.createFee, 4) + ' ' + ctx.native() + ' (paid to the operator)'], ['Cost', 'Network fee', 'about 0.00001 ' + ctx.native()], ['After', 'Your ' + ctx.native(), BAL ? fmt(BAL.luma, 4) + ' → ' + fmt(Math.max(0, BAL.luma - LIST.createFee), 4) : '–']], ['The creation fee is not refunded. The vault appears in a few seconds.']))) return;
     fin(await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: LIST.genesisClassic, Amount: String(Math.round(LIST.createFee * 1e6)), Memos: [{ Memo: { MemoType: hexOf('luma-vault-create'), MemoData: hexOf(body) } }] }), `Vault "${name}" requested. It appears in the list in about a minute.`); }
   catch (e: any) { ctx.toast(e.message || String(e), true); }
 }
@@ -227,4 +278,4 @@ const hexName = (c: string) => { if (!c || c.length !== 40) return c; const b = 
 const asset = (cur: string, iss: string) => (!cur || cur.toUpperCase() === ctx.native() ? { currency: ctx.native() } : { currency: /^[A-Za-z0-9]{3}$/.test(cur) ? cur : hexOf(cur).padEnd(40, '0'), issuer: ctx.toClassic(iss) });
 async function nativeCreate() { try { const me = ctx.account(); if (!me) throw new Error('Open a wallet first'); fin(await ctx.submit({ TransactionType: 'VaultCreate', Account: me, Asset: asset(F.nAsset, F.iss), Flags: 0 }), 'Native vault created. Find its ID in the transaction result.'); } catch (e: any) { ctx.toast(e.message || String(e), true); } }
 async function nativeMove(t: string) { try { const me = ctx.account(); if (!me) throw new Error('Open a wallet first'); if (!/^[0-9A-Fa-f]{64}$/.test(F.nVault)) throw new Error('Paste the 64-character vault ID'); const a = num(F.nAmt); const Amount: any = !F.nAsset || F.nAsset.toUpperCase() === ctx.native() ? String(Math.round(a * 1e6)) : { ...asset(F.nAsset, F.iss), value: String(a) }; fin(await ctx.submit({ TransactionType: t, Account: me, VaultID: F.nVault.toUpperCase(), Amount }), t + ' sent.'); } catch (e: any) { ctx.toast(e.message || String(e), true); } }
-export const api = { view, open, set, load, paint, hov, setRange, setMetric, deposit, withdraw, addYield, maxShares, create, nativeCreate, nativeMove };
+export const api = { rv, try: tryAmt, pct, view, open, set, load, paint, hov, setRange, setMetric, deposit, withdraw, addYield, maxShares, create, nativeCreate, nativeMove };
