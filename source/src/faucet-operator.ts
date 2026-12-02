@@ -7,6 +7,7 @@ import { verify, deriveAddress } from 'ripple-keypairs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
+import crypto from 'node:crypto';
 import path from 'node:path';
 
 const E = process.env;
@@ -14,7 +15,11 @@ const NETID = 4242, DAY = 86400e3;
 const LUMA_DROPS = '10';                       // 0.00001 LUMA
 const USD_VALUE = '0.01', USD_CODE = E.USD_CODE || 'USD';
 const MAX_DAY = +(E.DAILY_MAX_CLAIMS || 500);  // network-wide ceiling per 24 h, because new wallets are free to make
-const MAX_IP = +(E.IP_MAX_CLAIMS || 5);
+const MAX_IP = +(E.IP_MAX_CLAIMS || 3), MAX_NET = +(E.NET_MAX_CLAIMS || 8);
+const POW_BITS = +(E.POW_BITS || 16), POW_MAX = +(E.POW_MAX || 22);   // proof of work per claim: rises by itself when claims arrive fast or a network already claimed
+const subnet = (ip: string) => { const v4 = ip.replace(/^::ffff:/, ''); return /^\d+\.\d+\.\d+\.\d+$/.test(v4) ? v4.split('.').slice(0, 3).join('.') : ip.split(':').slice(0, 3).join(':'); };
+const leadBits = (b: Buffer) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } n += Math.clz32(x) - 24; break; } return n; };
+const CH = new Map<string, { addr: string; nonce: string; bits: number; ip: string; exp: number }>();
 const PORT = +(E.FAUCET_PORT || 8092), HOST = E.FAUCET_HOST || '127.0.0.1';
 const urls = (E.NODE_URL || 'ws://127.0.0.1:6006').split(',').map(x => x.trim()).filter(Boolean);   // tried in order until one connects
 const file = E.FAUCET_FILE || path.join(os.homedir(), '.starsky-faucet.json');
@@ -79,6 +84,18 @@ async function pay(to: string, Amount: any) {
 const used = new Set<string>();
 let queue: Promise<any> = Promise.resolve();
 const serial = <T>(f: () => Promise<T>): Promise<T> => { const r = queue.then(f, f); queue = r.catch(() => {}); return r; };
+function powBits(ip: string) {
+  const rate = recent(Date.now() - 3600e3).length, up = Math.min(4, Math.floor(Math.log2(1 + rate / 20)));
+  const rep = recent(Date.now() - DAY).some(c => subnet(c.ip) === subnet(ip)) ? 2 : 0;
+  return Math.min(POW_MAX, POW_BITS + up + rep);
+}
+function challenge(b: any, ip: string) {
+  const addr = String(b.address || ''); if (!xrpl.isValidClassicAddress(addr)) throw new Error('Bad address');
+  for (const [k, v] of CH) if (v.exp < Date.now()) CH.delete(k);
+  if (CH.size > 5000) throw new Error('Busy, try again in a minute');
+  const id = crypto.randomBytes(12).toString('hex'), nonce = crypto.randomBytes(16).toString('hex'), bits = powBits(ip);
+  CH.set(id, { addr, nonce, bits, ip, exp: Date.now() + 300e3 }); return { ok: true, id, nonce, bits };
+}
 async function claim(b: any, ip: string) {
   const addr = String(b.address || ''), time = Number(b.time);
   if (!xrpl.isValidClassicAddress(addr)) throw new Error('Bad address');
@@ -86,6 +103,10 @@ async function claim(b: any, ip: string) {
   const msg = Buffer.from(`starsky-faucet:${NETID}:${addr}:${time}`).toString('hex').toUpperCase();
   let good = false; try { good = deriveAddress(String(b.publicKey)) === addr && verify(msg, String(b.signature), String(b.publicKey)); } catch {}
   if (!good) throw new Error('Signature does not match this wallet');
+  const ch = CH.get(String(b.id || '')); CH.delete(String(b.id || ''));   // a challenge works once
+  if (!ch || ch.exp < Date.now() || ch.addr !== addr) throw new Error('This claim request expired, start again');
+  if (subnet(ch.ip) !== subnet(ip)) throw new Error('Your network changed during the claim, start again');
+  if (!/^\d{1,24}$/.test(String(b.counter ?? '')) || leadBits(crypto.createHash('sha256').update(`${ch.nonce}|${addr}|${b.counter}`).digest()) < ch.bits) throw new Error('The proof of work was not valid, try again');
   if (used.has(b.signature)) throw new Error('This request was already used');
   used.add(b.signature);
   return serial(async () => {
@@ -95,6 +116,7 @@ async function claim(b: any, ip: string) {
     if (lastOf(addr)) throw new Error('Already collected in the last 24 hours');
     const today = recent(Date.now() - DAY);
     if (today.length >= MAX_DAY) throw new Error('The faucet reached its limit for today');
+    if (today.filter(c => subnet(c.ip) === subnet(ip)).length >= MAX_NET) throw new Error('Too many wallets from this network today');
     if (today.filter(c => c.ip === ip).length >= MAX_IP) throw new Error('Too many wallets from this network today');
     const line = await usdLine(addr);
     const c: Claim = { addr, at: Date.now(), ip, luma: false, usd: false, hashes: [], note: 'pending' };
@@ -204,6 +226,10 @@ http.createServer((req, res) => {
   if (req.method === 'POST' && u.pathname.endsWith('/api/faucet/reward')) {
     let body = ''; req.on('data', d => { body += d; if (body.length > 8000) req.destroy(); });
     return void req.on('end', () => { Promise.resolve().then(() => rewardsCollect(JSON.parse(body))).then(j => send(200, j), fail); });
+  }
+  if (req.method === 'POST' && u.pathname.endsWith('/api/faucet/challenge')) {
+    let body = ''; req.on('data', d => { body += d; if (body.length > 1000) req.destroy(); });
+    return void req.on('end', () => { Promise.resolve().then(() => challenge(JSON.parse(body), ip)).then(j => send(200, j), fail); });
   }
   if (req.method === 'POST' && u.pathname.endsWith('/api/faucet/claim')) {
     let body = ''; req.on('data', d => { body += d; if (body.length > 4000) req.destroy(); });

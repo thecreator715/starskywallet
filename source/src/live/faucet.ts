@@ -32,11 +32,22 @@ async function load() {
   const a = mine(); S.addr = a;
   try { const d = await call('status?addr=' + encodeURIComponent(a)); if (a !== mine()) return; if (!d.ok) throw new Error(d.error); S.d = d; S.err = ''; try { const sn: any = await M.snapshot(); px = sn && sn.usdPerNative != null ? sn.usdPerNative : px; } catch {} } catch (e: any) { S.d = null; S.err = String(e?.message || e); }
 }
+const lead = (b: Uint8Array) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } n += Math.clz32(x) - 24; break; } return n; };
+async function solve(nonce: string, addr: string, bits: number): Promise<number> {
+  const enc = new TextEncoder(), B = 256; let n = 0;
+  for (;;) {
+    const hs = await Promise.all(Array.from({ length: B }, (_, i) => crypto.subtle.digest('SHA-256', enc.encode(`${nonce}|${addr}|${n + i}`))));
+    for (let i = 0; i < B; i++) if (lead(new Uint8Array(hs[i])) >= bits) return n + i;
+    n += B; if ((n / B) % 8 === 0) await new Promise(r => setTimeout(r));
+  }
+}
 async function claimNow(a: string) {
   const w = keyOf(a); if (!w) throw new Error('Unlock a wallet that has its key to collect');
+  const ch = await call('challenge', { address: a }); if (!ch.ok) throw new Error(ch.error || 'No challenge');
+  const counter = await solve(ch.nonce, a, ch.bits);
   const kw = xrpl.Wallet.fromSeed(w.seed), time = Date.now();
   const msg = Array.from(new TextEncoder().encode(`starsky-faucet:4242:${a}:${time}`)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  const r = await call('claim', { address: a, time, publicKey: kw.publicKey, signature: sign(msg, kw.privateKey) });
+  const r = await call('claim', { id: ch.id, counter: String(counter), address: a, time, publicKey: kw.publicKey, signature: sign(msg, kw.privateKey) });
   if (!r.ok) throw new Error(r.error || 'Not paid');
   return r;
 }
