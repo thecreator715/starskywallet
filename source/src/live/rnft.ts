@@ -18,22 +18,23 @@ let TAB: 'create' | 'redeem' = 'create', INFO: any = null, MINE: any[] = [], OWN
 const rr = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
 
 export interface CardData { title: string; line: string; foot: string; c1: string; c2: string; bg: string; amount: string; token: string; url?: string }
-/** the 1200x675 PNG card: colors and every text on it come from the form */
+/** the square 1200x1200 PNG card (it fills a square marketplace tile exactly): gradient border, colors and every text come from the form */
 export async function drawCard(d: CardData): Promise<Blob> {
-  const W = 1200, H = 675, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d') as CanvasRenderingContext2D, F = '-apple-system, "SF Pro Display", Inter, "Segoe UI", Helvetica, Arial, sans-serif';
+  const W = 1200, H = 1200, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d') as CanvasRenderingContext2D, F = '-apple-system, "SF Pro Display", Inter, "Segoe UI", Helvetica, Arial, sans-serif';
   c.fillStyle = d.bg; c.fillRect(0, 0, W, H);
-  for (const [x, y, r, col] of [[1050, 80, 520, d.c2 + '66'], [120, 640, 480, d.c1 + '44'], [980, 600, 380, d.c1 + '30']] as const) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
-  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 80; i++) { c.fillStyle = `rgba(255,255,255,${(0.08 + rnd() * 0.35).toFixed(2)})`; c.beginPath(); c.arc(rnd() * W, rnd() * H, rnd() * 1.6 + 0.3, 0, 7); c.fill(); }
-  rr(c, 40, 40, W - 80, H - 80, 36); c.fillStyle = 'rgba(8,10,28,.55)'; c.fill(); c.lineWidth = 2; const sg = c.createLinearGradient(40, 40, W, H); sg.addColorStop(0, d.c1 + 'cc'); sg.addColorStop(1, d.c2 + 'cc'); c.strokeStyle = sg; c.stroke();
-  c.textBaseline = 'middle'; c.fillStyle = d.c1; c.beginPath(); c.arc(100, 106, 15, 0, 7); c.fill(); c.beginPath(); c.arc(100, 106, 27, 0, 7); c.lineWidth = 4; c.strokeStyle = d.c2; c.stroke();
-  c.fillStyle = '#f2f4ff'; c.font = `800 28px ${F}`; c.fillText('STARSKY', 142, 98); c.fillStyle = '#9aa3d0'; c.font = `500 18px ${F}`; c.fillText('Redeemable NFT', 142, 126);
-  const fit = (t: string, px: number, max: number, wt = 800) => { let s = px; c.font = `${wt} ${s}px ${F}`; while (c.measureText(t).width > max && s > 22) { s -= 2; c.font = `${wt} ${s}px ${F}`; } return t; };
-  const TW = W - 160 - 230; c.fillStyle = '#fff'; c.fillText(fit(d.title || 'Redeemable NFT', 78, TW), 80, 235);
-  const amt = d.amount + ' ' + d.token, g2 = c.createLinearGradient(80, 290, 800, 420); g2.addColorStop(0, d.c1); g2.addColorStop(1, d.c2); c.fillStyle = g2; c.fillText(fit(amt, 128, TW), 80, 355);
-  c.fillStyle = '#c9d0f5'; c.fillText(fit(d.line, 30, W - 160, 600), 80, 470);
-  if (d.url) { try { const qc = document.createElement('canvas'); await QRCode.toCanvas(qc, d.url, { margin: 1, width: 150, color: { dark: '#0b0f26', light: '#ffffff' } }); const qx = W - 80 - 190, qy = 70; rr(c, qx, qy, 190, 236, 22); c.fillStyle = '#ffffff'; c.fill(); c.drawImage(qc, qx + 20, qy + 16, 150, 150); c.fillStyle = '#0b0f26'; c.textAlign = 'center'; c.font = `800 18px ${F}`; c.fillText('Scan to view', qx + 95, qy + 188); c.font = `500 14px ${F}`; c.fillText('this card on Starsky', qx + 95, qy + 210); c.textAlign = 'left'; } catch { /* QR unavailable */ } }
-  rr(c, 80, 520, 330, 56, 28); c.fillStyle = d.c1 + '26'; c.fill(); c.strokeStyle = d.c1; c.lineWidth = 2; c.stroke(); c.fillStyle = d.c1; c.font = `800 22px ${F}`; c.fillText('BURN TO CLAIM', 110, 549);
-  c.textAlign = 'right'; c.fillStyle = '#9aa3d0'; c.font = `600 22px ${F}`; c.fillText(fit(d.foot, 22, 560, 600), W - 90, 596); c.textAlign = 'left';
+  for (const [x, y, r, col] of [[1050, 120, 760, d.c2 + '66'], [120, 1100, 720, d.c1 + '44'], [980, 900, 520, d.c1 + '30']] as const) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 110; i++) { c.fillStyle = `rgba(255,255,255,${(0.08 + rnd() * 0.35).toFixed(2)})`; c.beginPath(); c.arc(rnd() * W, rnd() * H, rnd() * 1.8 + 0.3, 0, 7); c.fill(); }
+  const M = 44; rr(c, M, M, W - 2 * M, H - 2 * M, 56); c.fillStyle = 'rgba(8,10,28,.55)'; c.fill(); c.lineWidth = 8; const sg = c.createLinearGradient(M, M, W - M, H - M); sg.addColorStop(0, d.c1); sg.addColorStop(1, d.c2); c.strokeStyle = sg; c.stroke();
+  const L = 110, TW = W - 2 * L; c.textBaseline = 'middle'; c.textAlign = 'left';
+  c.fillStyle = d.c1; c.beginPath(); c.arc(L + 22, 160, 20, 0, 7); c.fill(); c.beginPath(); c.arc(L + 22, 160, 36, 0, 7); c.lineWidth = 5; c.strokeStyle = d.c2; c.stroke();
+  c.fillStyle = '#f2f4ff'; c.font = `800 38px ${F}`; c.fillText('STARSKY', L + 80, 148); c.fillStyle = '#9aa3d0'; c.font = `500 24px ${F}`; c.fillText('Redeemable NFT', L + 80, 184);
+  const fit = (t: string, px: number, max: number, wt = 800) => { let z = px; c.font = `${wt} ${z}px ${F}`; while (c.measureText(t).width > max && z > 22) { z -= 2; c.font = `${wt} ${z}px ${F}`; } return t; };
+  c.fillStyle = '#fff'; c.fillText(fit(d.title || 'Redeemable NFT', 104, TW), L, 420);
+  const amt = d.amount + ' ' + d.token, g2 = c.createLinearGradient(L, 500, W - L, 640); g2.addColorStop(0, d.c1); g2.addColorStop(1, d.c2); c.fillStyle = g2; c.fillText(fit(amt, 170, TW), L, 560);
+  c.fillStyle = '#c9d0f5'; c.fillText(fit(d.line, 40, TW, 600), L, 690);
+  rr(c, L, 790, 420, 74, 37); c.fillStyle = d.c1 + '26'; c.fill(); c.strokeStyle = d.c1; c.lineWidth = 3; c.stroke(); c.fillStyle = d.c1; c.font = `800 28px ${F}`; c.fillText('BURN TO CLAIM', L + 40, 828);
+  c.fillStyle = '#9aa3d0'; c.fillText(fit(d.foot, 28, 560, 600), L, 1040);
+  if (d.url) { try { const qc = document.createElement('canvas'); await QRCode.toCanvas(qc, d.url, { margin: 1, width: 190, color: { dark: '#0b0f26', light: '#ffffff' } }); const qx = W - L - 230, qy = H - 100 - 290; rr(c, qx, qy, 230, 290, 26); c.fillStyle = '#ffffff'; c.fill(); c.drawImage(qc, qx + 20, qy + 20, 190, 190); c.fillStyle = '#0b0f26'; c.textAlign = 'center'; c.font = `800 22px ${F}`; c.fillText('Scan to view', qx + 115, qy + 236); c.font = `500 16px ${F}`; c.fillText('this card on Starsky', qx + 115, qy + 262); c.textAlign = 'left'; } catch { /* QR unavailable */ } }
   return await new Promise<Blob>((res, rej) => cv.toBlob(b => (b ? res(b) : rej(new Error('Could not draw the image.'))), 'image/png'));
 }
 const cardOf = (): CardData => { const t = toks.find(x => x.k === D.tok); return { title: D.title, line: D.line, foot: D.foot, c1: D.c1, c2: D.c2, bg: D.bg, amount: String(+D.amt || 0), token: t ? t.name : ctx.native(), url: linkOf(SAMPLE) }; };
