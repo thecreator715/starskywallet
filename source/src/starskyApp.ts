@@ -1048,7 +1048,7 @@ export async function submitTx(tx: any, seed?: string, luma = false) {
   } catch (e: any) { NL.guardClear({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); if (NL.queueTx(tx, String(e?.message || e))) return { ok: false, msg: 'The node could not be reached. The payment was saved and will wait for you at the top of the page; nothing was sent.' }; throw e; }
   if (p.NetworkID == null) {
     try {
-      const k = luma ? 'l' : st.walletMode;
+      const k = String((cl as any).url || (cl as any).connection?.getUrl?.() || '') + (luma ? 'l' : st.walletMode);
       const nid = NID[k] != null ? NID[k] : (NID[k] = (await cl.request({ command: 'server_info' })).result.info.network_id);   // asked once, not before every transaction
       if (nid && nid > 1024) p.NetworkID = nid;
     } catch {}
