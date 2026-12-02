@@ -12,14 +12,20 @@ function place() {
   const r = slot.getBoundingClientRect();
   Object.assign(host.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
 }
-export function mount(): void {
+export function mount(net = '#luma'): void {
+  const url = './locksafe/index.html?v=4' + net;
   if (!host) {
     host = document.createElement('div');
     host.id = 'ls_host';
     host.style.cssText = 'position:fixed;z-index:30;overflow:hidden;background:#05070f';
-    host.innerHTML = '<iframe title="LOCKSAFE" src="./locksafe/index.html?v=3" style="width:100%;height:100%;border:0"></iframe>';
+    host.innerHTML = '<iframe title="LOCKSAFE" style="width:100%;height:100%;border:0"></iframe>';
     document.body.appendChild(host);
     addEventListener('resize', place);
+  }
+  // follow Starsky's LUMA / XRPL selection; only navigate when that selection changes, so tab switches keep an open vault
+  if (host.dataset.net !== net) {
+    host.dataset.net = net;
+    (host.firstChild as HTMLIFrameElement).src = url;
   }
   clearInterval(timer);
   timer = setInterval(place, 300);

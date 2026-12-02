@@ -2035,7 +2035,10 @@ export function renderApp() {
   else Sw.unmount();
   if (st.tab === 'vaults') Vt.mount();
   else Vt.unmount();
-  if (st.tab === 'locksafe') Ls.mount();
+  if (st.tab === 'locksafe') {
+    const xm = st.walletMode === 'xrpl' || !!getNet().isXrpl, test = /test/.test(CFG.net) || (xm && (CFG.urls[CFG.net] || '').includes('altnet'));
+    Ls.mount(xm ? (test ? '#testnet' : '#xrpl') : test ? '#luma-testnet' : '#luma');
+  }
   else Ls.unmount();
   if (st.tab === 'scan') Scan.mount();
   else Scan.unmount();
