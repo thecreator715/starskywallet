@@ -1,7 +1,17 @@
 // LOCKSAFE inside Starsky: the self-custody savings vault as a full page. The app is a separate file (locksafe/index.html)
 // loaded on demand. Its frame lives outside #app so a re-render or a tab switch never reloads it (and never drops an open vault).
+import { ctx } from './ctx.ts';
 let host: HTMLDivElement | null = null;
 let timer: any = null;
+// hand LockSafe the wallet Starsky already unlocked, so it never asks for a second password. Same-origin frame only; nothing is stored or sent anywhere.
+function keyFor(): string {
+  try { const me = ctx.toClassic(ctx.account() || ''); const w = ctx.wallets().find(x => { try { return x.seed && ctx.toClassic(x.address) === me; } catch { return false; } }); return w ? String(w.seed) : ''; } catch { return ''; }
+}
+function sendKey() {
+  const f = host && (host.firstChild as HTMLIFrameElement), seed = keyFor();
+  if (f && f.contentWindow && seed) f.contentWindow.postMessage({ type: 'starsky-key', seed }, location.origin);
+}
+addEventListener('message', e => { if (e.origin === location.origin && e.data && e.data.type === 'ls-ready' && host && e.source === (host.firstChild as HTMLIFrameElement).contentWindow) sendKey(); });
 export function shell(): string {
   return `<div id="ls_slot" class="fullpg"></div>`;
 }
@@ -28,7 +38,8 @@ export function mount(net = '#luma'): void {
     (host.firstChild as HTMLIFrameElement).src = url;
   }
   clearInterval(timer);
-  timer = setInterval(place, 300);
+  timer = setInterval(() => { place(); }, 300);
+  sendKey();
   place();
 }
 export function unmount(): void { clearInterval(timer); if (host) host.style.display = 'none'; }

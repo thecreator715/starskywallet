@@ -12859,6 +12859,9 @@ const setLast=a=>{try{localStorage.setItem('ls_last',a)}catch(e){}};
 function remember(){if(!W)return;const l=WL();if(!l.some(w=>w.addr===W.address)){l.push({addr:W.address,label:'Wallet '+(l.length+1)});putWL(l)}setLast(W.address)}
 const viewOnly=a=>({address:a,view:true,sign(){throw new Error('View only. Unlock with your password on the Wallets tab.')}});
 function openW(a){W=viewOnly(a);D=null;NEW=null;setLast(a);if(typeof RULES!=='undefined')RFOR=FFOR='';run('Loading wallet…',load)}
+/* inside Starsky: use the wallet Starsky already unlocked, so no second password is asked (same-origin parent only; the key never leaves this device) */
+window.addEventListener('message',e=>{if(e.origin!==location.origin||e.source!==parent)return;const d=e.data;if(!d||d.type!=='starsky-key'||typeof d.seed!=='string')return;if(W&&!W.view)return;try{const w=xrpl.Wallet.fromSeed(d.seed);W=w;D=null;NEW=null;remember();if(typeof RULES!=='undefined')RFOR=FFOR='';run('Loading wallet…',load)}catch(err){}});
+window.addEventListener('load',()=>{try{if(parent!==window)parent.postMessage({type:'ls-ready'},location.origin)}catch(e){}});
 const b64=u=>btoa(String.fromCharCode(...new Uint8Array(u))),ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function kdf(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 let SEED=null;
