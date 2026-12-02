@@ -24,6 +24,7 @@ import * as T2 from './live/toolkit2.ts';
 import * as Hd from './live/held.ts';
 import * as Claim from './live/claim.ts';
 import * as Rewards from './live/rewards.ts';
+import * as Faucet from './live/faucet.ts';
 import * as Scan from './live/scan.ts';
 import * as Vt from './live/vaults.ts';
 import * as Ls from './live/locksafe.ts';
@@ -318,7 +319,7 @@ export const persistVault = async () => {
 };
 
 export interface AppState {
-  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
+  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'faucet' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
   scanSubTab: 'pulse' | 'ledgers' | 'activity' | 'pools' | 'accounts' | 'health';
   walletMode: 'luma' | 'xrpl';
   client: xrpl.Client | null;
@@ -911,7 +912,7 @@ export async function refreshAccount(quiet = false) {
     const sig = JSON.stringify([String(bal.drops), bal.owner, lines, st.hist.length, (st.hist[0] as any)?.tx?.hash || (st.hist[0] as any)?.hash || '', st.px, st.nfts.length, st.mpts.length]);
     const changed = sig !== lastSig;
     lastSig = sig;
-    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
+    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'faucet', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
     else if ((changed || !quiet) && !(quiet && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement as HTMLElement | null)?.tagName || ''))) renderApp();   // never rebuild the page under someone who is typing
     else renderTop();
   } catch (e: any) {
@@ -1154,6 +1155,7 @@ const ICON: Record<string, string> = {
   runnode: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M12 7.5h5M12 16.5h5"/>',
   burn: '<path d="M12 22c4.4 0 7-2.9 7-6.6 0-3-1.8-4.9-3.2-6.4-.4 1.4-1.2 2.2-2.3 2.6.4-3.7-1-6.6-3.5-9.6-.2 3.2-1.8 5.3-3.1 7C5.6 10.6 5 12.4 5 15.4 5 19.1 7.6 22 12 22z"/>',
   social: '<path d="M21 12a8 8 0 01-11.6 7.1L3 21l1.9-6.2A8 8 0 1121 12z"/><path d="M8.5 11h7M8.5 14h4"/>',
+  faucet: '<path d="M12 3s6 6.5 6 11a6 6 0 11-12 0c0-4.5 6-11 6-11z"/>',
   rewards: '<path d="M12 15a6 6 0 100-12 6 6 0 000 12z"/><path d="M8.5 14l-1.5 7 5-3 5 3-1.5-7"/>',
   claim: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1.5S10 8 12 8zm0 0c2-4 6-4 6-1.5S14 8 12 8z"/>',
   mktoken: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
@@ -1178,6 +1180,7 @@ export const TABS: Array<[AppState['tab'], string]> = [
   ['wallets', 'Wallets'],
   ['social', 'Social'],
   ['rewards', 'Rewards'],
+  ['faucet', 'Faucet'],
   ['send', 'Send'],
   ['receive', 'Receive'],
   ['checks', 'Checks'],
@@ -1661,6 +1664,9 @@ export function renderApp() {
       body = Claim.shell();
       break;
 
+    case 'faucet':
+      body = Faucet.shell();
+      break;
     case 'rewards':
       body = Rewards.shell();
       break;
@@ -1902,6 +1908,7 @@ export function renderApp() {
         ${renderNavItem('wallets', 'Wallets')}
         ${renderNavItem('social', 'Social')}
         ${renderNavItem('rewards', 'Rewards')}
+        ${renderNavItem('faucet', 'Faucet')}
         ${renderNavItem('send', 'Send')}
         ${renderNavItem('receive', 'Receive')}
         ${renderNavItem('checks', 'Checks')}
@@ -2042,6 +2049,8 @@ export function renderApp() {
   else Ls.unmount();
   if (st.tab === 'scan') Scan.mount();
   else Scan.unmount();
+  if (st.tab === 'faucet') Faucet.mount();
+  else Faucet.unmount();
   if (st.tab === 'rewards') Rewards.mount();
   else Rewards.unmount();
   if (st.tab === 'social') void Social.mount();
