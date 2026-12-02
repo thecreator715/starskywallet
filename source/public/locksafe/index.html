@@ -12825,7 +12825,7 @@ const usdOf=(a,n)=>a==='XRP'?n*PX:a==='RLUSD'?n:n*(TPX[a]||0)*PX;
 const _amt=amt,_parse=parse;
 amt=(v,a)=>TOK[a]?{currency:TOK[a].cur,issuer:TOK[a].iss,value:dec(v)}:_amt(v,a);
 parse=a=>_parse(a)||(a&&a.currency&&a.issuer?{a:reg(a.currency,a.issuer),n:+a.value}:null);
-sel=i=>`<select id="${i}"><option>XRP</option><option>RLUSD</option>${((D&&D.tokens)||[]).map(t=>`<option>${esc(t.a)}</option>`).join('')}</select>`;
+sel=i=>`<select id="${i}"><option>XRP</option><option>RLUSD</option>${(i==='sa'||i==='va'?((D&&D.tokens)||[]):[]).map(t=>`<option>${esc(t.a)}</option>`).join('')}</select>`;
 const _spendable=spendable;spendable=(a,o)=>TOK[a]?((D.tokens||[]).find(t=>t.a===a)?.bal||0):_spendable(a,o);
 const _need=need;need=(v,a,f,o)=>{if(!TOK[a])return _need(v,a,f,o);const t=Number(v+(ALT[a]?0n:f))/1e6;if(t>spendable(a))throw new Error('Not enough '+a+'. Need '+num(t)+', have '+num(spendable(a)));const x=D.xrp-D.base-D.inc*(D.owners+o)-0.01-(ALT[a]?Number(ALT[a])/1e6:0);if(x<0)throw new Error('Keep spare XRP for reserve, network fees and the 1% fee')};
 async function poolRate(a){const t=info(a);const r=(await req({command:'amm_info',asset:{currency:NAT},asset2:{currency:t.cur,issuer:t.iss}})).amm;const x=[r.amount,r.amount2],n=x.find(v=>typeof v==='string'),u=x.find(v=>typeof v==='object');return n&&u&&+u.value>0?(+n/1e6)/+u.value:0}
@@ -13006,6 +13006,7 @@ function auOn(id,custom){const e=D.esc.concat(D.gifts).find(x=>x.id===id);if(!e)
 function auOff(id){delete au()[id];auSave();draw()}
 const withAU=f=>async function(...x){const want=PENDAU,before=new Set((D?D.esc.concat(D.gifts):[]).map(e=>e.id));const ok=await f(...x);if(want&&D)D.esc.concat(D.gifts).filter(e=>!before.has(e.id)).forEach(e=>{au()[e.id]={at:0};auSave()});return ok};
 doLock=withAU(doLock);
+{const _only=doLock;doLock=async(a,...r)=>{if(a!=='XRP'&&a!=='RLUSD')throw new Error(CFG.luma?'Only LUMA and USD can be locked in an escrow on LUMA Mainnet.':'Only XRP and RLUSD can be locked in an escrow on XRPL Mainnet.');return _only(a,...r)}}
 let unlockAuto=id=>unlock(id,true);
 async function auTick(){if(!W||W.view||!D||!D.active||BUSY||document.querySelector?.('#modal'))return;const e=D.esc.concat(D.gifts).find(x=>au()[x.id]&&rnow()-12>dueAt(x));if(!e)return;const id=e.id,owner=aukey();await unlockAuto(id);if(aukey()!==owner)return;if(D&&D.esc.concat(D.gifts).some(x=>x.id===id)){delete au()[id];auSave();toast('Auto-unlock paused for one escrow after a problem. Check it and turn it on again.')}else{delete au()[id];auSave()}draw()}
 setInterval(()=>document.querySelectorAll?.('.cd').forEach(el=>el.textContent=countdown(+el.dataset.t)),1000);
