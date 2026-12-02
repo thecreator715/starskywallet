@@ -1564,3 +1564,10 @@ main:has(#vt_root){max-width:none;width:100%}
 .fullpg{position:fixed;top:0;right:0;bottom:0;left:16rem;z-index:30;overflow:hidden;background:#000}
 body.panelmode .fullpg{left:0}
 @media(max-width:920px){.fullpg{left:0;top:calc(3.7rem + env(safe-area-inset-top))}}
+
+/* home rails: 8 cards per row, slide sideways for the rest */
+.nmpro .nfrail,.nfrail{display:grid!important;grid-auto-flow:column;grid-template-columns:none!important;grid-auto-columns:calc((100% - 7*.8rem)/8);gap:.8rem;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;padding-bottom:.6rem;margin-top:1rem;overscroll-behavior-x:contain}
+.nfrail>*{scroll-snap-align:start;min-width:0}
+.nfrail::-webkit-scrollbar{height:8px}.nfrail::-webkit-scrollbar-thumb{background:rgba(150,140,255,.35);border-radius:8px}
+@media(max-width:1100px){.nmpro .nfrail,.nfrail{grid-auto-columns:calc((100% - 3*.8rem)/4)}}
+@media(max-width:600px){.nmpro .nfrail,.nfrail{grid-auto-columns:calc((100% - .8rem)/2.3)}}
