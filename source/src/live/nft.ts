@@ -1176,7 +1176,7 @@ const nsApi: any = {
     let done = 0;
     const step = () => Math.round((done / total) * 100);
     try {
-      const transient = (e: any) => /websocket|closed|disconnect|not connected|timeout|threshold|socket|reach|fetch|network|abort|ECONN|50\d|429|busy|too many|offline|load failed/i.test(String(e?.message || e));
+      const transient = (e: any) => /websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach|fetch|network|abort|ECONN|50\d|429|busy|too many|offline|load failed/i.test(String(e?.message || e));
       // never give up on a dropped connection: wait, check what already happened, and carry on until it is done (only a real rejection or Stop ends it)
       const robust = async <T>(what: string, f: () => Promise<T>, done?: () => Promise<T | undefined>): Promise<T> => {
         for (let n = 1; ; n++) {
@@ -1426,7 +1426,7 @@ const cpApi: any = {
     const bad: string[] = [];
     for (const i of mine) {
       let r: any = null;
-      for (let n = 0; n < 4; n++) { try { r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: i.id, Amount: amt, Flags: 1 }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
+      for (let n = 0; n < 4; n++) { try { r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: i.id, Amount: amt, Flags: 1 }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
       if (r.ok) ok++; else bad.push(r.msg || 'rejected');
       if ((ok + bad.length) % 10 === 0) ctx.toast(`${ok} of ${mine.length} listed…`);
     }
@@ -1523,7 +1523,7 @@ export const nmApi = {
     for (const id of ids) {
       const t: any = kind === 'burn' ? { TransactionType: 'NFTokenBurn', NFTokenID: id } : kind === 'list' ? { TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: base.Amount, Flags: 1 } : { TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: '0', Destination: to, Flags: 1 };
       let r: any = null;
-      for (let n = 0; n < 3; n++) { try { r = await ctx.submit({ ...t, Account: me() }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
+      for (let n = 0; n < 3; n++) { try { r = await ctx.submit({ ...t, Account: me() }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
       if (r.ok || (kind === 'burn' && /tecNO_ENTRY/.test(r.msg || ''))) ok++;   // already burned counts as done
       else { bad.push(id); fail = r.msg || 'rejected'; }   // one failure no longer stops the rest
       ctx.toast(`${ok} of ${ids.length} done…`);

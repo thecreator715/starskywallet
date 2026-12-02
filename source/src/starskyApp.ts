@@ -1018,7 +1018,7 @@ export function buildChart() {
 
 // Transactions
 const NID: Record<string, number> = {};
-const flaky = (e: any) => /websocket|closed|disconnect|not connected|timeout|threshold|socket|ECONN/i.test(String(e?.message || e));
+const flaky = (e: any) => /websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|ECONN/i.test(String(e?.message || e));
 async function linkUp(luma: boolean): Promise<any> {   // a dropped node link is rebuilt and waited for (up to 15 s) instead of failing the action
   for (let i = 0; i < 75; i++) {
     try { const c: any = luma ? st.client : await chainClient(); if (c && c.isConnected()) return c; if (c && i % 10 === 5) { try { await c.connect(); } catch {} } } catch {}
