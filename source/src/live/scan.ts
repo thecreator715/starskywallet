@@ -13,7 +13,7 @@ export const cfg = (): any => {
 export const doc = (): string => html.replace('window.LUMA_SCAN_CONFIG=window.LUMA_SCAN_CONFIG||{};', () => 'window.LUMA_SCAN_CONFIG=' + JSON.stringify(cfg()).replace(/</g, '\\u003c') + ';');
 let loadedFor = '';
 export function shell(): string {
-  return `<div id="sc_root" style="position:relative;width:100%;height:calc(100vh - 7.5rem);min-height:520px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.1);background:#000"><iframe id="sc_f" title="LUMA Scan" style="width:100%;height:100%;border:0;display:block" allow="clipboard-write"></iframe></div>`;
+  return `<div id="sc_root" class="fullpg"><iframe id="sc_f" title="LUMA Scan" style="width:100%;height:100%;border:0;display:block" allow="clipboard-write"></iframe></div>`;
 }
 export function mount(): void {
   const f = document.getElementById('sc_f') as HTMLIFrameElement | null; if (!f) return;

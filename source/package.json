@@ -10,6 +10,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "start": "vite build && node serve.mjs",
+    "faucet": "esbuild src/faucet-operator.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-node/faucet.mjs && node dist-node/faucet.mjs",
     "operator": "esbuild src/node-operator.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-node/operator.mjs && node dist-node/operator.mjs"
   },
   "dependencies": {
