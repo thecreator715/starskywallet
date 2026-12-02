@@ -1073,7 +1073,7 @@ function studioHtml() {
      <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rdOne ? 'checked' : ''} style="width:auto" onchange="ST_set('rdOne',this.checked)"> <span>Each wallet can claim only once</span></label></div>` : ''}</div>
    <div class="card" style="margin-top:1rem"><div class="k">4 · Rules &amp; price</div>
     <div class="btgrid"><label class="btf"><span>Royalty % for the whole collection (or the single NFT)</span><input id="ns_r" type="number" min="0" max="50" step="0.1" value="${ST.roy}" oninput="ST_set('roy',this.value)"><small class="mut">Paid to you automatically on every resale: a 100 ${esc(nat())} sale pays you ${(Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0))).toFixed(2)} ${esc(nat())}${price > 0 ? `; at your mint price of ${esc(fmt(price))} that is ${esc(fmt(price * (Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0)) / 100), 6))} per resale` : ''}. Set a different % on any single NFT in its row below. Fixed forever once minted.</small></label><label class="btf"><span>Collection ID (taxon, empty = auto)</span><input value="${esc(ST.taxon)}" oninput="ST_set('taxon',this.value)"></label>
-     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.tr ? 'checked' : ''} style="width:auto" onchange="ST_set('tr',this.checked)"> <span>Transferable</span></label><label class="row" style="gap:.5rem"><input type="checkbox" ${ST.bu ? 'checked' : ''} style="width:auto" onchange="ST_set('bu',this.checked)"> <span>Burnable by me</span></label>
+     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.tr ? 'checked' : ''} style="width:auto" onchange="ST_set('tr',this.checked)"> <span>Transferable</span></label><label class="row" style="gap:.5rem"><input type="checkbox" ${ST.bu ? 'checked' : ''} style="width:auto" onchange="ST_set('bu',this.checked)"> <span>Burnable by me</span></label><label class="row" style="gap:.5rem;grid-column:1/-1"><input type="checkbox" ${ST.hide ? 'checked' : ''} style="width:auto" onchange="ST_set('hide',this.checked)"> <span><b>Hidden images (mystery mint).</b> Everyone sees a "?" card until you press Reveal on the collection page, then the images are dealt out at random. Needs dynamic NFTs on the chain.</span></label>
      <label class="btf"><span>Mint price per NFT (empty = not for sale, 0 = free)</span><div class="row" style="gap:.4rem"><input id="ns_pr" class="grow" value="${esc(ST.price)}" inputmode="decimal" placeholder="e.g. 25" oninput="ST_set('price',this.value)">${tokSelect('ns_pt', ST.ptok).replace('<select ', '<select onchange="ST_set(\'ptok\',this.value)" ')}</div></label>
      <label class="row" style="gap:.5rem;align-items:flex-start"><input type="checkbox" ${ST.sale ? 'checked' : ''} style="width:auto;margin-top:.2rem" onchange="ST_set('sale',this.checked)"> <span>Open the public mint: list every item at the mint price, so anyone can press <b>Mint</b> on the collection page and receive the next one</span></label></div></div>
   </div><div>
@@ -1166,7 +1166,7 @@ const nsApi: any = {
     if (sale && !coll && n > 1) return msg('Give the collection a name so the public mint has a collection page.');
     let taxon = parseInt(ST.taxon, 10);
     if (!(taxon >= 0)) { let h = 7; for (const ch of coll || me() + Date.now()) h = (h * 31 + ch.charCodeAt(0)) >>> 1; taxon = h % 2147483647; }
-    const flags = (ST.tr ? TF_TRANSFER : 0) | (ST.bu ? TF_BURN : 0);
+    const flags = (ST.tr ? TF_TRANSFER : 0) | (ST.bu ? TF_BURN : 0) | (ST.hide ? 16 : 0);   // 16 = mutable, so the image can be revealed later
     if (sale && !(flags & TF_TRANSFER)) return msg('A public mint needs “Transferable” switched on.');
     const add = async (blob: Blob, name: string): Promise<string> => {
       const fd = new FormData();
@@ -1212,6 +1212,13 @@ const nsApi: any = {
         const meta = { name: it.name || stem(it.f.name), description: it.desc || '', image: 'ipfs://' + cid, attributes: attrs, edition: (+ST.start || 1) + ST.items.indexOf(it), ...(coll ? { collection: { name: coll, description: ST.cdesc || '' } } : {}) };
         const mc = await robust('Uploading', () => add(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json'));
         it.uri = 'ipfs://' + mc;
+        if (ST.hide) {   // the chain only ever shows a "?" card until the reveal; the real metadata is kept here and dealt out at random later
+          it.real = it.uri;
+          if (!ST.hideCid) ST.hideCid = await robust('Uploading', () => add(hideCard(), 'mystery.png'));
+          const hm = { name: (coll || 'Mystery') + ' · Mystery #' + ((+ST.start || 1) + ST.items.indexOf(it)), description: 'Hidden until the creator reveals the collection.', image: 'ipfs://' + ST.hideCid, attributes: [{ trait_type: 'Status', value: 'Hidden' }], edition: (+ST.start || 1) + ST.items.indexOf(it), ...(coll ? { collection: { name: coll, description: ST.cdesc || '' } } : {}) };
+          it.uri = 'ipfs://' + (await robust('Uploading', () => add(new Blob([JSON.stringify(hm)], { type: 'application/json' }), 'metadata.json')));
+          try { const k = 'nm.hid.' + me(); const m = JSON.parse(localStorage.getItem(k) || '{}'); m[it.uri] = it.real; localStorage.setItem(k, JSON.stringify(m)); } catch {}
+        }
         up++;
         msg(`Uploading ${up}/${queue.length}…`, Math.round((up / Math.max(1, queue.length)) * 8));
       };
@@ -1375,7 +1382,7 @@ function collHtml() {
     <div class="nsbar" style="margin:.8rem 0"><i style="width:${total ? Math.round(((minted - d.avail.length) / total) * 100) : 0}%"></i></div>
     <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center">${d.avail.length && !mine ? `<input id="cp_q" type="number" min="1" max="${Math.min(20, d.avail.length)}" value="${q}" style="width:5rem" oninput="window.cp.qty(this.value)"><button id="cp_mint" class="pri acc" onclick="window.cp.mint(this)">Mint ${q}${mp != null ? ' for ' + esc(fmt(mp * q) + ' ' + unit) : ''}</button>` : mine ? '<span class="mut">You created this collection. Others can mint from this page.</span>' : '<b class="mut">Sold out or not open for minting</b>'}</div>
     <div class="mut" style="font-size:.76rem;margin-top:.5rem">Minting buys the next available NFT straight from the creator at the mint price. The creator’s royalty is built into the NFT; nothing else is charged.</div>
-    ${mine ? `<div class="card" style="margin-top:.8rem"><div class="k">Creator tools</div><div class="row" style="gap:.5rem;flex-wrap:wrap">${priceInput('cp_np')}<button class="sm" onclick="window.cp.reprice(this)">Set price for the ${d.items.filter(i => i.owner === d.creator).length} unsold</button><button class="sm ghost" onclick="window.cp.unlist(this)">Close the mint (cancel listings)</button></div></div>` : ''}</div></div>
+    ${mine ? `<div class="card" style="margin-top:.8rem"><div class="k">Creator tools</div><div class="row" style="gap:.5rem;flex-wrap:wrap">${priceInput('cp_np')}<button class="sm" onclick="window.cp.reprice(this)">Set price for the ${d.items.filter(i => i.owner === d.creator).length} unsold</button><button class="sm ghost" onclick="window.cp.unlist(this)">Close the mint (cancel listings)</button>${(() => { try { const m = JSON.parse(localStorage.getItem('nm.hid.' + me()) || '{}'); return d.items.some(i => i.uri && m[i.uri]) ? '<button class="sm" style="background:#a78bfa;color:#10051f" onclick="window.cp.reveal(this)">Reveal all hidden images</button>' : ''; } catch { return ''; } })()}</div></div>` : ''}</div></div>
   <div class="pgrid nwk" style="margin-top:1rem">${stat('Items', fmt(minted, 0), d.cover ? '+ cover' : '')}${stat('Owners', fmt(d.owners.size, 0), minted ? ((d.owners.size / minted) * 100).toFixed(0) + '% unique' : '')}${stat('Floor', floor != null && floor < 1e17 ? fmt(floor) + ' ' + nat() : '–', floor != null && floor < 1e17 ? usdTxt(floor) : '')}${stat('Sales', fmt(d.sales.length, 0), '')}${stat('Volume', vol ? fmt(vol) + ' ' + nat() : '–', vol ? usdTxt(vol) : '')}${stat('Royalty', d.list[0] ? (d.list[0].fee / 1000).toFixed(1) + '%' : '–', '')}</div>
   ${collAnalytics(d)}
   <div class="nwh">Items (${minted})</div><div class="nf4 many" style="max-height:60vh;overflow:auto">${d.items.map(card).join('') || '<div class="mut">No items.</div>'}</div>`;
@@ -1390,6 +1397,39 @@ function collPage(k: string) {
   CP.timer = setInterval(async () => { if (!$('ncp')) return clearInterval(CP.timer); await index(false); paintC(); }, 8000);
   CP.paint = paintC;
   index(true).then(() => metaFill(NF.items.filter((i: Item) => collKey(i) === k)).then(paintC));
+}
+/** the shared "?" card shown for hidden mints */
+function hideCard(): Blob {
+  const c = document.createElement('canvas'); c.width = c.height = 800; const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 800, 800); gr.addColorStop(0, '#1a1040'); gr.addColorStop(1, '#4a1a6b'); g.fillStyle = gr; g.fillRect(0, 0, 800, 800);
+  g.strokeStyle = '#a78bfa'; g.lineWidth = 10; g.strokeRect(40, 40, 720, 720);
+  g.fillStyle = '#e9e4ff'; g.font = '800 420px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 400, 380);
+  g.font = '600 46px system-ui,sans-serif'; g.fillStyle = '#b9a8ff'; g.fillText('MYSTERY', 400, 660);
+  const d = atob(c.toDataURL('image/png').split(',')[1]), u = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) u[i] = d.charCodeAt(i);
+  return new Blob([u], { type: 'image/png' });
+}
+const isTransient = (m: any) => /websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach|fetch|network|abort|ECONN|50\d|429|busy|too many|offline|load failed|tefPAST_SEQ|terQUEUED|telCAN/i.test(String(m || ''));
+/** a modal that keeps working through a long list, survives dropped connections and shows live progress */
+async function bulkRun(title: string, jobs: { label: string; run: () => Promise<{ ok: boolean; msg?: string }>; has?: () => Promise<boolean> }[]): Promise<{ ok: number; bad: string[] }> {
+  let stop = false, ok = 0; const bad: string[] = [];
+  (window as any).cpStop = () => { stop = true; const b = document.getElementById('bk_stop'); if (b) (b as HTMLButtonElement).disabled = true; };
+  ctx.modal(`<h2>${esc(title)}</h2><div class="mut" id="bk_msg" style="margin:.4rem 0">Starting…</div><div style="height:10px;border-radius:8px;background:rgba(255,255,255,.1);overflow:hidden;margin:.6rem 0"><div id="bk_bar" style="height:100%;width:0;background:linear-gradient(90deg,#34f5a4,#7aa2ff);transition:width .25s"></div></div><div class="mut" id="bk_n" style="font-size:.85rem"></div><div class="row" style="gap:.5rem;margin-top:.8rem"><button id="bk_stop" class="sm ghost" onclick="window.cpStop()">Stop</button></div>`);
+  const paint = (m: string) => { const a = document.getElementById('bk_msg'), b = document.getElementById('bk_bar') as HTMLElement | null, n = document.getElementById('bk_n'); if (a) a.textContent = m; if (b) b.style.width = Math.round(((ok + bad.length) / jobs.length) * 100) + '%'; if (n) n.textContent = `${ok} done${bad.length ? ' · ' + bad.length + ' failed' : ''} · ${jobs.length - ok - bad.length} left`; };
+  for (let i = 0; i < jobs.length && !stop; i++) {
+    const j = jobs[i]; paint(j.label);
+    for (let t = 1; !stop; t++) {
+      let r: { ok: boolean; msg?: string };
+      try { r = await j.run(); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; }
+      if (r.ok) { ok++; break; }
+      if (!isTransient(r.msg)) { bad.push(r.msg || 'rejected'); break; }
+      paint(`${j.label} · connection dropped, retrying (try ${t})…`);
+      await new Promise(x => setTimeout(x, Math.min(12000, 1200 * t)));
+      try { if (j.has && await j.has()) { ok++; break; } } catch {}   // it may have landed before the drop
+    }
+  }
+  paint(stop ? 'Stopped. Run it again to carry on.' : bad.length ? 'Finished with errors.' : 'All done.');
+  const sb = document.getElementById('bk_stop') as HTMLButtonElement | null; if (sb) { sb.disabled = false; sb.textContent = 'Close'; sb.onclick = () => ctx.closeModal(); }
+  return { ok, bad };
 }
 const cpApi: any = {
   back() { clearInterval(CP.timer); (window as any).goTab('nftmarket'); },
@@ -1426,23 +1466,42 @@ const cpApi: any = {
     const d = collData(CP.key);
     let amt: any;
     try { amt = readAmt('cp_np', true); } catch (e: any) { return ctx.toast(e.message, true); }
-    const free = typeof amt === 'string' ? amt === '0' : +amt.value === 0; if (free) amt = '0';   // free = a zero-price sell offer, which is always in the native coin
+    const free = typeof amt === 'string' ? amt === '0' : +amt.value === 0; if (free) amt = '0';   // free = a zero-price sell offer, always in the native coin
     const mine = d.items.filter(i => i.owner === d.creator);
     if (!mine.length || !confirm(`List ${mine.length} unsold NFTs ${free ? 'for FREE (anyone can mint them at no cost)' : 'at the new price'}? Old listings are cancelled first.`)) return;
     btn.disabled = true;
-    const old = d.avail.map(x => x.o.id);
-    for (let i = 0; i < old.length; i += 100) await ctx.submit({ TransactionType: 'NFTokenCancelOffer', Account: me(), NFTokenOffers: old.slice(i, i + 100) });
-    if (typeof amt !== 'string') { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: amt.currency, issuer: amt.issuer, value: '1000000000000' } }); } catch {} }
-    let ok = 0;
-    const bad: string[] = [];
-    for (const i of mine) {
-      let r: any = null;
-      for (let n = 0; n < 4; n++) { try { r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: i.id, Amount: amt, Flags: 1 }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
-      if (r.ok) ok++; else bad.push(r.msg || 'rejected');
-      if ((ok + bad.length) % 10 === 0) ctx.toast(`${ok} of ${mine.length} listed…`);
-    }
-    if (bad.length) ctx.toast(`${bad.length} failed: ${bad[0]}. Tap again to list the rest.`, true);
-    ctx.toast(`✓ ${ok} listed`);
+    try {
+      const old = d.avail.map(x => x.o.id), jobs: any[] = [];
+      for (let i = 0; i < old.length; i += 100) { const part = old.slice(i, i + 100); jobs.push({ label: `Closing old listings ${i + 1}–${Math.min(old.length, i + 100)}…`, run: async () => { const r = await ctx.submit({ TransactionType: 'NFTokenCancelOffer', Account: me(), NFTokenOffers: part }); return r.ok || /tecNO_ENTRY|tecOBJECT_NOT_FOUND/.test(String(r.msg)) ? { ok: true } : r; } }); }
+      if (typeof amt !== 'string') jobs.push({ label: 'Setting up the payment token…', run: async () => { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: amt.currency, issuer: amt.issuer, value: '1000000000000' } }); } catch {} return { ok: true }; } });
+      mine.forEach((it, k) => {
+        const mineOffer = async () => ((await ctx.req('nft_sell_offers', { nft_id: it.id, ledger_index: 'current' }).then((x: any) => x.offers || []).catch(() => [])) as any[]).some(o => o.owner === me() && (typeof o.amount === 'string' ? o.amount === amt : JSON.stringify(o.amount) === JSON.stringify(amt)));
+        jobs.push({ label: `Listing ${k + 1} of ${mine.length}${free ? ' (free)' : ''}…`, has: mineOffer, run: async () => (await mineOffer()) ? { ok: true } : ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: it.id, Amount: amt, Flags: 1 }) });
+      });
+      const r = await bulkRun('Listing for mint', jobs);
+      ctx.toast(r.bad.length ? `${r.bad.length} failed: ${r.bad[0]}. Press again to list the rest.` : `✓ ${mine.length} listed`, !!r.bad.length);
+    } finally { btn.disabled = false; }
+    NF.loadedAt = 0; await index(true); CP.paint && CP.paint();
+  },
+  async reveal(btn: HTMLButtonElement) {
+    const d = collData(CP.key);
+    let map: Record<string, string> = {}; try { map = JSON.parse(localStorage.getItem('nm.hid.' + me()) || '{}'); } catch {}
+    const hidden = d.items.filter(i => i.uri && map[i.uri]);
+    if (!hidden.length) return ctx.toast('Nothing hidden here on this device. The hidden list is kept on the device that minted the collection.', true);
+    if (!confirm(`Reveal ${hidden.length} hidden NFTs? The images are dealt out at random and this cannot be undone.`)) return;
+    btn.disabled = true;
+    try {
+      const reals = hidden.map(i => map[i.uri]); for (let i = reals.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [reals[i], reals[j]] = [reals[j], reals[i]]; }
+      const deal = new Map(hidden.map((it, k) => [it.id, reals[k]] as const));   // the dealing is fixed before the first transaction so a retry never reshuffles
+      const jobs = hidden.map((it, k) => ({
+        label: `Revealing ${k + 1} of ${hidden.length}…`,
+        has: async () => { const l = (await nftsOf(it.owner)) as any[]; const x = l.find(y => String(y.NFTokenID) === it.id); return !!x && hexToStr(x.URI || '') === deal.get(it.id); },
+        run: async () => { const t: any = { TransactionType: 'NFTokenModify', Account: me(), NFTokenID: it.id, URI: strToHex(deal.get(it.id)!) }; if (it.owner !== me()) t.Owner = it.owner; return ctx.submit(t); },
+      }));
+      const r = await bulkRun('Revealing the collection', jobs);
+      if (!r.bad.length) { try { const m2 = { ...map }; for (const i of hidden) delete m2[i.uri]; localStorage.setItem('nm.hid.' + me(), JSON.stringify(m2)); } catch {} }
+      ctx.toast(r.bad.length ? `${r.bad.length} could not be revealed: ${r.bad[0]}` : '✓ Revealed', !!r.bad.length);
+    } finally { btn.disabled = false; }
     NF.loadedAt = 0; await index(true); CP.paint && CP.paint();
   },
 };
