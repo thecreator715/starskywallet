@@ -34,20 +34,39 @@ try { claims = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e: any) { if 
 const save = () => { fs.writeFileSync(file + '.tmp', JSON.stringify(claims)); fs.renameSync(file + '.tmp', file); };
 
 let client: xrpl.Client = new xrpl.Client(urls[0]);
-async function connectAny() {
-  let last: any;
-  for (const u of urls) {
-    const c = new xrpl.Client(u, { connectionTimeout: 8000 });
-    try { await c.connect(); try { client.disconnect().catch(() => {}); } catch {} client = c; console.log('connected to node ' + u); return; }
-    catch (e: any) { last = e; console.error('node ' + u + ': ' + String(e?.message || e)); try { c.disconnect().catch(() => {}); } catch {} }
+let linking: Promise<void> | null = null;
+function connectAny(): Promise<void> {   // one reconnect at a time; every caller waits for the same attempt
+  if (linking) return linking;
+  linking = (async () => {
+    let last: any;
+    for (let round = 0; round < 3; round++) {
+      for (const u of urls) {
+        const c = new xrpl.Client(u, { connectionTimeout: 8000 });
+        try {
+          await c.connect(); const old = client; client = c; try { old.removeAllListeners(); old.disconnect().catch(() => {}); } catch {}
+          c.on('disconnected', () => { console.error('node link dropped, reconnecting'); setTimeout(() => { if (client === c || !client.isConnected()) void connectAny().catch(() => {}); }, 1000); });
+          c.on('error', () => {});
+          console.log('connected to node ' + u); return;
+        } catch (e: any) { last = e; console.error('node ' + u + ': ' + String(e?.message || e)); try { c.removeAllListeners(); c.disconnect().catch(() => {}); } catch {} }
+      }
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    throw last || new Error('no node answered');
+  })().finally(() => { linking = null; });
+  return linking;
+}
+const dead = (e: any) => /websocket|closed|disconnect|not connected|timeout|threshold|ECONN|socket/i.test(String(e?.message || e));
+async function node(command: string, p: any = {}): Promise<any> {   // reads are safe to repeat: a dropped link is rebuilt and the read asked again
+  let err: any;
+  for (let i = 0; i < 4; i++) {
+    try { if (!client.isConnected()) await connectAny(); return (await client.request({ command, ...p } as any)).result; }
+    catch (e: any) { err = e; if (!dead(e) && client.isConnected()) throw e; try { client.disconnect().catch(() => {}); } catch {} await new Promise(r => setTimeout(r, 400 * (i + 1))); }
   }
-  throw last || new Error('no node answered');
+  throw err;
 }
-async function node(command: string, p: any = {}): Promise<any> {
-  if (!client.isConnected()) await connectAny();
-  return (await client.request({ command, ...p } as any)).result;
-}
-async function mainnet() { const id = (await node('server_info')).info.network_id; if (id !== NETID) throw new Error('This faucet runs on LUMA Mainnet only (network ' + NETID + ', node says ' + id + ').'); }
+setInterval(() => { node('ping').catch(() => {}); }, 20000);   // keeps the link warm and rebuilds it before anyone needs it
+let netOk = 0;
+async function mainnet() { if (Date.now() - netOk < 600e3) return; const id = (await node('server_info')).info.network_id; if (id !== NETID) throw new Error('This faucet runs on LUMA Mainnet only (network ' + NETID + ', node says ' + id + ').'); netOk = Date.now(); }
 async function account(a: string) { try { return (await node('account_info', { account: a, ledger_index: 'validated' })).account_data; } catch (e: any) { if (/actNotFound|not found/i.test(String(e?.data?.error || e?.message))) return null; throw e; } }
 async function usdLine(a: string) { const r = await node('account_lines', { account: a, peer: ISSUER, ledger_index: 'validated' }); return (r.lines || []).find((l: any) => l.currency === USD_CODE) || null; }
 
@@ -75,6 +94,7 @@ async function status(addr: string) {
   return out;
 }
 async function pay(to: string, Amount: any) {
+  if (!client.isConnected()) await connectAny();
   const p: any = await client.autofill({ TransactionType: 'Payment', Account: FROM, Destination: to, Amount } as any);
   p.NetworkID = NETID;
   if (Number(p.Fee) > 1000) throw new Error('Network fee is unusually high');

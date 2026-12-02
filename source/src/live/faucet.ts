@@ -30,7 +30,7 @@ const wait: Record<string, number> = {};
 
 async function load() {
   const a = mine(); S.addr = a;
-  try { const d = await call('status?addr=' + encodeURIComponent(a)); if (a !== mine()) return; if (!d.ok) throw new Error(d.error); S.d = d; S.err = ''; try { const sn: any = await M.snapshot(); px = sn && sn.usdPerNative != null ? sn.usdPerNative : px; } catch {} } catch (e: any) { S.d = null; S.err = String(e?.message || e); }
+  try { let d: any; for (let i = 0; i < 4; i++) { try { d = await call('status?addr=' + encodeURIComponent(a)); if (d.ok) break; } catch (e) { if (i === 3) throw e; } await new Promise(r => setTimeout(r, 1200 * (i + 1))); } if (a !== mine()) return; if (!d || !d.ok) throw new Error(d?.error || 'Faucet busy'); S.d = d; S.err = ''; try { const sn: any = await M.snapshot(); px = sn && sn.usdPerNative != null ? sn.usdPerNative : px; } catch {} } catch (e: any) { if (!S.d) S.err = String(e?.message || e); }
 }
 const lead = (b: Uint8Array) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } n += Math.clz32(x) - 24; break; } return n; };
 async function solve(nonce: string, addr: string, bits: number): Promise<number> {
