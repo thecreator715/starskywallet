@@ -1493,15 +1493,17 @@ export const nmApi = {
       if (kind === 'send') { to = ctx.toClassic((($('bl_to') as HTMLInputElement).value || '').trim()); }
     } catch (e: any) { return ctx.toast(e.message || 'Check the inputs', true); }
     if (btn) btn.disabled = true;
-    let ok = 0, fail = '';
+    let ok = 0, fail = ''; const bad: string[] = [];
     for (const id of ids) {
       const t: any = kind === 'burn' ? { TransactionType: 'NFTokenBurn', NFTokenID: id } : kind === 'list' ? { TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: base.Amount, Flags: 1 } : { TransactionType: 'NFTokenCreateOffer', NFTokenID: id, Amount: '0', Destination: to, Flags: 1 };
-      const r = await ctx.submit({ ...t, Account: me() });
-      if (r.ok) ok++; else { fail = r.msg || 'rejected'; break; }
+      let r: any = null;
+      for (let n = 0; n < 3; n++) { try { r = await ctx.submit({ ...t, Account: me() }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
+      if (r.ok || (kind === 'burn' && /tecNO_ENTRY/.test(r.msg || ''))) ok++;   // already burned counts as done
+      else { bad.push(id); fail = r.msg || 'rejected'; }   // one failure no longer stops the rest
       ctx.toast(`${ok} of ${ids.length} done…`);
     }
-    ctx.closeModal(); ctx.toast(fail ? `${ok} done, stopped: ${fail}` : `✓ ${ok} NFTs ${kind === 'list' ? 'listed' : kind === 'send' ? 'offered for transfer' : 'burned'}`, !!fail);
-    NF.sel = new Set(); NF.loadedAt = 0; NF.histAt = 0; await refresh(true);
+    ctx.closeModal(); ctx.toast(fail ? `${ok} done, ${bad.length} failed: ${fail}. The failed ones stay selected, tap again to retry.` : `✓ ${ok} NFTs ${kind === 'list' ? 'listed' : kind === 'send' ? 'offered for transfer' : 'burned'}`, !!fail);
+    NF.sel = new Set(bad); NF.loadedAt = 0; NF.histAt = 0; await refresh(true);
   },
   async buy(offerId: string, btn: HTMLButtonElement) {
     const o = (NF.offers as Offer[]).find(x => x.id === offerId);

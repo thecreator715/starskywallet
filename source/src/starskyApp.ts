@@ -1017,6 +1017,21 @@ export function buildChart() {
 }
 
 // Transactions
+const NID: Record<string, number> = {};
+const flaky = (e: any) => /websocket|closed|disconnect|not connected|timeout|threshold|socket|ECONN/i.test(String(e?.message || e));
+async function linkUp(luma: boolean): Promise<any> {   // a dropped node link is rebuilt and waited for (up to 15 s) instead of failing the action
+  for (let i = 0; i < 75; i++) {
+    try { const c: any = luma ? st.client : await chainClient(); if (c && c.isConnected()) return c; if (c && i % 10 === 5) { try { await c.connect(); } catch {} } } catch {}
+    if (i === 3) { try { void connectNodes(); } catch {} }
+    await new Promise(r => setTimeout(r, 200));
+  }
+  return luma ? st.client : await chainClient();
+}
+async function again<T>(luma: boolean, f: () => Promise<T>, n = 4): Promise<T> {   // reads only: ask again after the link is back
+  let err: any;
+  for (let i = 0; i < n; i++) { try { await linkUp(luma); return await f(); } catch (e: any) { err = e; if (!flaky(e)) throw e; await new Promise(r => setTimeout(r, 300 * (i + 1))); } }
+  throw err;
+}
 export async function submitTx(tx: any, seed?: string, luma = false) {
   const a = activeAccount();
   if (!st.client || (!a && !seed)) throw new Error('No active account or connection');
@@ -1027,13 +1042,14 @@ export async function submitTx(tx: any, seed?: string, luma = false) {
   if (dup) return { ok: false, msg: dup };
   let cl: any, w: any, p: any;
   try {
-    cl = luma ? st.client : await chainClient();
+    cl = await linkUp(luma);
     w = xrpl.Wallet.fromSeed(seed || a!.seed);
-    p = await cl.autofill(tx);
+    p = await again(luma, async () => { cl = await linkUp(luma); return cl.autofill(tx); });
   } catch (e: any) { NL.guardClear({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); if (NL.queueTx(tx, String(e?.message || e))) return { ok: false, msg: 'The node could not be reached. The payment was saved and will wait for you at the top of the page; nothing was sent.' }; throw e; }
   if (p.NetworkID == null) {
     try {
-      const nid = (await cl.request({ command: 'server_info' })).result.info.network_id;
+      const k = luma ? 'l' : st.walletMode;
+      const nid = NID[k] != null ? NID[k] : (NID[k] = (await cl.request({ command: 'server_info' })).result.info.network_id);   // asked once, not before every transaction
       if (nid && nid > 1024) p.NetworkID = nid;
     } catch {}
   }
@@ -1053,7 +1069,16 @@ export async function submitTx(tx: any, seed?: string, luma = false) {
   }
   const s = w.sign(p);
   let r: any;
-  try { r = await cl.submitAndWait(s.tx_blob); } catch (e: any) { NL.guardClear({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); throw e; }
+  try {
+    for (let i = 0; ; i++) {   // the same signed blob can be sent again safely: the ledger applies it once. After a dropped link, look the result up first.
+      try { cl = await linkUp(luma); r = await cl.submitAndWait(s.tx_blob); break; }
+      catch (e: any) {
+        if (!flaky(e) || i >= 3) throw e;
+        await new Promise(r2 => setTimeout(r2, 500 * (i + 1)));
+        try { cl = await linkUp(luma); const f: any = await cl.request({ command: 'tx', transaction: s.hash }); if (f.result && f.result.validated) { r = { result: f.result }; break; } } catch {}
+      }
+    }
+  } catch (e: any) { NL.guardClear({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); throw e; }
   const code = (r.result.meta as any)?.TransactionResult || (r.result as any).engine_result;
   if (code === 'tesSUCCESS') { try { if (tx.Destination) SF.markSent(tx.Destination); } catch {} return { ok: true, hash: s.hash, meta: r.result.meta, ledger: (r.result as any).ledger_index }; }
   NL.guardClear({ ...tx, Account: tx.Account || (seed ? '' : a?.address) });
