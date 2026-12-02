@@ -4,6 +4,7 @@ import { ctx } from './ctx.ts';
 import { esc, fmt, hexName } from './util.ts';
 import { opGet } from './oproots.ts';
 import { ipfsAdd } from './nft.ts';
+import * as NRW from './nftrw.ts';
 import QRCode from 'qrcode';
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
@@ -73,6 +74,7 @@ export function html(): string {
       <div class="mut" style="margin-top:.7rem">Custom colors <span style="font-size:.78rem">(pick, or type a hex like #ff8a3d)</span></div><div class="row" style="gap:.6rem;margin-top:.3rem;flex-wrap:wrap">${([['c1', 'Main'], ['c2', 'Second'], ['bg', 'Background']] as const).map(([k, l]) => `<label class="mut" style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;min-width:0">${l}<input type="color" style="width:2.6rem;height:2.2rem;padding:0;border:0;background:none;cursor:pointer" id="rd_${k}" value="${D[k]}" oninput="window.rd.color('${k}',this.value)"><input id="rd_${k}h" value="${D[k]}" maxlength="7" style="width:5.6rem;max-width:40vw;box-sizing:border-box" oninput="window.rd.color('${k}',this.value)"></label>`).join('')}</div></div>
       <label class="mut" style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem"><input type="checkbox" ${D.one ? 'checked' : ''} onchange="window.rd.set('one',this.checked)"> Each wallet can claim only once</label><div class="mut" style="font-size:.78rem">A wallet that already claimed from this batch gets nothing from a second NFT.</div>
       <label class="mut" style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem"><input type="checkbox" ${D.sell ? 'checked' : ''} onchange="window.rd.set('sell',this.checked)"> List them on the marketplace</label>
+      ${NRW.form('rd', () => Math.max(1, Math.floor(+D.qty) || 1), re)}
       ${D.sell ? `<div class="row" style="gap:.5rem;flex-wrap:wrap"><label class="mut" style="display:block;flex:1 1 8rem;min-width:0;margin-top:.5rem">Price per NFT (0 = free)<input id="rd_price" value="${esc(D.price)}" inputmode="decimal" style="width:100%;max-width:100%;box-sizing:border-box" oninput="window.rd.set('price',this.value)"></label><label class="mut" style="display:block;flex:1 1 8rem;min-width:0;margin-top:.5rem">Paid in<select style="width:100%;max-width:100%;box-sizing:border-box" onchange="window.rd.set('ptok',this.value)">${toks.map(x => `<option value="${esc(x.k)}" ${x.k === D.ptok ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>` : ''}
       ${inp('rd_title', 'Title', D.title, 'maxlength="40"')}${inp('rd_line', 'Message', D.line, 'maxlength="70"')}${inp('rd_foot', 'Footer', D.foot, 'maxlength="50"')}
       <div class="row" style="gap:.5rem;margin-top:.8rem;align-items:center"><button class="pri acc" ${BUSY ? 'disabled' : ''} onclick="window.rd.create()">${BUSY ? 'Working…' : 'Mint and lock tokens'}</button><span id="rd_log" class="mut">${esc(LOG)}</span></div></div>
@@ -106,6 +108,8 @@ export const api = {
     if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
     log('Registering the batch…'); const b = await retry('/api/public/rnft/create', { hash: r.hash });
     await mintN(uri, q); log('Linking the NFTs to their tokens…'); await retry('/api/public/rnft/register', { batch: b.batch });
+    try { const ids: string[] = []; let marker: any; for (let pg = 0; pg < 10; pg++) { const rr2 = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); for (const x of rr2.account_nfts || []) if (String(x.URI || '').toUpperCase() === hex(uri)) ids.push(String(x.NFTokenID).toUpperCase()); marker = rr2.marker; if (!marker) break; }
+      if (ids.length) await NRW.createFor('rd', { nfts: ids.slice(0, 2000) }, ids.length, D.title, log); } catch (e: any) { ctx.toast('Your NFTs are created, but holder rewards were not set up: ' + String(e?.message || e), true); }
     if (D.sell) await listOnMarket([uri], +D.price, D.ptok, log);
     log(`Done: ${q} NFT${q > 1 ? 's' : ''} created${D.sell ? ' and listed' : ''}.`); ctx.toast('Redeemable NFTs created.');
   }),

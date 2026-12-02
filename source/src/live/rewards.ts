@@ -7,6 +7,7 @@ import { ctx } from './ctx.ts';
 import { esc, fmt, usd } from './util.ts';
 import { base } from './nodelink.ts';
 import * as CAT from './catalog.ts';
+import * as NRW from './nftrw.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const net = () => (ctx.netKey() === 'test' ? 'test' : 'main');
@@ -76,7 +77,15 @@ setInterval(() => { void autoTick(); }, 60000); setTimeout(() => { void autoTick
 const nextRun = (a: { on: boolean; last: number }) => { if (!a.on) return ''; const t = a.last + DAY, left = t - Date.now(); return left <= 0 ? 'Next claim: any moment now' : 'Next claim: ' + new Date(t).toLocaleString() + ' (in ' + (left > 3600e3 ? Math.round(left / 3600e3) + ' h' : Math.max(1, Math.round(left / 60e3)) + ' min') + ')'; };
 export function shell() { return `<div id="rw" class="grid"><div class="card c12"><div class="k">Rewards</div><div class="muted" style="margin-top:.4rem">Loading…</div></div></div>`; }
 
+let TAB: 'tok' | 'nft' = (() => { try { return localStorage.getItem('rw.tab') === 'nft' ? 'nft' : 'tok'; } catch { return 'tok'; } })();
+const tabs = () => `<div class="card c12" style="padding:.6rem"><div class="seg">${([['tok', 'Token rewards'], ['nft', 'NFT rewards']] as const).map(([k, l]) => `<button class="${TAB === k ? 'on' : ''}" onclick="window.rw.tab('${k}')">${l}</button>`).join('')}</div></div>`;
 function paint() {
+  const el = $('rw'); if (!el) return;
+  if (TAB === 'nft') { stopTok(); el.innerHTML = tabs() + '<div id="nrw" style="display:contents"></div>'; NRW.mount(); return; }
+  paintTok(); if ($('rw')) $('rw')!.insertAdjacentHTML('afterbegin', tabs());
+}
+function stopTok() { if (timer) { clearInterval(timer); timer = 0; } if (refresh) { clearInterval(refresh); refresh = 0; } }
+function paintTok() {
   const el = $('rw'); if (!el) return;
   if (!timer) timer = setInterval(tick, 100);   // whenever the page is on screen the counter is running, however it got there
   if (!refresh) refresh = setInterval(() => { if (!document.hidden && !S.busy) void load(true); }, 20000);
@@ -179,4 +188,4 @@ export function mount() {
   refresh = setInterval(() => { if (!document.hidden && !S.busy) void load(true); }, 20000);
 }
 export function unmount() { stop(); }
-(window as any).rw = { page: (n: number) => { S.pg = n; paint(); }, filter: (v: string) => { S.flt = v; S.pg = 0; paint(); }, auto: (on: boolean) => { autoSet({ on, last: 0 }); ctx.toast(on ? 'Auto claim on. Rewards are collected every 24 hours.' : 'Auto claim off.', false); paint(); if (on) void autoTick(); }, load: () => load(), collect: (sym?: string) => { void run(sym); }, setView: (v: string) => { S.view = v === 'grid' ? 'grid' : 'list'; try { localStorage.setItem('rw.view', S.view); } catch {} paint(); } };
+(window as any).rw = { tab: (k: 'tok' | 'nft') => { TAB = k; try { localStorage.setItem('rw.tab', k); } catch {} paint(); if (k === 'tok') { if (!timer) timer = setInterval(tick, 100); void load(); } }, page: (n: number) => { S.pg = n; paint(); }, filter: (v: string) => { S.flt = v; S.pg = 0; paint(); }, auto: (on: boolean) => { autoSet({ on, last: 0 }); ctx.toast(on ? 'Auto claim on. Rewards are collected every 24 hours.' : 'Auto claim off.', false); paint(); if (on) void autoTick(); }, load: () => load(), collect: (sym?: string) => { void run(sym); }, setView: (v: string) => { S.view = v === 'grid' ? 'grid' : 'list'; try { localStorage.setItem('rw.view', S.view); } catch {} paint(); } };

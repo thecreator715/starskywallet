@@ -8,6 +8,7 @@ import { cached, pool as poolMap, tryReq, info } from './chain.ts';
 import * as NC from './nftcache.ts';
 import * as NP from './nftplus.ts';
 import * as Rd from './rnft.ts';
+import * as NRW from './nftrw.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const setHtml = (id: string, h: string) => {
@@ -628,7 +629,7 @@ const card = (i: Item) => {
   const o = listingOf(i.id);
   const rk = RAR().get(i.id), fv = favs().includes(i.id), us = o ? usdTxt(priceN(o.amt)) : '';
   void us;
-  return `<div class="nfcard" onclick="window.nm.open('${i.id}')"><div class="nfimgw">${img(i)}<button class="nffav ${fv ? 'on' : ''}" title="${fv ? 'Remove from favorites' : 'Add to favorites'}" onclick="event.stopPropagation();window.nm.fav('${i.id}')">${fv ? '♥' : '♡'}</button>${rk && rk.pct <= 10 ? `<span class="nfrar">Top ${Math.max(1, Math.round(rk.pct))}%</span>` : ''}${o ? '<span class="nfsale">For sale</span>' : ''}</div><div class="nfb"><b>${esc(nameOf(i))}</b><small class="mut">${esc(collName(NF.items.filter((x: Item) => collKey(x) === collKey(i))))}</small><div class="nfp">${priceCell(o)}</div></div></div>`;
+  return `<div class="nfcard" onclick="window.nm.open('${i.id}')"><div class="nfimgw">${img(i)}<button class="nffav ${fv ? 'on' : ''}" title="${fv ? 'Remove from favorites' : 'Add to favorites'}" onclick="event.stopPropagation();window.nm.fav('${i.id}')">${fv ? '♥' : '♡'}</button>${rk && rk.pct <= 10 ? `<span class="nfrar">Top ${Math.max(1, Math.round(rk.pct))}%</span>` : ''}${o ? '<span class="nfsale">For sale</span>' : ''}${(() => { const fresh = i.owner === i.issuer, st = fresh ? (o ? ['Available', 'ok'] : ['Not listed', 'no']) : (o ? ['Resale', 'rs'] : ['Minted', 'no']); return `<span class="nfst ${st[1]}" title="${fresh ? (o ? 'Still with the creator and open to mint' : 'Still with the creator, not open yet') : 'Already minted: it has an owner'}">${st[0]}</span>`; })()}</div><div class="nfb"><b>${esc(nameOf(i))}</b><small class="mut">${esc(collName(NF.items.filter((x: Item) => collKey(x) === collKey(i))))}</small><div class="nfp">${priceCell(o)}</div></div></div>`;
 };
 function filtered(): Item[] {
   const q = NF.q.trim().toLowerCase();
@@ -1070,7 +1071,8 @@ function studioHtml() {
    <div class="card" style="margin-top:1rem"><div class="k">Redeemable for tokens (optional)</div>
     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rd ? 'checked' : ''} style="width:auto" onchange="ST_set('rd',this.checked)"> <span>Lock tokens behind every NFT: whoever burns an NFT claims them</span></label>
     ${ST.rd ? `<div class="btgrid"><label class="btf"><span>Tokens per NFT</span><div class="row" style="gap:.4rem"><input id="ns_ra" class="grow" value="${esc(ST.rdAmt)}" inputmode="decimal" placeholder="e.g. 5" oninput="ST_set('rdAmt',this.value)">${tokSelect('ns_rt', ST.rtok).replace('<select ', '<select onchange="ST_set(\'rtok\',this.value)" ')}</div><small class="mut">You lock ${fmt((+ST.rdAmt || 0) * ST.items.length)} in total. The NFT keeps its own image.</small></label>
-     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rdOne ? 'checked' : ''} style="width:auto" onchange="ST_set('rdOne',this.checked)"> <span>Each wallet can claim only once</span></label></div>` : ''}</div>
+     <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.rdOne ? 'checked' : ''} style="width:auto" onchange="ST_set('rdOne',this.checked)"> <span>Each wallet can claim only once</span></label></div>` : ''}
+    ${NRW.form('studio', () => Math.max(1, ST.items.length), () => studioPaint())}</div>
    <div class="card" style="margin-top:1rem"><div class="k">4 · Rules &amp; price</div>
     <div class="btgrid"><label class="btf"><span>Royalty % for the whole collection (or the single NFT)</span><input id="ns_r" type="number" min="0" max="50" step="0.1" value="${ST.roy}" oninput="ST_set('roy',this.value)"><small class="mut">Paid to you automatically on every resale: a 100 ${esc(nat())} sale pays you ${(Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0))).toFixed(2)} ${esc(nat())}${price > 0 ? `; at your mint price of ${esc(fmt(price))} that is ${esc(fmt(price * (Math.max(0, Math.min(50, parseFloat(String(ST.roy)) || 0)) / 100), 6))} per resale` : ''}. Set a different % on any single NFT in its row below. Fixed forever once minted.</small></label><label class="btf"><span>Collection ID (taxon, empty = auto)</span><input value="${esc(ST.taxon)}" oninput="ST_set('taxon',this.value)"></label>
      <label class="row" style="gap:.5rem"><input type="checkbox" ${ST.tr ? 'checked' : ''} style="width:auto" onchange="ST_set('tr',this.checked)"> <span>Transferable</span></label><label class="row" style="gap:.5rem"><input type="checkbox" ${ST.bu ? 'checked' : ''} style="width:auto" onchange="ST_set('bu',this.checked)"> <span>Burnable by me</span></label><label class="row" style="gap:.5rem;grid-column:1/-1"><input type="checkbox" ${ST.hide ? 'checked' : ''} style="width:auto" onchange="ST_set('hide',this.checked)"> <span><b>Hidden images (mystery mint).</b> Everyone sees a "?" card until you press Reveal on the collection page, then the images are dealt out at random. Needs dynamic NFTs on the chain.</span></label>
@@ -1277,6 +1279,7 @@ const nsApi: any = {
       ST.prog = 100;
       ctx.toast(`✓ Minted ${n + (ST.cover ? 1 : 0)} NFT${n > 0 ? 's' : ''}${sale ? ' and opened the public mint' : ''}`);
       NF.loadedAt = 0;
+      try { await NRW.createFor('studio', { taxon }, Math.max(1, ST.items.length), coll || (ST.items[0] && ST.items[0].name) || 'NFT', m => msg(m, 99)); } catch (e: any) { ctx.toast('Your NFTs are minted, but holder rewards were not set up: ' + String(e?.message || e), true); }   // a rewards problem never undoes a finished mint
       await refresh(true);
       ST.busy = false;
       const key = me() + ':' + taxon;
