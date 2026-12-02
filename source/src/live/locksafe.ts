@@ -13,12 +13,12 @@ function place() {
   Object.assign(host.style, { display: 'block', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
 }
 export function mount(net = '#luma'): void {
-  const url = './locksafe/index.html?v=4' + net;
+  const url = './locksafe/index.html?v=5' + net;
   if (!host) {
     host = document.createElement('div');
     host.id = 'ls_host';
     host.style.cssText = 'position:fixed;z-index:30;overflow:hidden;background:#05070f';
-    host.innerHTML = '<iframe title="LOCKSAFE" style="width:100%;height:100%;border:0"></iframe>';
+    host.innerHTML = '<iframe title="LOCKSAFE" allow="camera; clipboard-write" style="width:100%;height:100%;border:0"></iframe>';
     document.body.appendChild(host);
     addEventListener('resize', place);
   }
