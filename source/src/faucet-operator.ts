@@ -16,7 +16,7 @@ const USD_VALUE = '0.01', USD_CODE = E.USD_CODE || 'USD';
 const MAX_DAY = +(E.DAILY_MAX_CLAIMS || 500);  // network-wide ceiling per 24 h, because new wallets are free to make
 const MAX_IP = +(E.IP_MAX_CLAIMS || 5);
 const PORT = +(E.FAUCET_PORT || 8092), HOST = E.FAUCET_HOST || '127.0.0.1';
-const url = E.NODE_URL || 'ws://127.0.0.1:6006';
+const urls = (E.NODE_URL || 'ws://127.0.0.1:6006').split(',').map(x => x.trim()).filter(Boolean);   // tried in order until one connects
 const file = E.FAUCET_FILE || path.join(os.homedir(), '.starsky-faucet.json');
 if (!E.GENESIS_SEED) { console.error('Set GENESIS_SEED (it is read from the environment only, never put it in a file in this repository).'); process.exit(1); }
 const signer = xrpl.Wallet.fromSeed(E.GENESIS_SEED);
@@ -28,9 +28,18 @@ let claims: Claim[] = [];
 try { claims = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e: any) { if (e.code !== 'ENOENT') { console.error('Cannot read ' + file + '. Fix or move it first, so nobody is paid twice.'); process.exit(1); } }
 const save = () => { fs.writeFileSync(file + '.tmp', JSON.stringify(claims)); fs.renameSync(file + '.tmp', file); };
 
-const client = new xrpl.Client(url);
+let client: xrpl.Client = new xrpl.Client(urls[0]);
+async function connectAny() {
+  let last: any;
+  for (const u of urls) {
+    const c = new xrpl.Client(u, { connectionTimeout: 8000 });
+    try { await c.connect(); try { client.disconnect().catch(() => {}); } catch {} client = c; console.log('connected to node ' + u); return; }
+    catch (e: any) { last = e; console.error('node ' + u + ': ' + String(e?.message || e)); try { c.disconnect().catch(() => {}); } catch {} }
+  }
+  throw last || new Error('no node answered');
+}
 async function node(command: string, p: any = {}): Promise<any> {
-  if (!client.isConnected()) await client.connect();
+  if (!client.isConnected()) await connectAny();
   return (await client.request({ command, ...p } as any)).result;
 }
 async function mainnet() { const id = (await node('server_info')).info.network_id; if (id !== NETID) throw new Error('This faucet runs on LUMA Mainnet only (network ' + NETID + ', node says ' + id + ').'); }
