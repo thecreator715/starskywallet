@@ -1414,15 +1414,23 @@ const cpApi: any = {
   async reprice(btn: HTMLButtonElement) {
     const d = collData(CP.key);
     let amt: any;
-    try { amt = readAmt('cp_np'); } catch (e: any) { return ctx.toast(e.message, true); }
+    try { amt = readAmt('cp_np', true); } catch (e: any) { return ctx.toast(e.message, true); }
+    const free = typeof amt === 'string' ? amt === '0' : +amt.value === 0; if (free) amt = '0';   // free = a zero-price sell offer, which is always in the native coin
     const mine = d.items.filter(i => i.owner === d.creator);
-    if (!mine.length || !confirm(`List ${mine.length} unsold NFTs at the new price? Old listings are cancelled first.`)) return;
+    if (!mine.length || !confirm(`List ${mine.length} unsold NFTs ${free ? 'for FREE (anyone can mint them at no cost)' : 'at the new price'}? Old listings are cancelled first.`)) return;
     btn.disabled = true;
     const old = d.avail.map(x => x.o.id);
     for (let i = 0; i < old.length; i += 100) await ctx.submit({ TransactionType: 'NFTokenCancelOffer', Account: me(), NFTokenOffers: old.slice(i, i + 100) });
     if (typeof amt !== 'string') { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me(), LimitAmount: { currency: amt.currency, issuer: amt.issuer, value: '1000000000000' } }); } catch {} }
     let ok = 0;
-    for (const i of mine) { const r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: i.id, Amount: amt, Flags: 1 }); if (!r.ok) { ctx.toast('Stopped: ' + r.msg, true); break; } ok++; }
+    const bad: string[] = [];
+    for (const i of mine) {
+      let r: any = null;
+      for (let n = 0; n < 4; n++) { try { r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me(), NFTokenID: i.id, Amount: amt, Flags: 1 }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; } if (r.ok || !/websocket|closed|disconnect|not connected|timeout|threshold|socket|reach/i.test(r.msg || '')) break; await new Promise(x => setTimeout(x, 1500 * (n + 1))); }
+      if (r.ok) ok++; else bad.push(r.msg || 'rejected');
+      if ((ok + bad.length) % 10 === 0) ctx.toast(`${ok} of ${mine.length} listed…`);
+    }
+    if (bad.length) ctx.toast(`${bad.length} failed: ${bad[0]}. Tap again to list the rest.`, true);
     ctx.toast(`✓ ${ok} listed`);
     NF.loadedAt = 0; await index(true); CP.paint && CP.paint();
   },
