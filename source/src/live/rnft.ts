@@ -2,6 +2,7 @@
 // The tokens sit in an escrow wallet run by the control panel operator (custody, not a smart contract).
 import { ctx } from './ctx.ts';
 import { esc, fmt, hexName } from './util.ts';
+import { ensureMyLine, prepareEscrow } from './trust.ts';
 import { opGet } from './oproots.ts';
 import { ipfsAdd } from './nft.ts';
 import * as NRW from './nftrw.ts';
@@ -104,6 +105,7 @@ export const api = {
     const uri = 'ipfs://' + await ipfsAdd(new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'metadata.json');
     log(`Locking ${fmt(a * q)} ${card.token} in escrow…`); const total = Math.round(a * q * 1e6) / 1e6;
     const memo = { u: uri, a, q, n: D.title, c2: D.c1, k: code, ...(D.one ? { o: 1 } : {}), ...(t.k === 'native' ? {} : { c: t.cur, i: t.iss }) };
+    if (t.k !== 'native') await prepareEscrow('rnft', t.cur, t.iss);
     const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: INFO.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-rnft-create'), MemoData: hex(JSON.stringify(memo)) } }] });
     if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
     log('Registering the batch…'); const b = await retry('/api/public/rnft/create', { hash: r.hash });
@@ -118,6 +120,7 @@ export const api = {
     const n = OWN.find(x => x.id === id), me = ctx.account(); if (!n || !me) return;
     if (n.one && CLAIMED.includes(n.batch)) throw new Error('This wallet already claimed from this batch. The creator allows one claim per wallet, so burning would destroy the NFT for nothing.');
     if (!confirm(`Burn this NFT and claim ${n.amount} ${n.token}? The NFT is destroyed.`)) return;
+    await ensureMyLine(String(n.token), n.issuer, !!n.native, log);
     log('Burning the NFT…'); const r = await ctx.submit({ TransactionType: 'NFTokenBurn', Account: me, NFTokenID: id }); if (!r.ok || !r.hash) throw new Error('The burn failed: ' + (r.msg || 'no hash'));
     log('Claiming the tokens…'); const j = await retry('/api/public/rnft/redeem', { hash: r.hash }); log(`Claimed ${j.amount} ${j.token}.`); ctx.toast(`Claimed ${j.amount} ${j.token}.`);
   }),
@@ -134,6 +137,7 @@ export async function backNfts(o: { amt: number; tok: string; one: boolean; name
     const total = Math.round(o.amt * q * 1e6) / 1e6; if (t.bal + 1e-9 < total) throw new Error(`You need ${fmt(total)} ${t.name} to back ${q} NFTs.`);
     say(`Locking ${fmt(total)} ${t.name} in escrow…`);
     const memo = { u: 'multi', a: o.amt, q, n: o.name.slice(0, 40), c2: '#34f5a4', k: '', ...(o.one ? { o: 1 } : {}), ...(t.k === 'native' ? {} : { c: t.cur, i: t.iss }) };
+    if (t.k !== 'native') await prepareEscrow('rnft', t.cur, t.iss);
     const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: INFO.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-rnft-create'), MemoData: hex(JSON.stringify(memo)) } }] });
     if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
     batch = (await retry('/api/public/rnft/create', { hash: r.hash })).batch;

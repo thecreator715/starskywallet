@@ -5,6 +5,7 @@ import * as xrpl from 'xrpl';
 import { ctx } from './ctx.ts';
 import { esc, fmt, hexName, usd } from './util.ts';
 import { opGet } from './oproots.ts';
+import { ensureMyLine, prepareEscrow } from './trust.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const hex = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -78,6 +79,7 @@ export async function createFor(p: 'studio' | 'rd', scope: { taxon: number } | {
   log('Setting up holder rewards…'); const info = await get(); if (!info.ok || !info.escrowClassic) throw new Error('The rewards escrow is not ready on this node yet. Try again in a moment.'); if (!info.on) throw new Error('NFT rewards are switched off by the node operator.');
   const memo: any = { v: 1, s: 'taxon' in scope ? 'c' : 'n', x: 'taxon' in scope ? scope.taxon : null, n: 'nfts' in scope ? scope.nfts : undefined, q: Math.max(1, qty), m: c.mode, a: c.mode === 'once' ? Math.round(onceAmt(c, qty) * 1e8) / 1e8 : num(c.rate), b: c.mode === 'apy' ? num(c.base) : 0, nm: name, ...(t.k === 'native' ? { t: 'LUMA' } : { t: t.cur, i: t.iss }) };
   const total = Math.round(budget * 1e6) / 1e6;
+  if (t.k !== 'native') await prepareEscrow('nftrw', t.cur, t.iss);
   log(`Locking ${fmt(total, 4)} ${t.name} for rewards…`);
   const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: info.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-nftrw-create'), MemoData: hex(JSON.stringify(memo)) } }] });
   if (!r.ok || !r.hash) throw new Error('The rewards payment failed: ' + (r.msg || 'no hash'));
@@ -141,7 +143,7 @@ const api = {
   load: () => load(),
   on(p: 'studio' | 'rd', v: boolean) { CF[p].on = v; if (v) void loadToks().then(() => RE[p] && RE[p]()); RE[p] && RE[p](); },
   set(p: 'studio' | 'rd', k: keyof Cfg, v: string, rerender?: boolean) { (CF[p] as any)[k] = v; if (rerender) { RE[p] && RE[p](); return; } const e = $('nrw_est_' + p); if (e) e.innerHTML = estimate(CF[p], QTY[p](), tokOf(CF[p]).name); },
-  collect: (id?: string) => guard('Collecting…', async () => { const s = await sig('collect', { only: id ? [id] : [] }); const r = await post('collect', s); if (!r.ok) throw new Error(r.error || 'The collect was not accepted.'); S.done = r; ctx.toast('NFT rewards collected', false); setTimeout(() => { S.done = null; repaint(); }, 6000); }),
+  collect: (id?: string) => guard('Collecting…', async () => { for (const r of ((S.d && S.d.rows) || []).filter((x: any) => (!id || x.id === id) && !x.native && x.tokenCur && x.tokenIssuer)) await ensureMyLine(r.tokenCur, r.tokenIssuer, false); const s = await sig('collect', { only: id ? [id] : [] }); const r = await post('collect', s); if (!r.ok) throw new Error(r.error || 'The collect was not accepted.'); S.done = r; ctx.toast('NFT rewards collected', false); setTimeout(() => { S.done = null; repaint(); }, 6000); }),
   end: (id: string) => { if (!confirm('End this program? Rewards stop growing; what holders already earned can still be collected. Ask the node operator to return the unspent budget.')) return; return guard('Ending…', async () => { const s = await sig('end', { program: id }); const r = await post('end', s); if (!r.ok) throw new Error(r.error || 'Could not end the program.'); ctx.toast('Program ended', false); }); },
   topup: (id: string) => {
     const r = ((S.d && S.d.mine) || []).find((x: any) => x.id === id); if (!r) return; const v = num(prompt(`Add how many ${r.token} to this program?`, '100')); if (!(v > 0)) return;
