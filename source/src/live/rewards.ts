@@ -13,18 +13,29 @@ const net = () => (ctx.netKey() === 'test' ? 'test' : 'main');
 const roots = (): string[] => { const k = net(), port = k === 'test' ? 8091 : 8090; const c = (window as any).STARSKY_CONFIG || {}, pn = String((c[k] || c.main || {}).panel || '').replace(/\/+$/, '');
   const r = [`${base()}/panel/${k}`]; if (pn) r.push(pn); r.push(`http://127.0.0.1:${port}`, `http://localhost:${port}`); return r; };
 let RIGHT = 0;
+const one = async (u: string, init: RequestInit | undefined, ms: number) => {   // a single request with a hard time limit, so a hung connection cannot stall the page
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch(u, { ...init, cache: 'no-store', signal: ac.signal }); const txt = await r.text().catch(() => ''); let j: any = null; try { j = JSON.parse(txt); } catch {}
+    if (j && typeof j === 'object') return j;
+    if (r.status === 429) throw new Error('Too many tries from your network. Wait a little and try again.');
+    throw new Error(r.status === 404 ? 'this node has no rewards service yet (update the control panel to the latest lumanet)' : 'answered ' + r.status);
+  } finally { clearTimeout(t); }
+};
 async function call(p: string, init?: RequestInit): Promise<any> {
-  const rs = roots(), tried: string[] = [];
-  for (let n = 0; n < rs.length; n++) {
-    const i = (RIGHT + n) % rs.length, u = `${rs[i]}/api/public/rewards/${p}`;
-    try {
-      const r = await fetch(u, { ...init, cache: 'no-store' }); const txt = await r.text().catch(() => ''); let j: any = null; try { j = JSON.parse(txt); } catch {}
-      if (j && typeof j === 'object') { RIGHT = i; return j; }
-      if (r.status === 429) throw new Error('Too many tries from your network. Wait a little and try again.');
-      tried.push(`${new URL(u).host}: ${r.status === 404 ? 'this node has no rewards service yet (update the control panel to the latest lumanet)' : 'answered ' + r.status}`);
-    } catch (e: any) { if (/Too many/.test(e.message)) throw e; tried.push(`${(() => { try { return new URL(u).host; } catch { return u; } })()}: not reachable`); }
+  const all = roots().filter(r => !(location.protocol === 'https:' && /^http:\/\/(127\.|localhost)/.test(r)));   // a secure page cannot reach loopback http
+  const rs = all.length ? all : roots(), url = (r: string) => `${r}/api/public/rewards/${p}`;
+  try {
+    if (init && init.method === 'POST') {   // writes go to one address at a time, the one that last answered first
+      let err: any;
+      for (let n = 0; n < rs.length; n++) { const i = (RIGHT + n) % rs.length; try { const j = await one(url(rs[i]), init, 40000); RIGHT = i; return j; } catch (e: any) { err = e; if (/Too many/.test(e.message)) throw e; } }
+      throw err;
+    }
+    return await Promise.any(rs.map((r, i) => one(url(r), init, 7000).then(j => { RIGHT = i; return j; })));   // reads ask every address at once; the first clear answer wins
+  } catch (e: any) {
+    const m = String(e?.errors?.[0]?.message || e?.message || e);
+    throw new Error(/Too many/.test(m) ? m : 'The rewards service did not answer. Tap Reload in a moment.');
   }
-  throw new Error('The rewards service did not answer. ' + tried.join(' · '));
 }
 const enc = new TextEncoder();
 const hexOf = (s: string) => Array.from(enc.encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
@@ -67,6 +78,8 @@ export function shell() { return `<div id="rw" class="grid"><div class="card c12
 
 function paint() {
   const el = $('rw'); if (!el) return;
+  if (!timer) timer = setInterval(tick, 100);   // whenever the page is on screen the counter is running, however it got there
+  if (!refresh) refresh = setInterval(() => { if (!document.hidden && !S.busy) void load(true); }, 20000);
   const d = S.d;
   if (ctx.xrpl()) { el.innerHTML = `<div class="card c12"><div class="k">Rewards</div><div class="muted" style="margin-top:.4rem">Rewards are paid to LUMA wallets. Switch the wallet type to LUMA.</div></div>`; return; }
   if (!myAddr()) { el.innerHTML = `<div class="card c12"><div class="k">Rewards</div><div class="muted" style="margin-top:.4rem">Create or open a LUMA wallet to see your rewards.</div></div>`; return; }
@@ -124,17 +137,19 @@ function paint() {
 }
 
 function tick() {
-  const n = $('rw_n'); if (!n) { stop(); return; }
+  const n = $('rw_n'); if (!n) return;   // between paints the counter is simply absent; the timer keeps running until the page is left
   const p = pend(); n.textContent = f6(p); const u = $('rw_u'); if (u && S.d && S.d.lumaUsd) u.textContent = usd(p * S.d.lumaUsd);
   const R: any[] = (S.d && S.d.rows) || [], c = S.d && S.d.cfg;
   R.forEach((r: any, i: number) => { const e = earnTok(r), a = $('rw_et' + i); if (a) a.textContent = f8(e); const l = $('rw_el' + i); if (l) l.textContent = fmt(e * r.priceLuma, 6); const m = $('rw_eu' + i); if (m) m.textContent = usd(e * r.usd); const b = $('rw_b' + i) as HTMLButtonElement | null; if (b && c) b.disabled = S.busy || !canNow(r, c); });
 }
 function stop() { if (timer) { clearInterval(timer); timer = 0; } if (refresh) { clearInterval(refresh); refresh = 0; } }
 
+const ck = (a: string) => 'rw.cache.' + net() + '.' + a;
+function cached(a: string) { try { const j = JSON.parse(localStorage.getItem(ck(a)) || 'null'); if (j && j.d && j.d.ok && Date.now() - j.at < 6 * 3600e3) { S.d = j.d; S.at = j.at; return true; } } catch {} return false; }
 export async function load(silent = false) {
   if (S.loading) return; S.loading = true;
-  try { S.err = ''; const a = myAddr(); S.addr = a; S.d = a ? await call('status?addr=' + encodeURIComponent(a)) : null; S.at = Date.now() - (S.d && S.d.serverTime ? 0 : 0); }
-  catch (e: any) { if (!silent) S.d = null; S.err = String(e?.message || e); }
+  try { S.err = ''; const a = myAddr(); S.addr = a; S.d = a ? await call('status?addr=' + encodeURIComponent(a)) : null; S.at = Date.now(); if (a && S.d && S.d.ok) { try { localStorage.setItem(ck(a), JSON.stringify({ d: S.d, at: S.at })); } catch {} } }
+  catch (e: any) { if (!silent && !S.d) S.d = null; S.err = S.d ? '' : String(e?.message || e); }
   S.loading = false; if (!(silent && S.busy)) paint();
 }
 
@@ -159,9 +174,9 @@ async function run(only?: string) {
 }
 
 export function mount() {
-  if (!$('rw')) return; stop(); paint(); load();
+  if (!$('rw')) return; stop(); { const a = myAddr(); if (a && !S.d) cached(a); } paint(); load();   // show the last numbers at once, then refresh
   timer = setInterval(tick, 100);   // the counter climbs between refreshes
-  refresh = setInterval(() => { if (!document.hidden && !S.busy) void load(true); }, 30000);
+  refresh = setInterval(() => { if (!document.hidden && !S.busy) void load(true); }, 20000);
 }
 export function unmount() { stop(); }
 (window as any).rw = { page: (n: number) => { S.pg = n; paint(); }, filter: (v: string) => { S.flt = v; S.pg = 0; paint(); }, auto: (on: boolean) => { autoSet({ on, last: 0 }); ctx.toast(on ? 'Auto claim on. Rewards are collected every 24 hours.' : 'Auto claim off.', false); paint(); if (on) void autoTick(); }, load: () => load(), collect: (sym?: string) => { void run(sym); }, setView: (v: string) => { S.view = v === 'grid' ? 'grid' : 'list'; try { localStorage.setItem('rw.view', S.view); } catch {} paint(); } };
