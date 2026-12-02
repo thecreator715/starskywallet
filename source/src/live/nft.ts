@@ -5,6 +5,7 @@ import { ctx } from './ctx.ts';
 import * as M from './market.ts';
 import { Asset, akey, esc, fmt, hexName, rippleToMs, short, usd, ago } from './util.ts';
 import { cached, pool as poolMap, tryReq, info } from './chain.ts';
+import * as NC from './nftcache.ts';
 import * as NP from './nftplus.ts';
 import * as Rd from './rnft.ts';
 
@@ -247,6 +248,7 @@ async function xindex(force: boolean) {
   if (!force && Date.now() - NF.loadedAt < 8000) return;
   NF.loading = true;
   NF.loadStart = Date.now();
+  const ck = NF.ck;
   try {
     const acc = me();
     const reg = await feeRegistry();
@@ -266,6 +268,7 @@ async function xindex(force: boolean) {
     });
     for (const it of items) { if (!mineIds.has(it.id)) { const sl = offers.find(o => o.nft === it.id && o.sell); it.owner = sl ? sl.owner : it.issuer; } }
     for (const o of offers) NF.offerAmt.set(o.id, o.amt);
+    if (NF.ck !== ck) return;
     NF.items = items;
     NF.offers = offers;
     NF.px = null;
@@ -354,6 +357,7 @@ export async function index(force = false) {
   if (!force && Date.now() - NF.loadedAt < 6000) return;
   NF.loading = true;
   NF.loadStart = Date.now();
+  const ck = NF.ck;
   try {
     const [pgR, ofR, sn, ovR] = await Promise.allSettled([withTimeout(pages('nft_page', 120), 60000), withTimeout(pages('nft_offer', 120), 60000), M.snapshot(), accountsOverview()]);
     const pg = pgR.status === 'fulfilled' ? pgR.value : [];
@@ -376,9 +380,11 @@ export async function index(force = false) {
       await need(ov.issuers.slice(0, 300));
       if (map.size < ov.expected) await need(ov.holders.filter((a: string) => !ov.issuers.includes(a)).slice(0, 600));
     }
+    if (!map.size && pgR.status === 'rejected') throw new Error(String((pgR as any).reason?.message || (pgR as any).reason));
     const items = [...map.values()];
     const offers: Offer[] = of.map((o: any) => ({ id: o.index || o.LedgerIndex, nft: o.NFTokenID, owner: o.Owner, sell: !!((o.Flags || 0) & 1), amt: amtOf(o.Amount), dest: o.Destination || '', exp: o.Expiration || 0 }));
     for (const o of offers) NF.offerAmt.set(o.id, o.amt);
+    if (NF.ck !== ck) return;
     NF.items = items;
     NF.offers = offers;
     NF.px = sn.status === 'fulfilled' ? sn.value : NF.px;
@@ -401,7 +407,7 @@ async function metaFill(list: Item[]) {
   let ok = 0;
   await poolMap(todo, 5, async it => {
     const m = await loadMeta(it);
-    if (m) { NF.meta.set(it.id, m); ok++; }
+    if (m) { NF.meta.set(it.id, m); if (++ok % 12 === 0) { paint(); saveCopy(); } }
     else metaFails.set(it.id, (metaFails.get(it.id) || 0) + 1);
   });
   if (todo.length && !ok && !metaWarned) {
@@ -409,7 +415,58 @@ async function metaFill(list: Item[]) {
     ctx.toast('NFT images load from the node\'s IPFS through the tunnel. If they stay blank, the node tunnel needs the updated gateway (luma-tunnel).', true);
   }
   metaBusy = false;
-  if (todo.length) paint();
+  if (todo.length) { paint(); saveCopy(); }
+  void NC.store(mineFirst().map(imgUrl).filter(Boolean));
+}
+/* ------------------------------ saved copy ------------------------------ */
+const copyKey = () => (xr() ? 'x:' : 'l:') + ctx.netKey() + (xr() ? ':' + me() : '');
+const mineFirst = (): Item[] => { const a = me(); return [...NF.items].sort((x: Item, y: Item) => Number(y.owner === a) - Number(x.owner === a)); };
+function saveCopy() { if (NF.ck === copyKey() && NF.items.length) void NC.save(NF.ck, NF.items, NF.offers, NF.meta); }
+/** shows what was saved last time, once per network */
+async function hydrate() {
+  const k = copyKey();
+  if (NF.ck === k) return;
+  const switched = !!NF.ck;
+  NF.ck = k;
+  if (switched) { NF.items = []; NF.offers = []; NF.hist = []; NF.act = []; NF.loadedAt = 0; NF.histAt = 0; NF.loading = false; NF.lastTx = ''; }
+  const c = await NC.load(k);
+  if (!c || NF.ck !== k || NF.loadedAt) return;
+  NF.items = c.items || [];
+  NF.offers = c.offers || [];
+  for (const o of NF.offers) NF.offerAmt.set(o.id, o.amt);
+  const uri = new Map(NF.items.map((i: Item) => [i.id, i.uri]));
+  for (const [id, u, m] of c.meta || []) if (uri.get(id) === u) NF.meta.set(id, m);
+  NF.savedAt = c.at;
+  await NC.warm(mineFirst().map(imgUrl).filter(Boolean));
+}
+/** your own NFTs need one request, so they are read before the network-wide scan */
+async function quickMine() {
+  const a = me(), k = NF.ck;
+  if (!a) return;
+  let list: any[];
+  try { list = await withTimeout(nftsOf(a), 15000); } catch { return; }
+  if (NF.ck !== k || me() !== a) return;
+  const had = new Map<string, Item>(NF.items.map((i: Item) => [i.id, i]));
+  const mine = list.map(n => mkItem(n.NFTokenID, a, n.URI)).filter(Boolean) as Item[];
+  const ids = new Set(mine.map(i => i.id));
+  for (const i of mine) if (had.has(i.id) && had.get(i.id)!.uri !== i.uri) NF.meta.delete(i.id);
+  NF.items = [...mine, ...NF.items.filter((i: Item) => i.owner !== a && !ids.has(i.id))];
+  NF.mineAt = Date.now();
+  NF.mineFor = a;
+  paint();
+  saveCopy();
+  void metaFill(mine);
+}
+/** a new transaction on this wallet means something may have changed */
+async function watch() {
+  const a = me();
+  if (!a || document.hidden || !($('nm') || $('mn'))) return;
+  const r: any = await tryReq('account_tx', { account: a, limit: 1, ledger_index_min: -1, ledger_index_max: -1 });
+  const t = r && r.transactions && r.transactions[0];
+  const h = a + ':' + ((t && (t.hash || (t.tx_json || t.tx || {}).hash)) || '');
+  const old = NF.lastTx;
+  NF.lastTx = h;
+  if (old && old !== h && old.startsWith(a + ':')) { NF.loadedAt = 0; NF.histAt = 0; await refresh(true); }
 }
 // ngrok's free tunnel puts a warning page in front of plain <img> requests; a fetch with the skip header gets the real file, shown from a local blob
 async function viaBlob(u: string, resp?: Response): Promise<string> {
@@ -428,10 +485,8 @@ async function viaBlob(u: string, resp?: Response): Promise<string> {
 }
 async function loadMeta(it: Item): Promise<Meta | null> {
   const gws = it.uri.startsWith('ipfs://') ? [IP().gw, ...PUBLIC_GW.filter(g => g !== IP().gw)] : [''];
-  for (const gw of gws) {
-    const m = await loadMetaVia(it, gw);
-    if (m) return m;
-  }
+  const m = await NC.race(gws.map(gw => () => loadMetaVia(it, gw)));
+  if (m) return m;
   return it.uri.startsWith('ipfs://') ? null : { name: '', desc: '', image: '', attrs: [], coll: '', mime: '' };
 }
 async function loadMetaVia(it: Item, gw: string): Promise<Meta | null> {
@@ -471,7 +526,7 @@ const img = (i: Item, cls = '') => {
   const u = m && m.image;
   const isV = m && /^video\//.test(m.mime);
   const ph = `<div class="nfph">${esc((nameOf(i)[0] || '#').toUpperCase())}</div>`;
-  return `<div class="nfimg ${cls}">${u ? (isV ? `<video src="${esc(u)}" muted loop playsinline></video>` : `<img loading="lazy" src="${esc(u)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'nfph',textContent:'${esc((nameOf(i)[0] || '#').toUpperCase())}'}))">`) : ph}</div>`;
+  return `<div class="nfimg ${cls}">${u ? (isV ? `<video src="${esc(u)}" muted loop playsinline></video>` : `<img loading="lazy" decoding="async" src="${esc(NC.src(u))}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'nfph',textContent:'${esc((nameOf(i)[0] || '#').toUpperCase())}'}))">`) : ph}</div>`;
 };
 
 /* ------------------------------ activity ------------------------------ */
@@ -544,11 +599,16 @@ async function loadMine() {
 
 /* ------------------------------ market page ------------------------------ */
 export function nftUnmount() {
+  clearInterval(NF.watch);
   clearInterval(NF.timer);
   clearInterval(NF.rot);
 }
 async function refresh(force: boolean) {
+  await hydrate();
+  paint();
+  if (force || NF.mineFor !== me() || Date.now() - (NF.mineAt || 0) > 6000) await quickMine();
   await index(force);
+  saveCopy();
   if ($('nm')) loadActivity().then(paint).catch(() => {});
   if ($('mn')) loadMine().then(paint).catch(() => {});
   paint();
@@ -653,6 +713,8 @@ export function marketShell() {
       <div id="nm_tr"></div><div id="nm_list" style="margin-top:.8rem"></div><div id="nm_pager" class="nmpg"></div></div></div>`;
 }
 export function marketMount() {
+  clearInterval(NF.watch);
+  NF.watch = setInterval(() => void watch(), 10000);
   clearInterval(NF.timer);
   clearInterval(NF.rot);
   NF.timer = setInterval(() => ($('nm') || $('mn') ? (document.hidden || refresh(false)) : clearInterval(NF.timer)), 60000);
@@ -874,7 +936,7 @@ function paintMine() {
       ? `<table class="dxt"><thead><tr><th>Type</th><th>NFT</th><th class="r">Amount</th><th>From</th><th></th></tr></thead><tbody>${claims.map(o => { const it = item(o.nft); return `<tr><td><span class="chip ${o.sell ? '' : 'b'}">${o.sell ? (o.amt.v === 0 ? 'Transfer to you' : 'Sale offer for you') : 'Buy offer on yours'}</span></td><td>${it ? `<a class="who" href="#" onclick="window.nm.open('${it.id}');return false">${esc(nameOf(it))}</a>` : esc(short(o.nft, 6, 4))}</td><td class="r">${esc(priceTxt(o.amt))}</td><td class="mono mut">${esc(sh(o.owner))}</td><td class="r"><button class="sm pri acc" onclick="window.nm.accept('${o.id}',${o.sell},this)">${o.sell ? (o.amt.v === 0 ? 'Claim' : 'Buy') : 'Accept offer'}</button></td></tr>`; }).join('')}</tbody></table>`
       : '<div class="mut" style="padding:.8rem">Nothing waiting for you.</div>'
   );
-  setHtml('mn_owned', mine.length ? mine.map(i => { const o = listingOf(i.id); const mo = myOffers.find(x => x.sell && x.nft === i.id); return `<div class="nfcard" onclick="window.nm.${NF.selMode ? 'pick' : 'open'}('${i.id}')" style="${NF.sel && NF.sel.has(i.id) ? 'outline:2px solid #00ff8c;outline-offset:2px;' : ''}">${img(i)}<div class="nfb"><b>${esc(nameOf(i))}</b><small class="mut">${esc(collName(NF.items.filter((x: Item) => collKey(x) === collKey(i))))}</small><div class="nfp">${priceCell(mo || o)}</div><div class="row" style="gap:.3rem;margin-top:.4rem" onclick="event.stopPropagation()">${mo ? `<button class="sm" onclick="window.nm.cancel('${mo.id}',this)">Unlist</button>` : `<button class="sm pri" onclick="window.nm.list('${i.id}')">List</button>`}<button class="sm" onclick="window.nm.send('${i.id}')">Send</button></div></div></div>`; }).join('') : '<div class="card mut" style="grid-column:1/-1;padding:1rem">You do not own any NFTs yet. Mint one, or buy from the marketplace.</div>');
+  setHtml('mn_owned', mine.length ? mine.map(i => { const o = listingOf(i.id); const mo = myOffers.find(x => x.sell && x.nft === i.id); return `<div class="nfcard" onclick="window.nm.${NF.selMode ? 'pick' : 'open'}('${i.id}')" style="${NF.sel && NF.sel.has(i.id) ? 'outline:2px solid #00ff8c;outline-offset:2px;' : ''}">${img(i)}<div class="nfb"><b>${esc(nameOf(i))}</b><small class="mut">${esc(collName(NF.items.filter((x: Item) => collKey(x) === collKey(i))))}</small><div class="nfp">${priceCell(mo || o)}</div><div class="row" style="gap:.3rem;margin-top:.4rem" onclick="event.stopPropagation()">${mo ? `<button class="sm" onclick="window.nm.cancel('${mo.id}',this)">Unlist</button>` : `<button class="sm pri" onclick="window.nm.list('${i.id}')">List</button>`}<button class="sm" onclick="window.nm.send('${i.id}')">Send</button></div></div></div>`; }).join('') : `<div class="card mut" style="grid-column:1/-1;padding:1rem">${NF.loadedAt || NF.mineAt ? 'You do not own any NFTs yet. Mint one, or buy from the marketplace.' : 'Reading your NFTs…'}</div>`);
   setHtml(
     'mn_offers',
     myOffers.length
@@ -885,7 +947,7 @@ function paintMine() {
   const sel: Set<string> = NF.sel || (NF.sel = new Set()); for (const id of [...sel]) if (!mineIds.has(id)) sel.delete(id);
   setHtml('mn_bulk', mine.length < 1 ? '' : NF.selMode
     ? `<div class="card row" style="gap:.5rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem"><b>${sel.size} selected</b><button class="sm" onclick="window.nm.pickAll()">Select all ${mine.length}</button><button class="sm ghost" onclick="window.nm.pickNone()">Clear</button><span class="grow"></span><button class="sm pri" ${sel.size ? '' : 'disabled'} onclick="window.nm.bulk('list')">List selected</button><button class="sm" ${sel.size ? '' : 'disabled'} onclick="window.nm.bulk('send')">Send selected</button><button class="sm dng" ${sel.size ? '' : 'disabled'} onclick="window.nm.bulk('burn')">Burn selected</button><button class="sm ghost" onclick="window.nm.selMode(false)">Done</button></div>`
-    : `<div class="row" style="justify-content:flex-end;margin-bottom:.4rem"><button class="sm" onclick="window.nm.selMode(true)">Select several</button></div>`);
+    : `<div class="row" style="justify-content:flex-end;gap:.4rem;margin-bottom:.4rem"><button class="sm dng" onclick="window.nm.burnPick()">Burn a collection</button><button class="sm" onclick="window.nm.selMode(true)">Select several</button></div>`);
 }
 
 /* ------------------------------ detail + actions ------------------------------ */
@@ -1409,6 +1471,19 @@ export const nmApi = {
     if (kind === 'list') ctx.modal(`<h2>List ${n} NFTs</h2><p class="mut">Every selected NFT is listed at the same price. Creator royalties are taken automatically on each sale.</p>${priceInput('bl_p')}<div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Cancel</button><button class="pri acc grow" onclick="window.nm.doBulk('list',this)">List ${n}</button></div>`);
     else if (kind === 'send') ctx.modal(`<h2>Send ${n} NFTs</h2><p class="mut">Creates a free transfer offer for each one that only the receiver can accept.</p><input id="bl_to" placeholder="Receiver address (L… / T… / r…)"><div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Cancel</button><button class="pri grow" onclick="window.nm.doBulk('send',this)">Send ${n}</button></div>`);
     else if (confirm(`Burn ${n} NFTs forever? This cannot be undone.`) && confirm(`Really burn ${n} NFTs? Last chance.`)) this.doBulk('burn', null as any);
+  },
+  burnPick() {
+    const g = new Map<string, Item[]>();
+    for (const i of (NF.items as Item[]).filter(i => i.owner === me())) { const k = collKey(i); if (!g.has(k)) g.set(k, []); g.get(k)!.push(i); }
+    ctx.modal(`<h2>Burn a collection</h2><p class="mut">Destroys every NFT you own in that collection. Burned NFTs cannot be recovered. Pieces owned by other wallets stay.</p><div style="max-height:45vh;overflow:auto">${[...g].map(([k, l]) => `<div class="row" style="gap:.5rem;align-items:center;margin:.4rem 0"><span class="grow"><b>${esc(collName(l))}</b> <small class="mut">${l.length} owned</small></span><button class="sm dng" onclick="window.nm.burnColl('${k}')">Burn ${l.length}</button></div>`).join('')}</div><div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Cancel</button></div>`);
+  },
+  burnColl(k: string) {
+    const l = (NF.items as Item[]).filter(i => i.owner === me() && collKey(i) === k);
+    if (!l.length) return;
+    if ((prompt(`Burn all ${l.length} NFTs you own in "${collName(l)}" forever?\n\nType BURN to confirm.`) || '').trim() !== 'BURN') return ctx.toast('Nothing was burned');
+    NF.sel = new Set(l.map(i => i.id));
+    ctx.closeModal();
+    void this.doBulk('burn', null);
   },
   async doBulk(kind: string, btn: HTMLButtonElement | null) {
     const ids = [...((NF.sel as Set<string>) || [])]; if (!ids.length) return;
