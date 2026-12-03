@@ -164,6 +164,21 @@ const dur = (s: number) => { s = Math.max(0, Math.floor(s)); const d = Math.floo
 
 // ───────────────────────── page ─────────────────────────
 const CSS = `
+@media(max-width:719px){
+#nh .nhbar{display:grid;grid-template-columns:auto 1fr;gap:.6rem .8rem;padding:.8rem}
+#nh .nhmini{width:52px;height:52px;overflow:hidden}#nh .nhmini svg{width:52px!important;height:52px!important}
+#nh .nhtitle{min-width:0}#nh .nhtitle .nhbig{font-size:1.15rem;line-height:1.2}#nh .nhtitle .row{flex-wrap:wrap;gap:.3rem}
+#nh .nhstats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:.4rem;min-width:0}
+#nh .nhstats>div{min-width:0}#nh .nhstats>div>div:last-child{font-size:.95rem!important}#nh .nhstats .mut{font-size:.58rem!important;letter-spacing:.04em!important}
+#nh .nhrw{grid-column:1/-1;justify-content:space-between}
+#nh .nhdev{grid-column:1/-1;margin-left:0;justify-content:space-between}
+#nh .nhg>.s3{grid-column:span 6}
+#nh .tile{padding:.7rem .8rem}#nh .big2{font-size:1.2rem}
+#nh .card{padding:.85rem}
+#nh .nhtabs{width:100%;overflow-x:auto}
+#nh .nhflow i{display:none}#nh .nhflow .st{min-width:100%}
+#nh .nhrow{font-size:.78rem}
+}
 #nh{--nbg:#05070b;--np:#0d121b;--np2:#141b27;--nl:#232d3d;--nb:#2f7bff;--nb2:#7fb0ff}
 #nh .card,#nh .tile,#nh .nhtier{background:var(--np);border:1px solid var(--nl);border-radius:16px;box-shadow:none}
 #nh .card:hover,#nh .tile:hover{border-color:rgba(47,123,255,.45)}
@@ -248,7 +263,7 @@ function onKey(e: KeyboardEvent) { if (!mounted || e.metaKey || e.ctrlKey || e.a
 document.addEventListener('keydown', onKey);
 export function mount() {
   ensureCss(); mounted = true; lastRenderSeq = -1; draw();
-  if (!E.running) { E.running = true; E.since = E.since || Date.now(); void step().then(() => { if (mounted) paintLive(); sched(); }); if (L.on) { clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; } }
+  if (!E.running) { E.running = true; E.since = E.since || Date.now(); void step().then(() => { if (mounted) paintLive(); sched(); }); if (L.on) { clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; void beat(); } }
   void loadOver().then(() => mounted && drawOver());
   clearInterval(tickT); tickT = setInterval(() => { if (!$('nh')) { unmount(); return; } if (Date.now() - overAt > 20000) void loadOver().then(() => mounted && drawOver()); if (tab === 'net' && Date.now() - dirAt > 15000) void loadDir(); if (tab === 'mine' || (tab === 'run' && PN)) void refreshMine(); paintAge(); }, 1000) as any;
 }
@@ -458,13 +473,14 @@ interface LRv { ok: boolean; addr: string; earn: number; life: number; today: nu
 let DENSE = !!ls('starsky.nodes.dense', false); const ALERT_K = 'starsky.nodes.alerts';
 const X = { vol: 0, big: 0, payN: 0, lastAuto: 0, ftype: 'all', fq: '' };
 let LR: LRv | null = null, LRat = 0, LRerr = '', LRbusy = false, LRmsg = '';
+const acctL = (): string => { try { const a = ctx.account(); return a ? String(ctx.show(a)) : ''; } catch { return ''; } };
 const acct = (): string => { try { const a = ctx.account(); return a ? String(a) : ''; } catch { return ''; } };
 const walletOf = (): { seed: string; classic: string } | null => {
   const addr = acct(); if (!addr) return null;
   const w = ctx.wallets().find((x: any) => { try { return ctx.toClassic(x.address) === addr && x.type !== 'xrpl'; } catch { return false; } });
   return w && w.seed ? { seed: w.seed, classic: addr } : null;
 };
-async function loadLR() { try { const r = await panel('/api/public/nodes?view=light&id=' + encodeURIComponent(L.id)); if (r && r.ok) { LR = r; LRat = Date.now(); LRerr = ''; } else LRerr = String((r && r.error) || ''); } catch (e: any) { LRerr = String(e?.message || e); } if (mounted && tab === 'light') drawLight(); }
+async function loadLR(retry = true) { try { const r = await panel('/api/public/nodes?view=light&id=' + encodeURIComponent(L.id)); if (r && r.ok) { LR = r; LRat = Date.now(); LRerr = ''; } else LRerr = String((r && r.error) || ''); } catch (e: any) { LRerr = String(e?.message || e); if (retry && /not checked in/.test(LRerr) && L.on) { await beat(); return loadLR(false); } } if (mounted && tab === 'light') drawLight(); }
 const lrRate = () => (LR && LR.cfg.on && L.on && E.errs < 2 && !E.sessionBad ? LR.cfg.perHour / 3600 : 0);
 const lrNow = () => { if (!LR) return 0; const left = Math.max(0, LR.cfg.devDay - LR.today); return LR.earn + Math.min(left, lrRate() * Math.max(0, (Date.now() - LRat) / 1000)); };
 const AUTO_K = 'starsky.light.auto'; const autoOn = () => !!ls(AUTO_K, false);
@@ -475,9 +491,9 @@ function tickAlerts() {
 }
 function tickLR() { tickAlerts(); if (autoOn() && LR && !LRbusy && L.on && LR.earn >= LR.cfg.minPay && Date.now() - X.lastAuto > 600e3 && walletOf()) { X.lastAuto = Date.now(); void lrCollect(); } const b = $('nh_lr_big'); if (b && LR) b.textContent = lrNow().toFixed(6); const p = $('nh_lr_bar'); if (p && LR) p.style.width = Math.min(100, (lrNow() / LR.cfg.minPay) * 100) + '%'; }
 async function lrCollect() {
-  if (LRbusy) return; const w = walletOf(); if (!w) { LRmsg = 'Open a wallet that has a seed phrase in Starsky, then collect.'; drawLight(); return; }
+  if (LRbusy) return; const w = walletOf(); if (!w) { LRmsg = 'Connect a wallet with a seed phrase in Starsky (the L… address you want paid), then collect.'; drawLight(); return; }
   LRbusy = true; LRmsg = 'Checking…'; drawLight();
-  try {
+  try { await beat();
     const post = async (b: any) => (await (await fetch(pbase() + '/api/public/nodes/lreward', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(b) })).json());
     const ch = await post({ op: 'challenge', id: L.id, address: w.classic }); if (!ch.ok) throw new Error(ch.error || 'Collecting could not start.');
     LRmsg = 'Signing with your wallet…'; drawLight();
@@ -512,7 +528,7 @@ function drawLightMore() {
   const d = LR, cfg = d && d.cfg, a = acct(), rate = cfg ? cfg.perHour : 0, sess = (Date.now() - (E.since || Date.now())) / 1000;
   // diagnosis: every reason the node would not be earning, in plain words
   const dg = $('nh_lr_diag'); if (dg) {
-    const items: [boolean, string][] = [[L.on, L.on ? 'Light node is on' : 'Light node is off: turn it on'], [!!a, a ? 'Rewards go to ' + short(a) : 'No wallet open: open a wallet with a seed phrase'], [E.errs < 2, E.errs < 2 ? 'Connected to the network' : 'Connection problem: ' + (E.lastErr || 'retrying')], [!E.sessionBad, !E.sessionBad ? 'Every ledger check passed' : fm(E.sessionBad) + ' ledger check(s) failed this session'], [!!cfg && cfg.on, cfg && cfg.on ? 'Rewards are switched on' : 'Rewards are paused by the operator'], [!d || d.today < (cfg ? cfg.devDay : 1), d && cfg && d.today >= cfg.devDay ? 'Daily cap reached: earning resumes tomorrow' : 'Under the daily cap'], [!d || d.budgetLeftToday > 0, d && d.budgetLeftToday <= 0 ? 'The daily reward pool is used up' : 'Reward pool has room today'], [!!E.last && Date.now() - (E.ring.length ? E.ring[E.ring.length - 1].at : 0) < 30000, 'Ledgers are arriving']];
+    const items: [boolean, string][] = [[L.on, L.on ? 'Light node is on' : 'Light node is off: turn it on'], [!!a, a ? 'Rewards go to your wallet ' + short(acctL(), 7, 5) : 'No wallet connected: connect your Starsky wallet'], [E.errs < 2, E.errs < 2 ? 'Connected to the network' : 'Connection problem: ' + (E.lastErr || 'retrying')], [!E.sessionBad, !E.sessionBad ? 'Every ledger check passed' : fm(E.sessionBad) + ' ledger check(s) failed this session'], [!!cfg && cfg.on, cfg && cfg.on ? 'Rewards are switched on' : 'Rewards are paused by the operator'], [!d || d.today < (cfg ? cfg.devDay : 1), d && cfg && d.today >= cfg.devDay ? 'Daily cap reached: earning resumes tomorrow' : 'Under the daily cap'], [!d || d.budgetLeftToday > 0, d && d.budgetLeftToday <= 0 ? 'The daily reward pool is used up' : 'Reward pool has room today'], [!!E.last && Date.now() - (E.ring.length ? E.ring[E.ring.length - 1].at : 0) < 30000, 'Ledgers are arriving']];
     dg.innerHTML = `<div class="nhdiag">${items.map(([ok, t]) => `<div class="${ok ? 'ok' : 'bad'}"><b>${ok ? '✓' : '!'}</b> ${esc(t)}</div>`).join('')}</div>`; }
   const lat = E.latHist.filter(x => x > 0), p50 = pct(lat, .5), p95 = pct(lat, .95), rpm = sess > 30 ? (E.sessionVerified / sess) * 60 : null;
   const t = (id: string, k: string, v: string, sub: string) => { const e = $(id); if (e) e.innerHTML = `<div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.76rem">${sub}</div>`; };
@@ -538,9 +554,9 @@ function drawLight() {
     card.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><div class="k">Your light node rewards</div>${L.on ? pill(lrRate() ? 'Earning' : 'Waiting', lrRate() ? 'ok' : 'warn', true) : pill('Off', 'mut')}</div>
       <div class="nhbig mono" style="font-size:2.1rem;margin:.3rem 0" id="nh_lr_big">${lrNow().toFixed(6)}</div><div class="mut" style="font-size:.8rem;margin-bottom:.5rem">LUMA ready to collect</div>
       <div class="nhmeter"><div id="nh_lr_bar" style="width:${cfg ? Math.min(100, (lrNow() / cfg.minPay) * 100) : 0}%"></div></div><div class="mut" style="font-size:.74rem;margin:.25rem 0 .7rem">${cfg ? `Collect from ${fm(cfg.minPay, 2)} LUMA` : ''}</div>
-      <div class="dxkv"><span class="mut">Today</span><b>${d ? fm(d.today, 4) : '–'}${cfg ? ' / ' + fm(cfg.devDay, 2) : ''} LUMA</b></div><div class="dxkv"><span class="mut">Earned in total</span><b>${d ? fm(d.life, 4) : '–'} LUMA</b></div><div class="dxkv"><span class="mut">Paid to</span><b class="mono">${a ? esc(short(a)) : 'no wallet open'}</b></div>
-      ${L.on ? `<button class="pri acc" style="width:100%;margin-top:.7rem" ${can ? '' : 'disabled'} onclick="window.nh.collect()">${LRbusy ? 'Collecting…' : 'Collect rewards'}</button>` : `<button class="pri acc" style="width:100%;margin-top:.7rem" onclick="window.nh.toggle()">Turn on the light node to earn</button>`}
-      <div class="mut" style="font-size:.78rem;margin-top:.5rem;min-height:1.1rem">${esc(LRmsg || (LRerr && !d ? 'Rewards are not reachable right now: ' + LRerr : '') || (!a ? 'Open a wallet so rewards have somewhere to go.' : ''))}</div>`;
+      <div class="dxkv"><span class="mut">Today</span><b>${d ? fm(d.today, 4) : '–'}${cfg ? ' / ' + fm(cfg.devDay, 2) : ''} LUMA</b></div><div class="dxkv"><span class="mut">Earned in total</span><b>${d ? fm(d.life, 4) : '–'} LUMA</b></div><div class="dxkv"><span class="mut">Paid to</span><b class="mono">${a ? esc(short(acctL(), 7, 5)) : 'no wallet connected'}</b></div>
+      ${!a ? `<button class="pri acc" style="width:100%;margin-top:.7rem" onclick="window.goTab&&window.goTab('wallets')">Connect your wallet</button>` : L.on ? `<button class="pri acc" style="width:100%;margin-top:.7rem" ${can ? '' : 'disabled'} onclick="window.nh.collect()">${LRbusy ? 'Collecting…' : 'Collect rewards'}</button>` : `<button class="pri acc" style="width:100%;margin-top:.7rem" onclick="window.nh.toggle()">Turn on the light node to earn</button>`}
+      <div class="mut" style="font-size:.78rem;margin-top:.5rem;min-height:1.1rem">${esc(LRmsg || (LRerr && !d ? 'Rewards are not reachable right now: ' + LRerr : '') || (!a ? 'Connect your Starsky wallet so rewards have somewhere to go.' : 'Paid to your connected LUMA wallet ' + acctL()))}</div>`;
   }
   const tx = $('nh_lr_txn'); if (tx) tx.textContent = `${fm(E.okTx + E.failed)} seen this session`;
   const fd = $('nh_lr_feed'); if (fd) fd.innerHTML = E.feed.length ? E.feed.filter(x => (X.ftype === 'all' || x.type === X.ftype) && (!X.fq || (x.from + x.to).toLowerCase().includes(X.fq))).slice(0, 30).map(x => `<div class="nhrow"><div class="ic">${icon(x.type)}</div><div style="min-width:0;flex:1"><b>${esc(typeLabel(x.type))}</b> ${x.amt ? `<span class="mut">${esc(x.amt)}</span>` : ''}<div class="mut mono" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(x.from))}${x.to ? ' → ' + esc(short(x.to)) : ''}</div></div><div style="text-align:right;font-size:.72rem"><span style="color:${x.res && x.res !== 'tesSUCCESS' ? '#ff453a' : '#00ff8c'}">${x.res && x.res !== 'tesSUCCESS' ? esc(x.res) : '✓ verified'}</span><div class="mut">ledger #${fm(x.seq)}</div></div></div>`).join('') : `<div class="mut" style="font-size:.84rem;padding:.8rem 0">${L.on ? 'Waiting for transactions in the next ledgers…' : 'Turn on the light node to watch and verify transactions live.'}</div>`;
@@ -589,11 +605,11 @@ function mapSpawn() {
 }
 function mapFrame(tm: number) {
   const cv = $('nh_map') as HTMLCanvasElement | null; if (!cv || !mounted || (tab !== 'over' && tab !== 'net')) { MAP.raf = 0; return; }
-  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 600, h = Math.round(Math.min(400, Math.max(260, w * 0.5)));
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 600, h = Math.round(w < 500 ? Math.min(340, Math.max(280, w * 0.95)) : Math.min(400, Math.max(260, w * 0.5)));
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
   const g = cv.getContext('2d'); if (!g) { MAP.raf = 0; return; } g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   mapSync(); mapSpawn();
-  const cx = w / 2, cy = h / 2, R = [Math.min(w, h * 1.6) * 0.17, Math.min(w, h * 1.6) * 0.29, Math.min(w, h * 1.6) * 0.37], still = reduced(), sy = h / Math.min(w, h * 1.6) > 0.7 ? 0.62 : 0.78;
+  const cx = w / 2, cy = h / 2, R = w < 500 ? [w * 0.16, w * 0.27, w * 0.4] : [Math.min(w, h * 1.6) * 0.17, Math.min(w, h * 1.6) * 0.29, Math.min(w, h * 1.6) * 0.37], still = reduced(), sy = w < 500 ? 0.94 : h / Math.min(w, h * 1.6) > 0.7 ? 0.62 : 0.78;
   g.lineWidth = 1; R.forEach(r => { g.strokeStyle = 'rgba(120,140,180,.14)'; g.beginPath(); g.ellipse(cx, cy, r, r * sy, 0, 0, 7); g.stroke(); });
   for (const n of MAP.nodes) { if (!still && !MAP.paused) n.ang += [0.0012, 0.0008, -0.0005][n.ring] * (n.ring === 2 && !n.me ? 1 : 1); const r = R[n.ring]; n.x = cx + Math.cos(n.ang) * r; n.y = cy + Math.sin(n.ang) * r * sy; }
   // links from the centre to the node rings: only validators and partial nodes are linked
@@ -607,7 +623,7 @@ function mapFrame(tm: number) {
   let hover: MN | null = null, best = 16; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < best) { best = dd; hover = n; } }
   for (const n of MAP.nodes) { const rr = n.me ? 6 : n.ring === 0 ? 6.5 : n.ring === 1 ? 5 : 2.6, pulse = n.on && !still ? 1 + 0.18 * Math.sin(tm / 500 + n.ang * 3) : 1;
     g.fillStyle = n.on ? n.col : '#ff453a'; g.globalAlpha = n.on ? 1 : 0.55; g.shadowColor = n.col; g.shadowBlur = n.on ? (n.ring < 2 || n.me ? 12 : 5) : 0; g.beginPath(); g.arc(n.x, n.y, rr * pulse, 0, 7); g.fill(); g.shadowBlur = 0; g.globalAlpha = 1;
-    if (MAP.labels && n.ring < 2 && n.on) { g.fillStyle = 'rgba(200,210,230,.7)'; g.font = '10px system-ui,sans-serif'; g.fillText(n.name.slice(0, 14), n.x, n.y - 10); }
+    if (MAP.labels && w >= 500 && n.ring < 2 && n.on) { g.fillStyle = 'rgba(200,210,230,.7)'; g.font = '10px system-ui,sans-serif'; g.fillText(n.name.slice(0, 14), n.x, n.y - 10); }
     if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.x, n.y, rr + 5 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.fillText('You', n.x, n.y - 14); } }
   // transaction particles: node -> centre
   MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1300); for (const p of MAP.pts) { const k = Math.max(0, (tm - p.t0) / 1300); if (k <= 0) continue; const e = k * k * (3 - 2 * k), x = p.from.x + (cx - p.from.x) * e, y = p.from.y + (cy - p.from.y) * e;
