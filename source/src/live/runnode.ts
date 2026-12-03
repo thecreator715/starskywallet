@@ -29,8 +29,8 @@ export function shell() {
   <p class="mut" style="font-size:.85rem;margin:.4rem 0">Validator nodes take part in the network's consensus and earn a LUMA reward for every transaction they process. They cost a one-time node fee and are approved by the operator. (Phones, laptops and small servers can run a free partial node instead: see above.) Request to join here, the network operator approves it in the control panel, and then you get one command to run.</p>
   <div class="row" style="gap:.5rem;flex-wrap:wrap"><select id="rn_net" onchange="window.rn.pick()"><option value="main">Mainnet</option><option value="test">Testnet</option></select>
   <select id="rn_role" disabled><option value="api">Supporting node (partial, light)</option></select>
-  <input id="rn_name" class="grow" placeholder="Name your node (e.g. Sam's laptop)"></div>
-  <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.5rem"><input id="rn_host" class="grow" placeholder="Your public address (optional, for peers to reach you)"><input id="rn_reward" class="grow" placeholder="Address for rewards (optional, L… / T…)"></div>
+  <input id="rn_name" class="grow" placeholder="Node name (optional, we pick one)"></div>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.5rem"><input id="rn_host" class="grow" placeholder="Public address (optional, filled in automatically if blank)"><input id="rn_reward" class="grow" value="${esc((() => { try { const a = ctx.account(); return a ? ctx.show(a) : ''; } catch { return ''; } })())}" placeholder="Rewards go to your active wallet (change only if you want another)"></div>
   <label style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem;font-size:.85rem"><input type="checkbox" id="rn_close" checked style="width:auto"> Close any previously running LUMA nodes on that computer first</label>
   <div id="rn_fee" class="card" style="margin-top:.7rem"><div class="mut" style="font-size:.85rem">Loading the node fee…</div></div>
   <div style="margin-top:.7rem"><button class="pri acc" onclick="window.rn.request(this)">Pay and request to join</button> <button onclick="window.rn.check()">Check approval</button></div>
@@ -70,7 +70,7 @@ function drawFee() {
     <div class="mut" style="font-size:.78rem;margin-top:.3rem">To: <span class="mono">${esc(FEE.genesis)}</span></div>`;
 }
 async function request(b: HTMLButtonElement) {
-  const name = $('rn_name').value.trim(); if (!name) return msg('Give your node a name first.', true);
+  const name = $('rn_name').value.trim() || ('Validator ' + new Date().toISOString().slice(5, 10));
   b.disabled = true;
   try {
     let payTx = '';
