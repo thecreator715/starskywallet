@@ -164,21 +164,6 @@ const dur = (s: number) => { s = Math.max(0, Math.floor(s)); const d = Math.floo
 
 // ───────────────────────── page ─────────────────────────
 const CSS = `
-@media(max-width:719px){
-#nh .nhbar{display:grid;grid-template-columns:auto 1fr;gap:.6rem .8rem;padding:.8rem}
-#nh .nhmini{width:52px;height:52px;overflow:hidden}#nh .nhmini svg{width:52px!important;height:52px!important}
-#nh .nhtitle{min-width:0}#nh .nhtitle .nhbig{font-size:1.15rem;line-height:1.2}#nh .nhtitle .row{flex-wrap:wrap;gap:.3rem}
-#nh .nhstats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:.4rem;min-width:0}
-#nh .nhstats>div{min-width:0}#nh .nhstats>div>div:last-child{font-size:.95rem!important}#nh .nhstats .mut{font-size:.58rem!important;letter-spacing:.04em!important}
-#nh .nhrw{grid-column:1/-1;justify-content:space-between}
-#nh .nhdev{grid-column:1/-1;margin-left:0;justify-content:space-between}
-#nh .nhg>.s3{grid-column:span 6}
-#nh .tile{padding:.7rem .8rem}#nh .big2{font-size:1.2rem}
-#nh .card{padding:.85rem}
-#nh .nhtabs{width:100%;overflow-x:auto}
-#nh .nhflow i{display:none}#nh .nhflow .st{min-width:100%}
-#nh .nhrow{font-size:.78rem}
-}
 #nh{--nbg:#05070b;--np:#0d121b;--np2:#141b27;--nl:#232d3d;--nb:#2f7bff;--nb2:#7fb0ff}
 #nh .card,#nh .tile,#nh .nhtier{background:var(--np);border:1px solid var(--nl);border-radius:16px;box-shadow:none}
 #nh .card:hover,#nh .tile:hover{border-color:rgba(47,123,255,.45)}
@@ -253,6 +238,22 @@ const CSS = `
 #nh .nhsw.on{background:linear-gradient(135deg,#00ff8c,#00d98a)}#nh .nhsw.on:after{left:1.6rem}
 #nh .nhmini{display:flex;gap:.2rem;align-items:flex-end;height:2.4rem}#nh .nhmini i{flex:1;border-radius:2px;min-width:2px}
 @media(max-width:560px){#nh .nhhero{padding:1rem}#nh .nhbig{font-size:1.6rem}}
+@media(max-width:719px){
+#nh .nhbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:.7rem .7rem;padding:.8rem}
+#nh .nhmini{width:46px;height:46px;margin:0}#nh .nhmini svg{width:46px!important;height:46px!important;display:block}
+#nh .nhtitle{min-width:0}#nh .nhtitle .nhbig{font-size:1.1rem;line-height:1.15}#nh .nhtitle .row{flex-wrap:wrap;gap:.3rem}#nh .nhtitle #nh_dev{display:none}
+#nh .nhdev{grid-column:3;grid-row:1;margin:0;gap:.4rem;justify-self:end}#nh .nhdt{display:none}
+#nh .nhstats{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:.5rem;min-width:0}
+#nh .nhstats>div{min-width:0;padding:.5rem .65rem;border:1px solid var(--nl);border-radius:12px;background:var(--np2)}
+#nh .nhstats>div>div:last-child{font-size:1rem!important;white-space:nowrap}#nh .nhstats .mut{font-size:.6rem!important;letter-spacing:.06em!important}
+#nh .nhrw{grid-column:1/-1;justify-content:space-between}
+#nh .nhg>.s3{grid-column:span 6}
+#nh .tile{padding:.7rem .8rem}#nh .big2{font-size:1.2rem}
+#nh .card{padding:.85rem}
+#nh .nhtabs{width:100%;overflow-x:auto}
+#nh .nhflow i{display:none}#nh .nhflow .st{min-width:100%}
+#nh .nhrow{font-size:.78rem}
+}
 `;
 function ensureCss() { if (!document.getElementById('nh-css')) { const s = document.createElement('style'); s.id = 'nh-css'; s.textContent = CSS; document.head.appendChild(s); } }
 const pill = (txt: string, c: 'ok' | 'warn' | 'crit' | 'mut', live = false) => { const col = c === 'ok' ? '#00ff8c;background:rgba(0,255,140,.14)' : c === 'warn' ? '#ffb020;background:rgba(255,176,32,.14)' : c === 'crit' ? '#ff453a;background:rgba(255,69,58,.14)' : '#9a92b8;background:rgba(255,255,255,.07)'; return `<span class="nhpill${live ? ' live' : ''}" style="color:${col}"><i></i>${esc(txt)}</span>`; };
@@ -274,9 +275,10 @@ function draw() {
   const state = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
   e.classList.toggle('dense', DENSE); e.innerHTML = `<div class="nhbar"><div id="nh_ring" class="nhmini">${ring(s.score, col, '', 64)}</div>
     <div class="nhtitle"><div class="nhbig">Node center</div><div class="row" style="gap:.5rem;align-items:center"><span id="nh_state">${state}</span><span class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</span></div></div>
+    <div class="nhdev"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><div class="nhdt"><b>This device</b><div class="mut" style="font-size:.72rem">light node</div></div></div><button class="ghost" title="Compact view" onclick="window.nh.dense()">${DENSE ? '▤' : '▦'}</button></div>
     <div id="nh_hero_stats" class="nhstats"></div>
-    <div id="nh_hero_rw" class="nhrw"></div>
-    <div class="nhdev"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.72rem">light node</div></div><button class="ghost" title="Compact view" onclick="window.nh.dense()">${DENSE ? '▤' : '▦'}</button></div></div>
+    <div id="nh_hero_rw" class="nhrw"></div></div>
+    
   <div class="nhtabs" role="tablist">${([['over', 'Overview'], ['net', 'Network'], ['light', 'Light node'], ['mine', 'My nodes'], ['run', 'Setup'], ['ana', 'Analytics']] as const).map(([k, t], i) => `<button role="tab" title="Shortcut: ${i + 1}" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
   <div id="nh_body"></div>`;
   body(); paintLive();
