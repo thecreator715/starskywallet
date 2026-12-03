@@ -6,7 +6,7 @@ import { nameToCur, akey } from './live/util.ts';
 import * as M from './live/market.ts';
 import * as Dex from './live/dex.ts';
 import * as Pages from './live/pages.ts';
-import * as RunNode from './live/runnode.ts';
+import * as RunNode from './live/nodehub.ts';
 import { lpApi } from './live/lp.ts';
 import * as Supply from './live/supply.ts';
 import * as Bot from './live/bot.ts';

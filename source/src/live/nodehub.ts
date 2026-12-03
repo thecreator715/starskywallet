@@ -1,0 +1,384 @@
+// Node center: run a free light node on any phone or browser, set up a free partial node, watch every node live, and read deep network analytics.
+//  - LIGHT node (free, this device): follows the network and checks every ledger header (its hash is recomputed here and must link to the one before). No install, no account, no rewards.
+//  - PARTIAL node (free): the real node software in Docker on a laptop, Raspberry Pi or server; its status reporter lets any phone watch it without open ports.
+//  - VALIDATOR node ($10,000): the paid, operator-approved node that earns the per-transaction reward (the request flow lives in runnode.ts).
+import { ctx } from './ctx.ts';
+import * as RunNode from './runnode.ts';
+import { esc } from './util.ts';
+
+const $ = (id: string) => document.getElementById(id) as any;
+const fm = (n: any, d = 0) => (n == null || !isFinite(Number(n)) ? '–' : Number(n).toLocaleString('en-US', { maximumFractionDigits: d }));
+const short = (a: string, h = 6, t = 4) => (a && a.length > h + t + 1 ? a.slice(0, h) + '…' + a.slice(-t) : a || '');
+const ls = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
+const sv = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage unavailable */ } };
+const H = { 'ngrok-skip-browser-warning': '1' };
+const EPOCH = 946684800;
+
+// ───────────────────────── the light-node engine ─────────────────────────
+interface Led { seq: number; hash: string; close: number; ntx: number; ok: boolean; at: number; fee: number }
+interface Tx { type: string; from: string; to: string; amt: string; res: string; seq: number }
+interface LS { on: boolean; id: string; name: string; kind: string; first: number; verified: number; bad: number; keepAwake: boolean }
+const LK = 'starsky.light.v1';
+const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
+const kindOf = () => { const u = navigator.userAgent; return /iPad|Tablet/i.test(u) ? 'tablet' : /iPhone|Android|Mobile/i.test(u) ? 'phone' : 'desktop'; };
+const L: LS = Object.assign({ on: false, id: '', name: '', kind: kindOf(), first: 0, verified: 0, bad: 0, keepAwake: true }, ls(LK, {}));
+if (!L.id) { L.id = rid(); L.first = Date.now(); }
+const saveL = () => sv(LK, L);
+
+const E = { ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
+let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
+const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
+const pbase = () => RunNode.panelBase(which());
+const nodeIsOn = () => L.on;
+
+const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const hexb = (h: string) => Array.from(String(h).match(/../g) || []).map(x => parseInt(x, 16));
+async function headerHash(l: any): Promise<string | null> {
+  try {
+    if (!(crypto && (crypto as any).subtle)) return null;
+    let tc = BigInt(l.total_coins); const t8: number[] = []; for (let i = 0; i < 8; i++) { t8.unshift(Number(tc & 255n)); tc >>= 8n; }
+    const bytes = new Uint8Array([0x4c, 0x57, 0x52, 0x00, ...u32(Number(l.ledger_index)), ...t8, ...hexb(l.parent_hash), ...hexb(l.transaction_hash), ...hexb(l.account_hash), ...u32(Number(l.parent_close_time)), ...u32(Number(l.close_time)), Number(l.close_time_resolution) & 255, Number(l.close_flags) & 255]);
+    const d = new Uint8Array(await (crypto as any).subtle.digest('SHA-512', bytes));
+    return Array.from(d.slice(0, 32)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  } catch { return null; }
+}
+const amtTxt = (a: any): string => (a == null ? '' : typeof a === 'string' ? fm(Number(a) / 1e6, 4) + ' LUMA' : fm(a.value, 4) + ' ' + (/^[0-9A-F]{40}$/i.test(a.currency || '') ? (() => { try { return decodeURIComponent(escape(String.fromCharCode(...hexb(a.currency).filter(x => x)))); } catch { return a.currency.slice(0, 6); } })() : a.currency));
+async function fetchLedger(index: number | 'validated'): Promise<any> {
+  const r: any = await ctx.req('ledger', { ledger_index: index, transactions: true, expand: true });
+  const l = r.ledger || r; if (!l || l.ledger_index == null) throw new Error('no ledger');
+  if (!l.ledger_hash && r.ledger_hash) l.ledger_hash = r.ledger_hash; return l;
+}
+async function take(l: any) {
+  const seq = Number(l.ledger_index), txs: any[] = (l.transactions || []).filter((t: any) => t && typeof t === 'object');
+  if (E.ring.some(x => x.seq === seq)) return;
+  let ok = true, hashed = false;
+  if (E.prevHash && E.last && seq === E.last + 1 && l.parent_hash && String(l.parent_hash).toUpperCase() !== E.prevHash) ok = false;   // does not link to the ledger before it
+  const calc = await headerHash(l);
+  if (calc && l.ledger_hash) {
+    const good = calc === String(l.ledger_hash).toUpperCase();
+    if (E.hashMode === 'unknown') { if (good) E.hashMode = 'yes'; else if (E.ring.length >= 3) E.hashMode = 'no'; }
+    if (E.hashMode === 'yes') { hashed = true; if (!good) ok = false; }
+  }
+  const types = new Map<string, number>(); let fee = 0;
+  for (const t of txs) {
+    const ty = String(t.TransactionType || '?'); types.set(ty, (types.get(ty) || 0) + 1); fee += Number(t.Fee || 0) / 1e6;
+    const res = String((t.metaData || t.meta || {}).TransactionResult || ''); if (res === 'tesSUCCESS') E.okTx++; else if (res) E.failed++;
+    E.types.set(ty, (E.types.get(ty) || 0) + 1); if (t.Account) E.topAcc.set(t.Account, (E.topAcc.get(t.Account) || 0) + 1);
+    E.feed.unshift({ type: ty, from: String(t.Account || ''), to: String(t.Destination || ''), amt: amtTxt(t.Amount), res, seq });
+  }
+  if (E.feed.length > 60) E.feed.length = 60; if (E.topAcc.size > 600) { const k = [...E.topAcc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 200); E.topAcc = new Map(k); }
+  E.ring.push({ seq, hash: String(l.ledger_hash || '').toUpperCase(), close: Number(l.close_time) + EPOCH, ntx: txs.length, ok, at: Date.now(), fee });
+  if (E.ring.length > 400) E.ring.shift();
+  E.last = seq; E.prevHash = String(l.ledger_hash || '').toUpperCase();
+  if (L.on) { if (ok) { L.verified++; E.sessionVerified++; } else { L.bad++; E.sessionBad++; } }
+  void hashed;
+}
+async function step() {
+  const t0 = Date.now(); E.tot++;
+  try {
+    const top = await fetchLedger('validated'), seq = Number(top.ledger_index);
+    E.lat = Date.now() - t0; E.latHist.push(E.lat); if (E.latHist.length > 120) E.latHist.shift(); E.ok++; E.errs = 0; E.lastErr = '';
+    if (!E.last) { for (let s = Math.max(1, seq - 29); s < seq; s++) { try { await take(await fetchLedger(s)); } catch { /* skip a ledger we could not read */ } } }
+    else if (seq > E.last + 1) { for (let s = Math.max(E.last + 1, seq - 40); s < seq; s++) { try { await take(await fetchLedger(s)); } catch { /* gap */ } } }
+    await take(top);
+  } catch (e: any) { E.errs++; E.lastErr = String(e?.message || e); E.latHist.push(0); if (E.latHist.length > 120) E.latHist.shift(); }
+}
+function sched() {
+  clearTimeout(timer); if (!E.running) return;
+  const d = document.hidden ? 9000 : E.errs ? Math.min(15000, 2000 * (E.errs + 1)) : 2500;
+  timer = setTimeout(async () => { await step(); if (mounted) paintLive(); sched(); }, d);
+}
+async function beat() {
+  if (!L.on) return;
+  try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad }) }); } catch { /* the panel may be unreachable for a moment */ }
+}
+async function wake() {
+  try { if (!L.on || !L.keepAwake || document.hidden || !(navigator as any).wakeLock) return; if (E.wake) return; E.wake = await (navigator as any).wakeLock.request('screen'); E.wakeOn = true; E.wake.addEventListener('release', () => { E.wake = null; E.wakeOn = false; }); } catch { E.wake = null; E.wakeOn = false; }
+}
+function engineStart() {
+  if (E.running) return; E.running = true; E.since = Date.now();
+  void step().then(() => { if (mounted) paintLive(); sched(); });
+  clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; void beat();
+}
+function engineStop() { E.running = false; clearTimeout(timer); clearInterval(beatT); try { E.wake && E.wake.release(); } catch { /* already released */ } E.wake = null; E.wakeOn = false; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (E.running) { clearTimeout(timer); void step().then(() => { if (mounted) paintLive(); sched(); }); } void wake(); } });
+// a light node that was on stays on: it starts again as soon as the wallet has loaded
+setTimeout(() => { if (L.on) { try { engineStart(); void wake(); } catch { /* ctx not ready yet: the page will start it */ } } }, 6000);
+
+// ───────────────────────── network facts ─────────────────────────
+async function panel(path: string): Promise<any> {
+  const r = await fetch(pbase() + path, { headers: H }); const j = await r.json().catch(() => ({})); if (!r.ok || j.error || j.ok === false) throw new Error(j.error || 'The control panel did not answer (' + r.status + ')'); return j;
+}
+async function loadOver() { try { OVER = await panel('/api/public/nodes'); } catch { /* keep the last numbers */ } try { if (!NETINFO) NETINFO = await panel('/api/public/network'); } catch { /* optional */ } overAt = Date.now(); }
+
+// ───────────────────────── tiny SVG charts ─────────────────────────
+const PAL = ['#9b5cff', '#4f7cff', '#00ff8c', '#ffb020', '#ff6bd6', '#22d3ee', '#ff453a', '#a3e635'];
+function bars(vals: number[], o: { h?: number; color?: string; labels?: string[]; unit?: string } = {}): string {
+  const h = o.h || 90, n = vals.length || 1, mx = Math.max(1, ...vals), w = 100, bw = w / Math.max(n, 1);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;display:block"><defs><linearGradient id="nhg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.color || '#00ff8c'}"/><stop offset="1" stop-color="${o.color || '#00ff8c'}" stop-opacity=".25"/></linearGradient></defs>` +
+    [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" stroke="rgba(255,255,255,.06)" stroke-width=".3" vector-effect="non-scaling-stroke"/>`).join('') +
+    vals.map((v, i) => { const bh = Math.max(v > 0 ? 1.5 : 0.6, (v / mx) * (h - 4)); return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(h - bh).toFixed(1)}" width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(1)}" rx=".5" fill="${v > 0 ? 'url(#nhg)' : 'rgba(255,255,255,.1)'}"><title>${esc((o.labels && o.labels[i]) || '')} ${fm(v, 2)}${o.unit || ''}</title></rect>`; }).join('') + '</svg>';
+}
+function line(vals: (number | null)[], o: { h?: number; color?: string; fill?: boolean; min?: number; max?: number } = {}): string {
+  const h = o.h || 90, w = 100, v = vals.filter(x => x != null) as number[]; if (v.length < 2) return `<div class="mut" style="height:${h}px;display:flex;align-items:center;justify-content:center;font-size:.8rem">Collecting data…</div>`;
+  const lo = o.min ?? Math.min(...v), hi = o.max ?? Math.max(...v), sp = hi - lo || 1, c = o.color || '#9b5cff', n = vals.length;
+  const pts = vals.map((x, i) => x == null ? null : [(i / (n - 1)) * w, h - 4 - ((x - lo) / sp) * (h - 10)] as [number, number]); const seg: string[] = []; let cur: string[] = [];
+  for (const p of pts) { if (!p) { if (cur.length) seg.push(cur.join(' ')); cur = []; } else cur.push(p[0].toFixed(2) + ',' + p[1].toFixed(2)); } if (cur.length) seg.push(cur.join(' '));
+  const id = 'nl' + Math.random().toString(36).slice(2, 7);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;display:block"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
+    [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" stroke="rgba(255,255,255,.06)" stroke-width=".3" vector-effect="non-scaling-stroke"/>`).join('') +
+    seg.map(s => `${o.fill !== false ? `<polygon points="${s.split(' ')[0].split(',')[0]},${h} ${s} ${s.split(' ').pop()!.split(',')[0]},${h}" fill="url(#${id})"/>` : ''}<polyline points="${s}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('') + '</svg>';
+}
+function donut(parts: [string, number][], size = 140): string {
+  const tot = parts.reduce((t, p) => t + p[1], 0) || 1, r = 15.9155; let off = 25;
+  return `<svg viewBox="0 0 42 42" width="${size}" height="${size}" style="flex:none"><circle cx="21" cy="21" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="5"/>` +
+    parts.map((p, i) => { const f = (p[1] / tot) * 100, s = `<circle cx="21" cy="21" r="${r}" fill="none" stroke="${PAL[i % PAL.length]}" stroke-width="5" stroke-dasharray="${f.toFixed(2)} ${(100 - f).toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"><title>${esc(p[0])}: ${fm(p[1])}</title></circle>`; off -= f; return s; }).join('') +
+    `<text x="21" y="22.6" text-anchor="middle" fill="#f4f1ff" font-size="6" font-weight="700">${fm(tot)}</text></svg>`;
+}
+function ring(score: number, color: string, label: string, size = 150): string {
+  const r = 15.9155, f = Math.max(0, Math.min(100, score));
+  return `<svg viewBox="0 0 42 42" width="${size}" height="${size}" style="flex:none"><defs><linearGradient id="nhr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="#4f7cff"/></linearGradient></defs><circle cx="21" cy="21" r="${r}" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="3"/><circle cx="21" cy="21" r="${r}" fill="none" stroke="url(#nhr)" stroke-width="3" stroke-linecap="round" stroke-dasharray="${f.toFixed(1)} ${(100 - f).toFixed(1)}" stroke-dashoffset="25" style="filter:drop-shadow(0 0 1.2px ${color});transition:stroke-dasharray .6s"/><text x="21" y="21.5" text-anchor="middle" fill="#f4f1ff" font-size="9" font-weight="800">${Math.round(f)}</text><text x="21" y="27" text-anchor="middle" fill="#9a92b8" font-size="3" letter-spacing=".3">${esc(label)}</text></svg>`;
+}
+
+// ───────────────────────── derived numbers ─────────────────────────
+function stats() {
+  const r = E.ring, last = r[r.length - 1], n = r.length, closes: number[] = [];
+  for (let i = 1; i < n; i++) { const d = r[i].close - r[i - 1].close; if (d > 0 && d < 120 && r[i].seq === r[i - 1].seq + 1) closes.push(d); }
+  const avgClose = closes.length ? closes.reduce((a, b) => a + b, 0) / closes.length : null, txs = r.reduce((t, x) => t + x.ntx, 0), span = n > 1 ? r[n - 1].close - r[0].close : 0;
+  const age = last ? Math.max(0, Math.floor(Date.now() / 1000) - last.close) : null, tps = span > 0 ? txs / span : null;
+  const lat = E.latHist.filter(x => x > 0), avgLat = lat.length ? lat.reduce((a, b) => a + b, 0) / lat.length : null;
+  const fees = r.reduce((t, x) => t + x.fee, 0);
+  let score = 0; const why: string[] = [];
+  if (last && E.errs < 2) { score += 30; } else why.push('The network did not answer');
+  if (age != null && age < 20) score += 25; else if (age != null && age < 60) { score += 12; why.push('Newest ledger is ' + age + ' s old'); } else why.push('No fresh ledger');
+  if (E.sessionBad === 0 && E.ring.every(x => x.ok)) score += 25; else why.push('A ledger failed its check');
+  if (avgLat != null && avgLat < 1500) score += 20; else if (avgLat != null && avgLat < 4000) { score += 10; why.push('Slow answers (' + Math.round(avgLat) + ' ms)'); } else if (avgLat != null) why.push('Very slow answers');
+  return { last, avgClose, age, tps, txs, avgLat, fees, score, why, closes };
+}
+const typeLabel = (t: string) => t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^NFToken/, 'NFT ').replace(/^AMM/, 'Pool ');
+const uptimePct = () => (E.tot ? Math.round((E.ok / Math.max(1, E.tot)) * 1000) / 10 : null);
+const dur = (s: number) => { s = Math.max(0, Math.floor(s)); const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
+
+// ───────────────────────── page ─────────────────────────
+const CSS = `
+#nh{--nhg:linear-gradient(135deg,rgba(155,92,255,.22),rgba(79,124,255,.14) 55%,rgba(0,255,140,.08))}
+#nh .nhhero{position:relative;overflow:hidden;border-radius:1.4rem;padding:1.3rem;background:var(--nhg),var(--card2);border:1px solid var(--line);display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap}
+#nh .nhhero:before{content:"";position:absolute;inset:-40% -10% auto auto;width:22rem;height:22rem;background:radial-gradient(circle,rgba(0,255,140,.14),transparent 65%);pointer-events:none}
+#nh .nhtabs{display:flex;gap:.4rem;overflow-x:auto;margin:1rem 0;padding-bottom:.2rem;-webkit-overflow-scrolling:touch}
+#nh .nhtabs button{white-space:nowrap;border-radius:2rem;padding:.5rem 1.05rem;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut);font-weight:700}
+#nh .nhtabs button.on{background:var(--grad);color:#fff;border-color:transparent;box-shadow:0 6px 24px rgba(155,92,255,.35)}
+#nh .nhg{display:grid;gap:1rem;grid-template-columns:repeat(12,1fr);margin-bottom:1rem}
+#nh .nhg>*{grid-column:span 12;min-width:0}
+@media(min-width:720px){#nh .nhg>.s12{grid-column:span 12}#nh .nhg>.s6{grid-column:span 6}#nh .nhg>.s4{grid-column:span 4}#nh .nhg>.s8{grid-column:span 8}#nh .nhg>.s3{grid-column:span 3}}
+#nh .nhpill{display:inline-flex;align-items:center;gap:.4rem;border-radius:2rem;padding:.25rem .8rem;font-weight:800;font-size:.78rem}
+#nh .nhpill i{width:.55rem;height:.55rem;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+#nh .nhpill.live i{animation:nhp 1.4s infinite}
+@keyframes nhp{50%{opacity:.35;transform:scale(.7)}}
+@media(prefers-reduced-motion:reduce){#nh .nhpill.live i{animation:none}}
+#nh .nhfeed{max-height:21rem;overflow:auto;-webkit-overflow-scrolling:touch}
+#nh .nhrow{display:flex;gap:.6rem;align-items:center;padding:.5rem .1rem;border-bottom:1px solid rgba(255,255,255,.05);font-size:.82rem}
+#nh .nhrow:last-child{border-bottom:0}
+#nh .nhrow .ic{flex:none;width:1.9rem;height:1.9rem;border-radius:.6rem;display:grid;place-items:center;font-size:.8rem;background:rgba(155,92,255,.16)}
+#nh .nhrow .nw{animation:nhin .6s}
+@keyframes nhin{from{background:rgba(0,255,140,.18)}to{background:transparent}}
+#nh .nhstep{display:flex;gap:.8rem;margin:.7rem 0}#nh .nhstep b.n{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:.8rem}
+#nh .nhtier{border-radius:1.2rem;padding:1.1rem;border:1px solid var(--line);background:var(--card)}
+#nh .nhtier.free{border-color:rgba(0,255,140,.4);background:linear-gradient(160deg,rgba(0,255,140,.08),var(--card))}
+#nh .nhbig{font-size:2rem;font-weight:800;letter-spacing:-.02em}
+#nh .nhsw{position:relative;width:3.4rem;height:2rem;border-radius:2rem;background:rgba(255,255,255,.12);border:0;transition:.2s;flex:none;padding:0}
+#nh .nhsw:after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.6rem;height:1.6rem;border-radius:50%;background:#fff;transition:.2s}
+#nh .nhsw.on{background:linear-gradient(135deg,#00ff8c,#00d98a)}#nh .nhsw.on:after{left:1.6rem}
+#nh .nhmini{display:flex;gap:.2rem;align-items:flex-end;height:2.4rem}#nh .nhmini i{flex:1;border-radius:2px;min-width:2px}
+@media(max-width:560px){#nh .nhhero{padding:1rem}#nh .nhbig{font-size:1.6rem}}
+`;
+function ensureCss() { if (!document.getElementById('nh-css')) { const s = document.createElement('style'); s.id = 'nh-css'; s.textContent = CSS; document.head.appendChild(s); } }
+const pill = (txt: string, c: 'ok' | 'warn' | 'crit' | 'mut', live = false) => { const col = c === 'ok' ? '#00ff8c;background:rgba(0,255,140,.14)' : c === 'warn' ? '#ffb020;background:rgba(255,176,32,.14)' : c === 'crit' ? '#ff453a;background:rgba(255,69,58,.14)' : '#9a92b8;background:rgba(255,255,255,.07)'; return `<span class="nhpill${live ? ' live' : ''}" style="color:${col}"><i></i>${esc(txt)}</span>`; };
+
+export function shell() { ensureCss(); return `<div id="nh"></div>`; }
+export function mount() {
+  ensureCss(); mounted = true; lastRenderSeq = -1; draw();
+  if (!E.running) { E.running = true; E.since = E.since || Date.now(); void step().then(() => { if (mounted) paintLive(); sched(); }); if (L.on) { clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; } }
+  void loadOver().then(() => mounted && drawOver());
+  clearInterval(tickT); tickT = setInterval(() => { if (!$('nh')) { unmount(); return; } if (Date.now() - overAt > 20000) void loadOver().then(() => mounted && drawOver()); if (tab === 'mine') void refreshMine(); paintAge(); }, 1000) as any;
+}
+export function unmount() { mounted = false; clearInterval(tickT); if (!L.on) engineStop(); RunNode.unmount(); }
+function health() { const s = stats(); const col = s.score >= 80 ? '#00ff8c' : s.score >= 50 ? '#ffb020' : '#ff453a'; return { s, col }; }
+function draw() {
+  const e = $('nh'); if (!e) return; const { s, col } = health(), last = s.last;
+  const state = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
+  e.innerHTML = `<div class="nhhero"><div id="nh_ring">${ring(s.score, col, 'HEALTH')}</div>
+    <div style="flex:1;min-width:14rem;position:relative"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><div class="nhbig">Run a node</div><span id="nh_state">${state}</span></div>
+      <p class="mut" style="margin:.4rem 0 .8rem;font-size:.9rem;max-width:36rem">Help secure LUMA from anything: your phone, your laptop or a small server. Light and partial nodes are <b style="color:#00ff8c">free</b>. Validator nodes are the $10,000 tier.</p>
+      <div id="nh_hero_stats" class="row" style="gap:1.4rem;flex-wrap:wrap"></div></div>
+    <div style="position:relative;display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;min-width:12rem"><div class="row" style="gap:.7rem;align-items:center"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</div></div></div>
+    <div class="mut" style="font-size:.74rem;max-width:15rem">Turn it on to check every ledger and be counted as a node. Free, no account.</div></div></div>
+  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
+  <div id="nh_body"></div>`;
+  body(); paintLive();
+}
+function body() {
+  const b = $('nh_body'); if (!b) return;
+  if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab(); RunNodeMountSoon(); return; }
+  RunNodeUnmountOnce();
+  b.innerHTML = tab === 'over' ? overTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); paintLive();
+}
+let rnOn = false; const RunNodeUnmountOnce = () => { if (rnOn) { rnOn = false; RunNode.unmount(); } }; const RunNodeMountSoon = () => setTimeout(() => { if ($('rn') && !rnOn) { rnOn = true; RunNode.mount(); } }, 30);
+
+// ----- Live tab -----
+const tile = (k: string, v: string, sub = '', id = '') => `<div class="tile kvt"><div class="k">${k}</div><div class="big2" ${id ? `id="${id}"` : ''}>${v}</div><div class="mut" style="font-size:.76rem" ${id ? `id="${id}s"` : ''}>${sub}</div></div>`;
+function overTab() {
+  return `<div class="nhg"><div class="s3 tile kvt" id="nh_t1"></div><div class="s3 tile kvt" id="nh_t2"></div><div class="s3 tile kvt" id="nh_t3"></div><div class="s3 tile kvt" id="nh_t4"></div></div>
+  <div class="nhg"><div class="card s8"><div class="row" style="justify-content:space-between"><div class="k">Transactions per ledger</div><span class="mut" style="font-size:.76rem" id="nh_c1n"></span></div><div id="nh_c1"></div><div class="k" style="margin-top:.8rem">Ledger close time (seconds)</div><div id="nh_c2"></div></div>
+  <div class="card s4"><div class="k">Live activity</div><div class="nhfeed" id="nh_feed" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s4"><div class="k">Devices running light nodes</div><div class="big2" id="nh_ln">–</div><div id="nh_lc"></div><div class="mut" style="font-size:.76rem" id="nh_lk"></div></div>
+  <div class="card s4"><div class="k">Node network</div><div id="nh_nn"></div></div>
+  <div class="card s4"><div class="k">Your light node</div><div id="nh_me"></div></div></div>`;
+}
+function paintLive() {
+  if (!mounted) return; const { s, col } = health(), last = s.last;
+  const r = $('nh_ring'); if (r) r.innerHTML = ring(s.score, col, 'HEALTH');
+  const st = $('nh_state'); if (st) st.innerHTML = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
+  const hs = $('nh_hero_stats'); if (hs) hs.innerHTML = [['Ledger', last ? '#' + fm(last.seq) : '–'], ['Speed', s.tps != null ? fm(s.tps, 2) + ' tx/s' : '–'], ['Closes every', s.avgClose != null ? fm(s.avgClose, 1) + ' s' : '–'], ['Answers in', s.avgLat != null ? fm(s.avgLat) + ' ms' : '–']].map(([k, v]) => `<div><div class="mut" style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase">${k}</div><div style="font-size:1.25rem;font-weight:800" ${k === 'Ledger' ? 'id="nh_seq"' : ''}>${v}</div></div>`).join('');
+  const dv = $('nh_dev'); if (dv) dv.textContent = L.on ? `Light node running · ${fm(L.verified)} ledgers checked` : 'Light node off';
+  if (tab === 'over') {
+    const t = (id: string, k: string, v: string, sub: string) => { const e = $(id); if (e) e.innerHTML = `<div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.76rem">${sub}</div>`; };
+    t('nh_t1', 'Latest ledger', last ? '#' + fm(last.seq) : '–', last ? `${fm(last.ntx)} transactions · ${s.age != null ? s.age + ' s ago' : ''}` : 'waiting for the first ledger');
+    t('nh_t2', 'Transactions', fm(s.txs), `in the last ${E.ring.length} ledgers${E.failed ? ` · ${fm(E.failed)} failed` : ''}`);
+    t('nh_t3', 'Fees paid', fm(s.fees, 4) + ' LUMA', 'by those transactions');
+    t('nh_t4', 'Ledger checks', E.ring.length ? (E.ring.every(x => x.ok) ? 'All passed' : fm(E.ring.filter(x => !x.ok).length) + ' failed') : '–', E.hashMode === 'yes' ? 'hash recomputed + chain linked' : E.hashMode === 'no' ? 'chain linked (hash not available)' : 'checking…');
+    const rr = E.ring.slice(-60); const c1 = $('nh_c1'); if (c1) c1.innerHTML = bars(rr.map(x => x.ntx), { labels: rr.map(x => '#' + x.seq), unit: ' tx', h: 110 }); const c1n = $('nh_c1n'); if (c1n) c1n.textContent = `last ${rr.length} ledgers`;
+    const c2 = $('nh_c2'); if (c2) c2.innerHTML = line(rr.map((x, i) => i && x.seq === rr[i - 1].seq + 1 ? x.close - rr[i - 1].close : null), { h: 80, color: '#4f7cff', min: 0 });
+    const fd = $('nh_feed'); if (fd) { const seen = fd.dataset.top || ''; fd.innerHTML = E.feed.length ? E.feed.slice(0, 40).map((x, i) => `<div class="nhrow"><div class="ic">${icon(x.type)}</div><div style="min-width:0;flex:1"><b>${esc(typeLabel(x.type))}</b> <span class="mut">${x.res && x.res !== 'tesSUCCESS' ? esc(x.res) : ''}</span><div class="mut mono" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis">${esc(short(ctx.show ? ctx.show(x.from) : x.from, 7, 4))}${x.to ? ' → ' + esc(short(ctx.show ? ctx.show(x.to) : x.to, 7, 4)) : ''}</div></div><div style="text-align:right;font-size:.76rem"><div>${esc(x.amt)}</div><div class="mut">#${x.seq}</div></div></div>`).join('') : '<div class="mut" style="padding:.8rem 0;font-size:.85rem">Waiting for transactions. Anything that happens on the network shows up here the moment it is validated.</div>'; fd.dataset.top = String(E.feed[0] ? E.feed[0].seq : ''); void seen; }
+    drawOver(); drawMe();
+  } else if (tab === 'ana') drawAna();
+  else if (tab === 'mine') drawMe();
+  lastRenderSeq = last ? last.seq : -1;
+}
+function paintAge() { const s = stats(); const t = $('nh_t1'); if (t && s.last && tab === 'over') { const sub = t.querySelector('.mut'); if (sub) sub.textContent = `${fm(s.last.ntx)} transactions · ${s.age} s ago`; } }
+const icon = (t: string) => /Payment/.test(t) ? '↗' : /Offer/.test(t) ? '⇄' : /NFT/.test(t) ? '◆' : /Trust/.test(t) ? '⛓' : /AMM/.test(t) ? '◍' : /Escrow|Check/.test(t) ? '🔒' : /Account/.test(t) ? '⚙' : '•';
+function drawOver() {
+  if (tab !== 'over') return; const o = OVER;
+  const ln = $('nh_ln'); if (ln) ln.textContent = o ? fm(o.light.online) : '–';
+  const lc = $('nh_lc'); if (lc) lc.innerHTML = o && o.light.hist.length > 1 ? line(o.light.hist.map((x: any) => x.n), { h: 70, color: '#00ff8c', min: 0 }) : '<div class="mut" style="font-size:.8rem;padding:.6rem 0">The chart fills in as devices join.</div>';
+  const lk = $('nh_lk'); if (lk) lk.textContent = o ? Object.entries(o.light.byKind || {}).map(([k, v]) => `${v} ${k}${Number(v) === 1 ? '' : 's'}`).join(' · ') || `${fm(o.light.total)} devices seen this week` : '';
+  const nn = $('nh_nn'); if (nn) nn.innerHTML = o ? `<div class="dxkv"><span class="mut">Light nodes online</span><b>${fm(o.light.online)}</b></div><div class="dxkv"><span class="mut">Partial nodes online</span><b>${fm(o.partial.online)} of ${fm(o.partial.approved)}</b></div><div class="dxkv"><span class="mut">Validator nodes online</span><b>${fm(o.validators.online)} of ${fm(o.validators.approved)}</b></div>${NETINFO ? `<div class="dxkv"><span class="mut">Network</span><b>${esc(NETINFO.label || 'LUMA')} #${esc(NETINFO.networkId)}</b></div>` : ''}` : '<div class="mut">Reading the network…</div>';
+}
+function drawMe() {
+  const m = $('nh_me'); if (!m) return;
+  m.innerHTML = L.on ? `<div class="row" style="gap:.5rem;align-items:center;margin:.3rem 0">${pill(E.sessionBad ? 'Check failed' : E.errs > 1 ? 'Reconnecting' : 'Checking ledgers', E.sessionBad ? 'crit' : E.errs > 1 ? 'warn' : 'ok', true)}</div>
+    <div class="dxkv"><span class="mut">Ledgers checked</span><b>${fm(L.verified)}</b></div><div class="dxkv"><span class="mut">Failed checks</span><b>${fm(L.bad)}</b></div><div class="dxkv"><span class="mut">Running for</span><b>${dur((Date.now() - E.since) / 1000)}</b></div><div class="dxkv"><span class="mut">Connection</span><b>${uptimePct() != null ? uptimePct() + '%' : '–'}</b></div><div class="dxkv"><span class="mut">Screen kept awake</span><b>${E.wakeOn ? 'yes' : L.keepAwake ? 'when visible' : 'off'}</b></div>`
+    : `<div class="mut" style="font-size:.86rem;margin:.4rem 0">Your device is not running a light node. It takes one tap and costs nothing.</div><button class="pri acc" onclick="window.nh.toggle()">Turn on the light node</button>`;
+}
+
+// ----- Analytics tab -----
+function anaTab() {
+  return `<div class="nhg"><div class="card s6"><div class="k">What is happening on the network</div><div id="nh_a1" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.5rem"></div></div>
+  <div class="card s6"><div class="k">Success rate</div><div id="nh_a2"></div><div class="k" style="margin-top:.9rem">Your connection: answer time (ms)</div><div id="nh_a3"></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">Busiest accounts (this session)</div><div id="nh_a4" style="margin-top:.3rem"></div></div>
+  <div class="card s6"><div class="k">Ledger close time spread</div><div id="nh_a5"></div><div class="mut" style="font-size:.76rem" id="nh_a5n"></div></div></div>
+  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">Latest ledgers and their checks</div><div style="overflow:auto"><table class="dxt" style="width:100%;min-width:30rem"><thead><tr><th>Ledger</th><th>Closed</th><th class="r">Tx</th><th class="r">Fees</th><th>Hash</th><th>Check</th></tr></thead><tbody id="nh_a6"></tbody></table></div></div></div>
+  <p class="mut" style="font-size:.78rem">Everything here is read live from the network by this device and kept only in this browser session. Nothing is estimated or made up.</p>`;
+}
+function drawAna() {
+  const A1 = $('nh_a1'); if (!A1) return; const s = stats();
+  const types = [...E.types.entries()].sort((a, b) => b[1] - a[1]); const top = types.slice(0, 6), rest = types.slice(6).reduce((t, x) => t + x[1], 0); const parts: [string, number][] = rest ? [...top, ['Other', rest]] : top;
+  A1.innerHTML = parts.length ? donut(parts) + `<div style="flex:1;min-width:9rem">${parts.map((p, i) => `<div class="dxkv"><span><i style="display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:${PAL[i % PAL.length]};margin-right:.4rem"></i>${esc(typeLabel(p[0]))}</span><b>${fm(p[1])}</b></div>`).join('')}</div>` : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
+  const tot = E.okTx + E.failed, a2 = $('nh_a2'); if (a2) a2.innerHTML = tot ? `<div class="big2">${fm((E.okTx / tot) * 100, 2)}%</div><div style="height:.5rem;border-radius:1rem;background:rgba(255,69,58,.5);overflow:hidden;margin:.3rem 0"><div style="height:100%;width:${(E.okTx / tot) * 100}%;background:linear-gradient(90deg,#00ff8c,#00d98a)"></div></div><div class="mut" style="font-size:.78rem">${fm(E.okTx)} succeeded · ${fm(E.failed)} failed (failed ones still cost the fee)</div>` : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
+  const a3 = $('nh_a3'); if (a3) a3.innerHTML = line(E.latHist.map(x => (x > 0 ? x : null)), { h: 70, color: '#ffb020', min: 0 });
+  const acc = [...E.topAcc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6), mx = Math.max(1, ...acc.map(x => x[1])), a4 = $('nh_a4');
+  if (a4) a4.innerHTML = acc.length ? acc.map(([a, n]) => `<div style="margin:.45rem 0"><div class="row" style="justify-content:space-between;font-size:.8rem"><span class="mono">${esc(short(ctx.show ? ctx.show(a) : a, 8, 5))}</span><b>${fm(n)} tx</b></div><div style="height:.35rem;border-radius:1rem;background:rgba(255,255,255,.07)"><div style="height:100%;border-radius:1rem;width:${(n / mx) * 100}%;background:var(--grad)"></div></div></div>`).join('') : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
+  const buckets = new Array(10).fill(0); for (const c of s.closes) buckets[Math.min(9, Math.floor(c / 1))]++; const a5 = $('nh_a5'); if (a5) a5.innerHTML = bars(buckets, { h: 90, color: '#9b5cff', labels: buckets.map((_, i) => `${i}–${i + 1} s`), unit: ' ledgers' }); const a5n = $('nh_a5n'); if (a5n) a5n.textContent = s.closes.length ? `Most ledgers close in ${fm(s.avgClose, 1)} s on average (bars are 1-second buckets, 0 to 10 s).` : 'Collecting…';
+  const a6 = $('nh_a6'); if (a6) a6.innerHTML = E.ring.slice(-12).reverse().map(x => `<tr><td>#${fm(x.seq)}</td><td>${esc(new Date(x.close * 1000).toLocaleTimeString())}</td><td class="r">${fm(x.ntx)}</td><td class="r">${fm(x.fee, 6)}</td><td class="mono" style="font-size:.72rem">${esc(short(x.hash, 8, 6))}</td><td>${x.ok ? '<b class="up">✓ passed</b>' : '<b class="dn">✗ failed</b>'}</td></tr>`).join('');
+}
+
+// ----- My nodes tab -----
+interface Mine { id: string; key: string; name: string; net: string; at: number }
+const MK = 'starsky.nodes.mine';
+let MINE: Mine[] = ls(MK, []), MV: Record<string, any> = {}, mineBusy = false;
+function mineTab() {
+  return `<div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><div><div class="k" style="margin:0">Your partial nodes</div><div class="mut" style="font-size:.8rem">Live from each node's status reporter. Works from any phone: no open ports needed.</div></div><button class="ghost" onclick="window.nh.tab('run')">Set up another</button></div><div id="nh_mine"></div>
+  <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.9rem"><input id="nh_pair" class="grow" placeholder="Pairing code from your other device (id:key)"><button onclick="window.nh.pair()">Add node</button></div><div id="nh_pm" class="mut" style="font-size:.8rem;margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">Your light node (this device)</div><div id="nh_me" style="margin-top:.3rem"></div><div style="margin-top:.6rem">${line(E.ring.slice(-60).map(x => x.ntx), { h: 70 })}</div></div></div>`;
+}
+async function refreshMine() {
+  if (mineBusy) return; mineBusy = true;
+  try { await Promise.all(MINE.filter(m => m.net === which()).map(async m => { try { MV[m.id] = await panel('/api/public/nodes?view=node&id=' + encodeURIComponent(m.id) + '&key=' + encodeURIComponent(m.key)); } catch (e: any) { MV[m.id] = { error: String(e?.message || e) }; } })); } finally { mineBusy = false; }
+  drawMine();
+}
+function drawMine() {
+  const el = $('nh_mine'); if (!el) return; const list = MINE.filter(m => m.net === which());
+  if (!list.length) { el.innerHTML = '<div class="mut" style="padding:1rem 0;font-size:.88rem">No partial nodes yet. Create one in <b>Run a node</b> (takes about a minute), or paste a pairing code below to watch a node from this phone.</div>'; return; }
+  el.innerHTML = list.map(m => {
+    const v = MV[m.id]; if (!v) return `<div class="lpcard" style="margin-top:.8rem"><b>${esc(m.name)}</b> <span class="mut">loading…</span></div>`;
+    if (v.error) return `<div class="lpcard" style="margin-top:.8rem"><div class="row" style="justify-content:space-between"><b>${esc(m.name)}</b>${pill('Cannot read', 'crit')}</div><div class="mut" style="font-size:.82rem;margin:.4rem 0">${esc(v.error)}</div><button class="sm ghost" onclick="window.nh.rm('${m.id}')">Remove</button></div>`;
+    const l = v.last, good = v.online && l && ['full', 'proposing', 'validating'].includes(l.st), net = E.last, lag = l && net ? Math.max(0, net - l.q) : null, samples: any[] = v.samples || [];
+    const st = !v.online ? pill(v.lastSeen ? 'Offline · last seen ' + dur((Date.now() - v.lastSeen) / 1000) + ' ago' : 'Waiting for the first report', v.lastSeen ? 'crit' : 'warn') : good ? pill('Synced and working', 'ok', true) : pill('Syncing (' + (l ? l.st : '?') + ')', 'warn', true);
+    const hrs: any[] = v.hours || [], day = hrs.slice(-24).map((h: any) => (h.n ? h.up / h.n : 0));
+    return `<div class="lpcard" style="margin-top:.8rem"><div class="row" style="justify-content:space-between;gap:.6rem;flex-wrap:wrap;align-items:center"><div><b style="font-size:1.05rem">${esc(m.name)}</b> <span class="mut" style="font-size:.76rem">partial node</span></div>${st}</div>
+      <div class="pgrid" style="margin-top:.6rem;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr))">${tile('Ledger', l ? '#' + fm(l.q) : '–', lag != null ? (lag <= 5 ? 'in step' : fm(lag) + ' behind') : '')}${tile('Peers', l ? fm(l.p) : '–', l && l.p < 3 ? 'aim for 3 or more' : 'connected')}${tile('Uptime 24h', v.uptime24 != null ? v.uptime24 + '%' : '–', '7 days: ' + (v.uptime7d != null ? v.uptime7d + '%' : '–'))}${tile('Running', l && l.u ? dur(l.u) : '–', l ? 'version ' + esc(String(l.v || '').replace(/^.*?(\d)/, '$1')) : '')}${tile('Load', l && l.l != null ? fm(l.l, 2) : '–', l && l.io != null ? 'disk ' + l.io + ' ms' : '')}</div>
+      <div class="pgrid" style="margin-top:.6rem"><div class="tile"><div class="k">Peers (last ${samples.length ? Math.round(samples.length * 0.5) : 0} min)</div>${line(samples.map(x => x.p), { h: 70, color: '#4f7cff', min: 0 })}</div><div class="tile"><div class="k">Last 24 hours online</div><div class="nhmini">${day.length ? day.map((b: number) => `<i style="height:${6 + b * 34}px;background:${b > 0.98 ? '#34d399' : b > 0.5 ? '#fbbf24' : '#f87171'}"></i>`).join('') : '<span class="mut" style="font-size:.8rem">Collecting…</span>'}</div></div></div>
+      <div class="row" style="gap:.5rem;flex-wrap:wrap;margin-top:.6rem"><button class="sm" onclick="window.nh.copyPair('${m.id}')">Copy pairing code</button><button class="sm ghost" onclick="window.nh.rm('${m.id}')">Remove from this device</button></div></div>`;
+  }).join('');
+}
+
+// ----- Run a node tab -----
+let PN: { id: string; key: string; name: string } | null = null, PMSG = '';
+function runTab() {
+  const kind = kindOf(), phone = kind !== 'desktop';
+  return `<div class="nhg"><div class="nhtier free s4"><div class="k">Light node</div><div class="nhbig">Free</div><p class="mut" style="font-size:.86rem">Runs right here, on ${phone ? 'your phone' : 'this device'}. No install, no account.</p>
+    <ul style="margin:.4rem 0 .8rem;padding-left:1.1rem;font-size:.84rem;line-height:1.6"><li>Checks every ledger: recomputes its hash and links it to the one before</li><li>Counted on the network's node map</li><li>Live charts and activity, like this page</li><li>Keeps your screen awake while it runs</li></ul>
+    <label class="mut" style="font-size:.8rem">Device name <input id="nh_nm" value="${esc(L.name)}" placeholder="${phone ? 'My phone' : 'My laptop'}" style="width:100%;margin:.2rem 0 .6rem"></label>
+    <button class="pri acc" style="width:100%" onclick="window.nh.toggle()">${L.on ? 'Light node is ON · tap to stop' : 'Start light node'}</button>
+    <div class="mut" style="font-size:.74rem;margin-top:.6rem">It keeps running while Starsky is open. On a phone use <b>Add to Home Screen</b> and leave Starsky open on a charger. It stops when the page is closed.</div></div>
+  <div class="nhtier free s8"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div><div class="k">Partial node</div><div class="nhbig">Free</div></div>${pill('Real node software', 'ok')}</div>
+    <p class="mut" style="font-size:.86rem">The real LUMA node on a laptop, Mac, Raspberry Pi or server. It syncs recent history, serves your own RPC and WebSocket and helps the network stay online. It does not validate, and it earns no per-transaction reward. You watch it from any phone.</p>
+    <div class="row" style="gap:.5rem;flex-wrap:wrap"><input id="nh_pname" class="grow" placeholder="Name your node (e.g. Sam's Raspberry Pi)" maxlength="60"><select id="nh_pnet" style="width:auto"><option value="main" ${which() === 'main' ? 'selected' : ''}>Mainnet</option><option value="test" ${which() === 'test' ? 'selected' : ''}>Testnet</option></select></div>
+    <label style="display:flex;gap:.5rem;align-items:center;margin:.6rem 0;font-size:.84rem"><input type="checkbox" id="nh_pclose" checked style="width:auto"> Close any older LUMA node containers on that computer first</label>
+    <button class="pri acc" onclick="window.nh.createPartial(this)">Create my free partial node</button><div id="nh_pmsg" class="mut" style="font-size:.84rem;margin-top:.5rem">${esc(PMSG)}</div><div id="nh_pout">${PN ? partialOut() : ''}</div>
+    <div class="nhstep"><b class="n">1</b><div style="font-size:.84rem"><b>Needs:</b> any computer or Raspberry Pi 4/5 (64-bit) with Docker, about 2 CPU cores, 4 GB RAM, 20 GB free disk and an internet connection. Phones cannot run the full node software: use the light node above, and watch your partial node from your phone here.</div></div></div></div>
+  <div class="nhg"><div class="nhtier s12" style="grid-column:span 12"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div><div class="k">Validator node</div><div class="nhbig">$10,000 <small class="mut" style="font-size:.9rem;font-weight:600">one-time</small></div></div>${pill('Earns rewards', 'warn')}</div>
+    <p class="mut" style="font-size:.86rem;margin:.2rem 0 1rem">Validator nodes take part in consensus and earn a LUMA reward for every transaction. They are approved by the operator and need a server that is always on. Everything below is for validators: the fee, the earnings estimate, requirements and the request.</p>
+    <div id="rn_wrap">${RunNode.shell()}</div></div></div>`;
+}
+function partialOut(): string {
+  if (!PN || !NETINFO) return PN ? '<div class="mut" style="font-size:.85rem;margin-top:.6rem">Loading the network details…</div>' : '';
+  const rep = { url: pbase() + '/api/public/nodes/report', id: PN.id, key: PN.key }, sh = RunNode.buildScript(NETINFO, PN.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'node', ($('nh_pclose') || { checked: true }).checked !== false, rep); (window as any)._nhsh = sh;
+  return `<div class="card" style="margin-top:.8rem;background:rgba(0,255,140,.05);border-color:rgba(0,255,140,.35)"><div class="k">Your node is created</div>
+    <div class="nhstep"><b class="n">1</b><div style="font-size:.84rem"><b>Install Docker</b> on the computer that will host it (docker.com), and load the node image the operator gives you once: <code>docker load &lt; luma-node-image.tar</code></div></div>
+    <div class="nhstep"><b class="n">2</b><div style="font-size:.84rem;min-width:0"><b>Paste this into a terminal</b> (Mac, Linux, Raspberry Pi or WSL). It writes the config, starts the node and the status reporter, and restarts both after a reboot.<pre style="white-space:pre-wrap;word-break:break-all;max-height:14rem;overflow:auto;font-size:.7rem;margin:.4rem 0">${esc(sh)}</pre><button class="pri acc sm" onclick="window.nh.copy()">Copy command</button> <button class="sm" onclick="window.nh.dl()">Download file</button></div></div>
+    <div class="nhstep"><b class="n">3</b><div style="font-size:.84rem"><b>Watch it from your phone.</b> It shows up under <b>My nodes</b> within a minute of starting. To open it on another device, copy the pairing code and paste it into Starsky there.<div class="row" style="gap:.5rem;margin-top:.4rem;flex-wrap:wrap"><button class="sm" onclick="window.nh.copyPair('${PN.id}')">Copy pairing code</button><button class="sm ghost" onclick="window.nh.tab('mine')">Open My nodes</button></div><div class="mut" style="font-size:.74rem;margin-top:.4rem">Keep the pairing code private: anyone who has it can read your node's status.</div></div></div></div>`;
+}
+
+// ───────────────────────── actions ─────────────────────────
+const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /* no toast available */ } };
+(window as any).nh = {
+  _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
+  tab(k: 'over' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
+  toggle() {
+    const nm = $('nh_nm'); if (nm) L.name = String(nm.value || '').trim().slice(0, 30);
+    L.on = !L.on; if (L.on) { if (!L.first) L.first = Date.now(); L.kind = kindOf(); } saveL();
+    if (L.on) { E.sessionVerified = 0; E.sessionBad = 0; engineStart(); void wake(); toast('Light node started. It checks every ledger while Starsky is open.'); } else { toast('Light node stopped.'); if (!mounted) engineStop(); else { clearInterval(beatT); try { E.wake && E.wake.release(); } catch { /* released */ } E.wake = null; E.wakeOn = false; } }
+    draw();
+  },
+  async createPartial(btn: HTMLButtonElement) {
+    const name = String(($('nh_pname') || {}).value || '').trim(); const net = String(($('nh_pnet') || {}).value || which()); const msg = (t: string, bad = false) => { PMSG = t; const e = $('nh_pmsg'); if (e) { e.textContent = t; e.style.color = bad ? '#ff6b6b' : ''; } };
+    if (!name) return msg('Give your node a name first.', true); if (net !== which()) return msg('Switch the wallet to LUMA ' + (net === 'main' ? 'Mainnet' : 'Testnet') + ' (top bar) first, so the node joins that network.', true);
+    btn.disabled = true; msg('Creating your node…');
+    try {
+      const r = await fetch(pbase() + '/api/public/request', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ tier: 'partial', label: name, role: 'api' }) }); const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.error || !j.id) throw new Error(j.error || 'The control panel did not answer (' + r.status + ')'); if (!j.reportKey) throw new Error('The control panel needs updating to create free nodes (ask the operator to run Update LUMA).');
+      PN = { id: j.id, key: j.reportKey, name }; MINE = [...MINE.filter(m => m.id !== j.id), { id: j.id, key: j.reportKey, name, net, at: Date.now() }]; sv(MK, MINE);
+      if (!NETINFO) await loadOver(); msg(j.status === 'approved' ? 'Created. Follow the steps below.' : 'Created. The operator still has to approve it; the steps below work as soon as it is.');
+      const o = $('nh_pout'); if (o) o.innerHTML = partialOut();
+    } catch (e: any) { msg(String(e?.message || e), true); } finally { btn.disabled = false; }
+  },
+  copy() { navigator.clipboard.writeText((window as any)._nhsh || '').then(() => toast('Copied. Paste it into a terminal.'), () => toast('Could not copy. Use Download file instead.', true)); },
+  dl() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([(window as any)._nhsh || ''], { type: 'text/plain' })); a.download = 'start-luma-node.command'; a.click(); },
+  copyPair(id: string) { const m = MINE.find(x => x.id === id); if (!m) return; navigator.clipboard.writeText(m.id + ':' + m.key).then(() => toast('Pairing code copied. Paste it into Starsky on another device.'), () => toast('Could not copy.', true)); },
+  pair() {
+    const v = String(($('nh_pair') || {}).value || '').trim(), pm = $('nh_pm'), m = v.match(/^([a-f0-9]{16}):([a-f0-9]{32})$/); if (!m) { if (pm) { pm.textContent = 'That does not look like a pairing code (it has two parts separated by a colon).'; pm.style.color = '#ff6b6b'; } return; }
+    if (MINE.some(x => x.id === m[1])) { if (pm) pm.textContent = 'That node is already on this device.'; return; }
+    MINE.push({ id: m[1], key: m[2], name: 'Paired node', net: which(), at: Date.now() }); sv(MK, MINE); if (pm) { pm.textContent = 'Added.'; pm.style.color = ''; } void refreshMine();
+  },
+  rm(id: string) { if (!confirm('Remove this node from this device? The node itself keeps running; you can add it again with its pairing code.')) return; MINE = MINE.filter(m => m.id !== id); sv(MK, MINE); delete MV[id]; drawMine(); },
+};

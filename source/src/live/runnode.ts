@@ -21,11 +21,12 @@ async function api(path: string, body?: any) {
   return j;
 }
 const msg = (t: string, bad = false) => { const e = $('rn_msg'); if (e) { e.textContent = t; e.style.color = bad ? '#ff6b6b' : ''; } };
+export const panelBase = (t: 'main' | 'test' = which) => base(t);
 export function shell() {
   return `<div id="rn">${NM.shell()}<div class="grid" style="margin-bottom:1rem"><div class="card c7" id="rn_price"></div><div class="card c5" id="rn_ben"></div></div>
   <div class="card" id="rn_est" style="margin-bottom:1rem"><div class="k">Earnings estimate</div><div class="mut" style="padding:.6rem">Reading the network…</div></div>
-  <div class="card" id="rn_req" style="margin-bottom:1rem"></div><div class="card"><div class="k">Request your node</div>
-  <p class="mut" style="font-size:.85rem;margin:.4rem 0">Set up a supporting node: it syncs and relays the ledger and serves your own RPC and WebSocket, but does not validate. Request to join here, the network operator approves it in the control panel, and then you get one command to run.</p>
+  <div class="card" id="rn_req" style="margin-bottom:1rem"></div><div class="card"><div class="k">Request a validator node</div>
+  <p class="mut" style="font-size:.85rem;margin:.4rem 0">Validator nodes take part in the network's consensus and earn a LUMA reward for every transaction they process. They cost a one-time node fee and are approved by the operator. (Phones, laptops and small servers can run a free partial node instead: see above.) Request to join here, the network operator approves it in the control panel, and then you get one command to run.</p>
   <div class="row" style="gap:.5rem;flex-wrap:wrap"><select id="rn_net" onchange="window.rn.pick()"><option value="main">Mainnet</option><option value="test">Testnet</option></select>
   <select id="rn_role" disabled><option value="api">Supporting node (partial, light)</option></select>
   <input id="rn_name" class="grow" placeholder="Name your node (e.g. Sam's laptop)"></div>
@@ -91,7 +92,7 @@ async function request(b: HTMLButtonElement) {
       }
     }
     msg('Sending your request…');
-    const r = await api('/api/public/request', { label: name, role: 'api', host: $('rn_host').value.trim(), pubkey: '', rewardAddress: $('rn_reward').value.trim(), payTx });
+    const r = await api('/api/public/request', { tier: 'validator', label: name, role: 'api', host: $('rn_host').value.trim(), pubkey: '', rewardAddress: $('rn_reward').value.trim(), payTx });
     try { localStorage.removeItem(PK); } catch {}
     REQ = { id: r.id, net: which, name, role: 'api', status: r.status };
     localStorage.setItem(KEY, JSON.stringify(REQ));
@@ -110,8 +111,8 @@ async function check(quiet = false) {
     render();
   } catch (e: any) { quiet || msg(e.message, true); }
 }
-function script(close = true): string {
-  const n = NET, hist = REQ.role === 'history', nm = 'luma-node-' + String(REQ.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export function buildScript(n: any, name: string, close = true, rep?: { url: string; id: string; key: string }): string {
+  const hist = false, nm = 'luma-node-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const peer = (n.host || 'OPERATOR_HOST') + ' ' + n.peerPort, ws = n.wsPort || 6006, rpc = n.rpcPort || 5006;
   const cfg = `[server]\nport_rpc_admin_local\nport_rpc_public\nport_peer\nport_ws_public\n\n[port_rpc_admin_local]\nport = 5005\nip = 127.0.0.1\nadmin = 127.0.0.1\nprotocol = http\n\n[port_rpc_public]\nport = 5006\nip = 0.0.0.0\nprotocol = http\n\n[port_ws_public]\nport = 6006\nip = 0.0.0.0\nprotocol = ws\n\n[port_peer]\nport = 51235\nip = 0.0.0.0\nprotocol = peer\n\n[node_size]\n${hist ? 'huge' : 'medium'}\n\n[node_db]\ntype=NuDB\npath=/var/lib/rippled/db/nudb\n${hist ? '' : 'online_delete=2000\nadvisory_delete=0\n'}\n[database_path]\n/var/lib/rippled/db\n\n[debug_logfile]\n/var/log/rippled/debug.log\n\n[network_id]\n${n.networkId}\n\n[voting]\nreference_fee = ${n.feeDrops}\naccount_reserve = ${n.reserveDrops}\nowner_reserve = ${Math.round(n.reserveDrops / 5)}\n\n[ledger_history]\n${hist ? 'full' : '256'}\n\n[fetch_depth]\n${hist ? 'full' : '256'}\n\n[peer_private]\n0\n\n[validators_file]\n/config/validators.txt\n\n[ips_fixed]\n${peer}\n`;
   return `#!/usr/bin/env bash
@@ -129,7 +130,7 @@ docker run -d --name ${nm} --restart unless-stopped -e LUMA_JOIN=1 \\
   -p ${n.peerPort}:51235 -p ${ws}:6006 -p ${rpc}:5006 \\
   -v "$PWD/rippled.cfg:/config/rippled.cfg:ro" -v "$PWD/validators.txt:/config/validators.txt:ro" \\
   -v ${nm}-data:/var/lib/rippled "${n.image}"
-echo "Started. Watch it:  docker logs -f ${nm}"
+${rep ? `# status reporter: sends this node's health to your Starsky every 30 s so you can watch it from any phone (no open ports needed)\ndocker rm -f ${nm}-reporter 2>/dev/null || true\ndocker run -d --name ${nm}-reporter --restart unless-stopped --add-host=host.docker.internal:host-gateway curlimages/curl:8.10.1 sh -c 'while true; do R=$(curl -s -m 8 -X POST -H "content-type: application/json" -d "{\\"method\\":\\"server_info\\",\\"params\\":[{}]}" http://host.docker.internal:${rpc} || true); [ -z "$R" ] && R=null; curl -s -m 10 -X POST -H "content-type: application/json" -d "{\\"id\\":\\"${rep.id}\\",\\"key\\":\\"${rep.key}\\",\\"result\\":$R}" ${rep.url} >/dev/null || true; sleep 30; done'\n` : ''}echo "Started. Watch it:  docker logs -f ${nm}"
 `;
 }
 function render() {
@@ -140,7 +141,7 @@ function render() {
     return;
   }
   if (!NET) { o.innerHTML = '<p class="mut">Loading network details…</p>'; return; }
-  const sh = script(((($('rn_close') || {}) as any).checked) !== false); (window as any)._rnsh = sh;
+  const sh = buildScript(NET, REQ.name, ((($('rn_close') || {}) as any).checked) !== false); (window as any)._rnsh = sh;
   o.innerHTML = `<div class="k">Approved: run this on the computer that will host the node</div>
   <p class="mut" style="font-size:.85rem;margin:.4rem 0">Paste into a terminal (Mac, Linux, or WSL). It writes the config and starts the node in Docker. First time only, load the node image the operator gives you: <code>docker load &lt; luma-node-image.tar</code>.</p>
   <pre style="white-space:pre-wrap;word-break:break-all;max-height:18rem;overflow:auto;font-size:.72rem">${esc(sh)}</pre>
@@ -173,7 +174,7 @@ async function sample() {
 const fm = (n: number, d = 2) => Number(n).toLocaleString('en-US', { maximumFractionDigits: d });
 function drawInfo() {
   const p = $('rn_price'), b = $('rn_ben'), q = $('rn_req');
-  if (p) p.innerHTML = `<div class="k">Pricing</div><div class="big2" style="font-size:2rem;font-weight:800;margin:.2rem 0">$10,000 <small class="mut" style="font-size:.9rem">one-time, per node</small></div>
+  if (p) p.innerHTML = `<div class="k">Pricing</div><div class="big2" style="font-size:2rem;font-weight:800;margin:.2rem 0">$10,000 <small class="mut" style="font-size:.9rem">one-time, per validator node</small></div>
     <p class="mut" style="font-size:.85rem;margin:.3rem 0">Paid once to the LUMA genesis wallet. You pay it with LUMA or any other token the network accepts from the genesis wallet's own tokens, at its live price. Your wallet signs the payment right here and the request goes in with the payment as proof. After that there is nothing more to pay to keep the node running.</p>
     <div class="dxkv"><span class="mut">Pay with</span><b>LUMA or USD (genesis tokens)</b></div><div class="dxkv"><span class="mut">Paid to</span><span class="mono" style="font-size:.74rem">${esc(FEE ? FEE.genesis : (() => { try { const g = genesisAddr(); return g ? ctx.showL(g) : 'the LUMA genesis wallet'; } catch { return 'the LUMA genesis wallet'; } })())}</span></div>`;
   if (b) b.innerHTML = `<div class="k">What you get</div><ul style="margin:.3rem 0;padding-left:1.1rem;font-size:.86rem;line-height:1.6">

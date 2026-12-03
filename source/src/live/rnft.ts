@@ -11,7 +11,7 @@ import QRCode from 'qrcode';
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 const hex = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 const THEMES: [string, string, string, string][] = [['Aurora', '#34f5a4', '#7c6cff', '#0a0d1f'], ['Sunset', '#ff9a4d', '#ff4d8d', '#1d0b17'], ['Ocean', '#4dd2ff', '#3a6bff', '#06142b'], ['Gold', '#ffd45e', '#ff9d2e', '#1a1405'], ['Rose', '#ff7ab8', '#b06cff', '#1b0a22'], ['Mint', '#7dffc4', '#2fd6a3', '#04180f']];
-const D: any = { title: 'Gift card', line: 'Burn this NFT to claim the tokens inside.', foot: 'Redeemable on LUMA', theme: 0, one: false, sell: false, price: '', ptok: 'native', c1: THEMES[0][1], c2: THEMES[0][2], bg: THEMES[0][3], tok: 'native', amt: '10', qty: '1' };
+const D: any = { taxon: '', title: 'Gift card', line: 'Burn this NFT to claim the tokens inside.', foot: 'Redeemable on LUMA', theme: 0, one: false, sell: false, price: '', ptok: 'native', c1: THEMES[0][1], c2: THEMES[0][2], bg: THEMES[0][3], tok: 'native', amt: '10', qty: '1' };
 const linkOf = (code: string) => 'https://www.starsky-luma.org/#rdm=' + code;
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5))).map(b => b.toString(16).padStart(2, '0')).join('');
 let FOCUS: any = null, SAMPLE = 'a1b2c3d4e5';
@@ -77,7 +77,7 @@ export function html(): string {
       <label class="mut" style="display:flex;gap:.5rem;align-items:center;margin-top:.7rem"><input type="checkbox" style="width:1.1rem;height:1.1rem;flex:none;margin:0" ${D.sell ? 'checked' : ''} onchange="window.rd.set('sell',this.checked)"> List them on the marketplace</label>
       ${NRW.form('rd', () => Math.max(1, Math.floor(+D.qty) || 1), re)}
       ${D.sell ? `<div class="row" style="gap:.5rem;flex-wrap:wrap"><label class="mut" style="display:block;flex:1 1 8rem;min-width:0;margin-top:.5rem">Price per NFT (0 = free)<input id="rd_price" value="${esc(D.price)}" inputmode="decimal" style="width:100%;max-width:100%;box-sizing:border-box" oninput="window.rd.set('price',this.value)"></label><label class="mut" style="display:block;flex:1 1 8rem;min-width:0;margin-top:.5rem">Paid in<select style="width:100%;max-width:100%;box-sizing:border-box" onchange="window.rd.set('ptok',this.value)">${toks.map(x => `<option value="${esc(x.k)}" ${x.k === D.ptok ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label></div>` : ''}
-      ${inp('rd_title', 'Title', D.title, 'maxlength="40"')}${inp('rd_line', 'Message', D.line, 'maxlength="70"')}${inp('rd_foot', 'Footer', D.foot, 'maxlength="50"')}
+      ${inp('rd_title', 'Title', D.title, 'maxlength="40"')}${inp('rd_line', 'Message', D.line, 'maxlength="70"')}${inp('rd_foot', 'Footer', D.foot, 'maxlength="50"')}${inp('rd_taxon', 'Collection number (blank = a new collection)', D.taxon, 'inputmode="numeric" placeholder="automatic" maxlength="10"')}
       <div class="row" style="gap:.5rem;margin-top:.8rem;align-items:center"><button class="pri acc" ${BUSY ? 'disabled' : ''} onclick="window.rd.create()">${BUSY ? 'Working…' : 'Mint and lock tokens'}</button><span id="rd_log" class="mut">${esc(LOG)}</span></div></div>
     <div class="card" style="flex:1 1 20rem;min-width:min(16rem,100%);max-width:100%;box-sizing:border-box;overflow-wrap:anywhere"><div class="mut" style="margin-bottom:.4rem">Live preview</div><img id="rd_pv" src="${PREV}" alt="Card preview" style="width:100%;border-radius:14px;display:block">
       <div class="mut" style="margin-top:.7rem;font-size:.82rem">The tokens are held by the control panel operator in an escrow wallet and paid out once per NFT when it is burned.</div></div></div>
@@ -111,7 +111,7 @@ export const api = {
     if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
     log('Registering the batch…'); const b = await retry('/api/public/rnft/create', { hash: r.hash });
     try { localStorage.setItem('rd_sell_' + b.batch, JSON.stringify(D.sell ? { price: +D.price, ptok: D.ptok } : null)); } catch {}
-    const tax = taxOf(code); try { localStorage.setItem('rd_tx_' + b.batch, String(tax)); } catch {}
+    const tx0 = /^\d{1,10}$/.test(String(D.taxon).trim()) ? parseInt(String(D.taxon).trim(), 10) : -1, tax = tx0 >= 0 && tx0 < 2147483647 ? tx0 : taxOf(code); try { localStorage.setItem('rd_tx_' + b.batch, String(tax)); } catch {}
     await mintN(uri, q, tax); log('Linking the NFTs to their tokens…'); await retry('/api/public/rnft/register', { batch: b.batch });
     try { const ids: string[] = []; let marker: any; for (let pg = 0; pg < 10; pg++) { const rr2 = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); for (const x of rr2.account_nfts || []) if (String(x.URI || '').toUpperCase() === hex(uri)) ids.push(String(x.NFTokenID).toUpperCase()); marker = rr2.marker; if (!marker) break; }
       if (ids.length) await NRW.createFor('rd', { nfts: ids.slice(0, 2000) }, ids.length, D.title, log); } catch (e: any) { ctx.toast('Your NFTs are created, but holder rewards were not set up: ' + String(e?.message || e), true); }
