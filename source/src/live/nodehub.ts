@@ -1,10 +1,12 @@
 // Node center: run a free light node on any phone or browser, set up a free partial node, watch every node live, and read deep network analytics.
-//  - LIGHT node (free, this device): follows the network and checks every ledger header (its hash is recomputed here and must link to the one before). No install, no account, no rewards.
+//  - LIGHT node (free, this device): follows the network and checks every ledger header (its hash is recomputed here and must link to the one before). No install, no account. It earns a small capped LUMA reward for the time it really verifies, collected with a wallet signature.
 //  - PARTIAL node (free): the real node software in Docker on a laptop, Raspberry Pi or server; its status reporter lets any phone watch it without open ports.
 //  - VALIDATOR node ($10,000): the paid, operator-approved node that earns the per-transaction reward (the request flow lives in runnode.ts).
 import { ctx } from './ctx.ts';
 import * as RunNode from './runnode.ts';
 import { esc } from './util.ts';
+import { sign } from 'ripple-keypairs';
+import * as xrpl from 'xrpl';
 
 const $ = (id: string) => document.getElementById(id) as any;
 const fm = (n: any, d = 0) => (n == null || !isFinite(Number(n)) ? '–' : Number(n).toLocaleString('en-US', { maximumFractionDigits: d }));
@@ -26,7 +28,7 @@ if (!L.id) { L.id = rid(); L.first = Date.now(); }
 const saveL = () => sv(LK, L);
 
 const E = { ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
-let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
+let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
 const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
 const pbase = () => RunNode.panelBase(which());
 const nodeIsOn = () => L.on;
@@ -90,7 +92,7 @@ function sched() {
 }
 async function beat() {
   if (!L.on) return;
-  try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad }) }); } catch { /* the panel may be unreachable for a moment */ }
+  try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad, ntx: E.okTx + E.failed, addr: acct() }) }); void loadLR(); } catch { /* the panel may be unreachable for a moment */ }
 }
 async function wake() {
   try { if (!L.on || !L.keepAwake || document.hidden || !(navigator as any).wakeLock) return; if (E.wake) return; E.wake = await (navigator as any).wakeLock.request('screen'); E.wakeOn = true; E.wake.addEventListener('release', () => { E.wake = null; E.wakeOn = false; }); } catch { E.wake = null; E.wakeOn = false; }
@@ -161,6 +163,13 @@ const dur = (s: number) => { s = Math.max(0, Math.floor(s)); const d = Math.floo
 
 // ───────────────────────── page ─────────────────────────
 const CSS = `
+.nhrw{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.5rem .7rem;border:1px solid rgba(0,255,140,.25);border-radius:12px;background:rgba(0,255,140,.06)}.nhmapc{padding:.9rem 1rem}.nhmap{width:100%;display:block;border-radius:14px;background:radial-gradient(ellipse at center,rgba(79,124,255,.10),rgba(0,0,0,0) 70%);touch-action:manipulation}
+.nhleg{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.78rem;color:var(--mut,#9aa3b2)}.nhleg i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.3rem}
+.nhflow{display:flex;gap:.6rem;align-items:stretch;flex-wrap:wrap;margin:.7rem 0}.nhflow .st{flex:1;min-width:11rem;padding:.8rem;border:1px solid rgba(120,140,180,.2);border-radius:14px;background:rgba(120,140,180,.06);position:relative}.nhflow .st p{margin:.3rem 0 0;font-size:.82rem;opacity:.8}
+.nhflow i{align-self:center;width:1.6rem;height:2px;background:linear-gradient(90deg,transparent,#4f7cff,transparent);background-size:200% 100%;animation:nhflw 1.6s linear infinite}.nhflow .dot{position:absolute;right:.7rem;top:.7rem;width:.5rem;height:.5rem;border-radius:50%;background:#00ff8c;animation:nhpl 1.6s ease-in-out infinite}
+@keyframes nhflw{to{background-position:-200% 0}}@keyframes nhpl{50%{transform:scale(1.8);opacity:.3}}
+.nhmeter{height:.45rem;border-radius:9px;background:rgba(120,140,180,.18);overflow:hidden}.nhmeter div{height:100%;background:linear-gradient(90deg,#00ff8c,#4f7cff);transition:width .9s linear}
+@media (prefers-reduced-motion:reduce){.nhflow i,.nhflow .dot{animation:none}}
 #nh{--nhg:linear-gradient(135deg,rgba(155,92,255,.22),rgba(79,124,255,.14) 55%,rgba(0,255,140,.08))}
 #nh .nhhero{position:relative;overflow:hidden;border-radius:1.4rem;padding:1.3rem;background:var(--nhg),var(--card2);border:1px solid var(--line);display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap}
 #nh .nhhero:before{content:"";position:absolute;inset:-40% -10% auto auto;width:22rem;height:22rem;background:radial-gradient(circle,rgba(0,255,140,.14),transparent 65%);pointer-events:none}
@@ -228,11 +237,11 @@ function draw() {
   const state = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
   e.innerHTML = `<div class="nhhero"><div id="nh_ring">${ring(s.score, col, 'HEALTH')}</div>
     <div style="flex:1;min-width:14rem;position:relative"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><div class="nhbig">Run a node</div><span id="nh_state">${state}</span></div>
-      <p class="mut" style="margin:.4rem 0 .8rem;font-size:.9rem;max-width:36rem">Help secure LUMA from anything: your phone, your laptop or a small server. Light and partial nodes are <b style="color:#00ff8c">free</b>, and partial nodes earn per transaction. Validator nodes are the $10,000 tier.</p>
+      <p class="mut" style="margin:.4rem 0 .8rem;font-size:.9rem;max-width:36rem">Help secure LUMA from anything: your phone, your laptop or a small server. Light and partial nodes are <b style="color:#00ff8c">free</b>; light nodes earn a small reward for the time they verify and partial nodes earn per transaction. Validator nodes are the $10,000 tier.</p>
       <div id="nh_hero_stats" class="row" style="gap:1.4rem;flex-wrap:wrap"></div></div>
     <div style="position:relative;display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;min-width:12rem"><div class="row" style="gap:.7rem;align-items:center"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</div></div></div>
-    <div class="mut" style="font-size:.74rem;max-width:15rem">Turn it on to check every ledger and be counted as a node. Free, no account.</div></div></div>
-  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['net', 'Network nodes'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
+    <div id="nh_hero_rw" class="nhrw"></div><div class="mut" style="font-size:.74rem;max-width:15rem">Turn it on to check every ledger, be counted as a node and earn LUMA you can collect. Free.</div></div></div>
+  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['net', 'Network nodes'], ['light', 'Light node'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
   <div id="nh_body"></div>`;
   body(); paintLive();
 }
@@ -240,14 +249,14 @@ function body() {
   const b = $('nh_body'); if (!b) return;
   if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab(); RunNodeMountSoon(); return; }
   RunNodeUnmountOnce();
-  b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } paintLive();
+  b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'light' ? lightTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } if (tab === 'light') { void loadLR().then(() => mounted && drawLight()); drawLight(); } if (tab === 'over' || tab === 'net') setTimeout(startMap, 0); paintLive();
 }
 let rnOn = false; const RunNodeUnmountOnce = () => { if (rnOn) { rnOn = false; RunNode.unmount(); } }; const RunNodeMountSoon = () => setTimeout(() => { if ($('rn') && !rnOn) { rnOn = true; RunNode.mount(); } }, 30);
 
 // ----- Live tab -----
 const tile = (k: string, v: string, sub = '', id = '') => `<div class="tile kvt"><div class="k">${k}</div><div class="big2" ${id ? `id="${id}"` : ''}>${v}</div><div class="mut" style="font-size:.76rem" ${id ? `id="${id}s"` : ''}>${sub}</div></div>`;
 function overTab() {
-  return `<div class="nhg"><div class="s3 tile kvt" id="nh_t1"></div><div class="s3 tile kvt" id="nh_t2"></div><div class="s3 tile kvt" id="nh_t3"></div><div class="s3 tile kvt" id="nh_t4"></div></div>
+  return `${mapCard()}<div class="nhg"><div class="s3 tile kvt" id="nh_t1"></div><div class="s3 tile kvt" id="nh_t2"></div><div class="s3 tile kvt" id="nh_t3"></div><div class="s3 tile kvt" id="nh_t4"></div></div>
   <div class="nhg"><div class="card s8"><div class="row" style="justify-content:space-between"><div class="k">Transactions per ledger</div><span class="mut" style="font-size:.76rem" id="nh_c1n"></span></div><div id="nh_c1"></div><div class="k" style="margin-top:.8rem">Ledger close time (seconds)</div><div id="nh_c2"></div></div>
   <div class="card s4"><div class="k">Live activity</div><div class="nhfeed" id="nh_feed" style="margin-top:.3rem"></div></div></div>
   <div class="nhg"><div class="card s4"><div class="k">Devices running light nodes</div><div class="big2" id="nh_ln">–</div><div id="nh_lc"></div><div class="mut" style="font-size:.76rem" id="nh_lk"></div></div>
@@ -274,7 +283,7 @@ function paintLive() {
   else if (tab === 'mine') drawMe();
   lastRenderSeq = last ? last.seq : -1;
 }
-function paintAge() { const s = stats(); const t = $('nh_t1'); if (t && s.last && tab === 'over') { const sub = t.querySelector('.mut'); if (sub) sub.textContent = `${fm(s.last.ntx)} transactions · ${s.age} s ago`; } }
+function paintAge() { tickLR(); heroRw(); const s = stats(); const t = $('nh_t1'); if (t && s.last && tab === 'over') { const sub = t.querySelector('.mut'); if (sub) sub.textContent = `${fm(s.last.ntx)} transactions · ${s.age} s ago`; } }
 const icon = (t: string) => /Payment/.test(t) ? '↗' : /Offer/.test(t) ? '⇄' : /NFT/.test(t) ? '◆' : /Trust/.test(t) ? '⛓' : /AMM/.test(t) ? '◍' : /Escrow|Check/.test(t) ? '🔒' : /Account/.test(t) ? '⚙' : '•';
 function drawOver() {
   if (tab !== 'over') return; const o = OVER;
@@ -294,6 +303,8 @@ function drawMe() {
 function anaTab() {
   return `<div class="nhg"><div class="card s6"><div class="k">What is happening on the network</div><div id="nh_a1" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.5rem"></div></div>
   <div class="card s6"><div class="k">Success rate</div><div id="nh_a2"></div><div class="k" style="margin-top:.9rem">Your connection: answer time (ms)</div><div id="nh_a3"></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">Your earnings</div><div id="nh_a8" style="margin-top:.3rem"></div></div>
+  <div class="card s6"><div class="k">Transaction types per ledger (last 40)</div><div id="nh_a7"></div></div></div>
   <div class="nhg"><div class="card s6"><div class="k">Busiest accounts (this session)</div><div id="nh_a4" style="margin-top:.3rem"></div></div>
   <div class="card s6"><div class="k">Ledger close time spread</div><div id="nh_a5"></div><div class="mut" style="font-size:.76rem" id="nh_a5n"></div></div></div>
   <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">Latest ledgers and their checks</div><div style="overflow:auto"><table class="dxt" style="width:100%;min-width:30rem"><thead><tr><th>Ledger</th><th>Closed</th><th class="r">Tx</th><th class="r">Fees</th><th>Hash</th><th>Check</th></tr></thead><tbody id="nh_a6"></tbody></table></div></div></div>
@@ -301,6 +312,8 @@ function anaTab() {
 }
 function drawAna() {
   const A1 = $('nh_a1'); if (!A1) return; const s = stats();
+  const a8 = $("nh_a8"); if (a8) { const d = LR; a8.innerHTML = `<div class="dxkv"><span class="mut">Light node: ready to collect</span><b>${fm(lrNow(), 6)} LUMA</b></div><div class="dxkv"><span class="mut">Light node: earned in total</span><b>${d ? fm(d.life, 4) : '–'} LUMA</b></div><div class="dxkv"><span class="mut">Light node: collected</span><b>${d ? fm(d.pays.filter(x => x.state === 'paid').reduce((t, x) => t + x.amount, 0), 4) : '–'} LUMA</b></div><div class="dxkv"><span class="mut">Partial nodes: earned</span><b>${fm(mineEarned(), 4)} LUMA</b></div>${d ? bars(d.hist.map(x => x.v), { h: 70, labels: d.hist.map(x => x.d), unit: ' LUMA', color: '#00ff8c' }) : ''}<button class="pri acc" style="width:100%;margin-top:.6rem" onclick="window.nh.collect()">Collect light node rewards</button>`; }
+  const a7 = $('nh_a7'); if (a7) { const rr = E.ring.slice(-40); a7.innerHTML = rr.length ? bars(rr.map(x => x.ntx), { h: 90, labels: rr.map(x => '#' + x.seq), unit: ' tx', color: '#b06cff' }) + `<div class="mut" style="font-size:.76rem">Busiest ledger: ${fm(Math.max(...rr.map(x => x.ntx)))} tx · average ${fm(rr.reduce((t, x) => t + x.ntx, 0) / rr.length, 1)} tx</div>` : '<div class="mut" style="padding:.8rem 0">Collecting data…</div>'; }
   const types = [...E.types.entries()].sort((a, b) => b[1] - a[1]); const top = types.slice(0, 6), rest = types.slice(6).reduce((t, x) => t + x[1], 0); const parts: [string, number][] = rest ? [...top, ['Other', rest]] : top;
   A1.innerHTML = parts.length ? donut(parts) + `<div style="flex:1;min-width:9rem">${parts.map((p, i) => `<div class="dxkv"><span><i style="display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:${PAL[i % PAL.length]};margin-right:.4rem"></i>${esc(typeLabel(p[0]))}</span><b>${fm(p[1])}</b></div>`).join('')}</div>` : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
   const tot = E.okTx + E.failed, a2 = $('nh_a2'); if (a2) a2.innerHTML = tot ? `<div class="big2">${fm((E.okTx / tot) * 100, 2)}%</div><div style="height:.5rem;border-radius:1rem;background:rgba(255,69,58,.5);overflow:hidden;margin:.3rem 0"><div style="height:100%;width:${(E.okTx / tot) * 100}%;background:linear-gradient(90deg,#00ff8c,#00d98a)"></div></div><div class="mut" style="font-size:.78rem">${fm(E.okTx)} succeeded · ${fm(E.failed)} failed (failed ones still cost the fee)</div>` : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
@@ -321,7 +334,7 @@ const stCol = (n: DNode) => !n.online ? '#ff453a' : ['full', 'proposing', 'valid
 const stTxt = (n: DNode) => !n.online ? 'offline' : ['full', 'proposing', 'validating'].includes(n.state) ? 'synced' : (n.state || 'syncing');
 const tierTxt = (t: string) => t === 'validator' ? 'validator' : t === 'partial' ? 'partial' : t;
 function netTab() {
-  return `<div class="nhg" id="nh_nsum"></div>
+  return `${mapCard()}<div class="nhg" id="nh_nsum"></div>
   <div class="card s12" style="grid-column:span 12"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between"><div class="row" style="gap:.4rem;flex-wrap:wrap" id="nh_nchips"></div><div class="row" style="gap:.5rem;flex-wrap:wrap;align-items:center"><input id="nh_nq" placeholder="Search nodes" style="width:11rem" oninput="window.nh.nfilter('q',this.value)"><select id="nh_ns" style="width:auto" onchange="window.nh.nfilter('sort',this.value)"><option value="online">Online first</option><option value="ledger">Newest ledger</option><option value="peers">Most peers</option><option value="uptime">Best uptime</option><option value="earned">Most earned</option><option value="name">Name</option></select><div class="nhseg"><button id="nh_vg" onclick="window.nh.nview('grid')" aria-label="Grid view">▦ Grid</button><button id="nh_vl" onclick="window.nh.nview('list')" aria-label="List view">☰ List</button></div></div></div>
   <div id="nh_nbody" style="margin-top:.9rem"></div></div>`;
 }
@@ -399,7 +412,7 @@ let PN: { id: string; key: string; name: string } | null = null, PMSG = '';
 function runTab() {
   const kind = kindOf(), phone = kind !== 'desktop';
   return `<div class="nhg"><div class="nhtier free s4"><div class="k">Light node</div><div class="nhbig">Free</div><p class="mut" style="font-size:.86rem">Runs right here, on ${phone ? 'your phone' : 'this device'}. No install, no account.</p>
-    <ul style="margin:.4rem 0 .8rem;padding-left:1.1rem;font-size:.84rem;line-height:1.6"><li>Checks every ledger: recomputes its hash and links it to the one before</li><li>Counted on the network's node map</li><li>Live charts and activity, like this page</li><li>Keeps your screen awake while it runs</li></ul>
+    <ul style="margin:.4rem 0 .8rem;padding-left:1.1rem;font-size:.84rem;line-height:1.6"><li>Checks every ledger: recomputes its hash and links it to the one before</li><li>Counted on the network's node map</li><li><b style="color:#00ff8c">Earns a little LUMA</b> while it verifies: you collect it with your wallet</li><li>Live charts and activity, like this page</li><li>Keeps your screen awake while it runs</li></ul>
     <label class="mut" style="font-size:.8rem">Device name <input id="nh_nm" value="${esc(L.name)}" placeholder="${phone ? 'My phone' : 'My laptop'}" style="width:100%;margin:.2rem 0 .6rem"></label>
     <button class="pri acc" style="width:100%" onclick="window.nh.toggle()">${L.on ? 'Light node is ON · tap to stop' : 'Start light node'}</button>
     <div class="mut" style="font-size:.74rem;margin-top:.6rem">It keeps running while Starsky is open. On a phone use <b>Add to Home Screen</b> and leave Starsky open on a charger. It stops when the page is closed.</div></div>
@@ -415,6 +428,141 @@ function runTab() {
     <p class="mut" style="font-size:.86rem;margin:.2rem 0 1rem">Validator nodes take part in consensus and earn a LUMA reward for every transaction. They are approved by the operator and need a server that is always on. Everything below is for validators: the fee, the earnings estimate, requirements and the request.</p>
     <div id="rn_wrap">${RunNode.shell()}</div></div></div>`;
 }
+
+// ───────────────────────── light-node rewards ─────────────────────────
+// A light node earns a small, capped reward for the minutes it really verifies new ledgers. The panel decides what is owed; this page only shows it and,
+// to collect, signs a one-time message with the wallet's own key (nothing else leaves the wallet).
+interface LRv { ok: boolean; addr: string; earn: number; life: number; today: number; hist: { d: string; v: number }[]; pays: { id: string; t: number; amount: number; state: string; tx: string; to: string }[]; ntx: number; verified: number; cfg: { on: boolean; perHour: number; devDay: number; minPay: number; cooldownSec: number }; budgetLeftToday: number }
+let LR: LRv | null = null, LRat = 0, LRerr = '', LRbusy = false, LRmsg = '';
+const acct = (): string => { try { const a = ctx.account(); return a ? String(a) : ''; } catch { return ''; } };
+const walletOf = (): { seed: string; classic: string } | null => {
+  const addr = acct(); if (!addr) return null;
+  const w = ctx.wallets().find((x: any) => { try { return ctx.toClassic(x.address) === addr && x.type !== 'xrpl'; } catch { return false; } });
+  return w && w.seed ? { seed: w.seed, classic: addr } : null;
+};
+async function loadLR() { try { const r = await panel('/api/public/nodes?view=light&id=' + encodeURIComponent(L.id)); if (r && r.ok) { LR = r; LRat = Date.now(); LRerr = ''; } else LRerr = String((r && r.error) || ''); } catch (e: any) { LRerr = String(e?.message || e); } if (mounted && tab === 'light') drawLight(); }
+const lrRate = () => (LR && LR.cfg.on && L.on && E.errs < 2 && !E.sessionBad ? LR.cfg.perHour / 3600 : 0);
+const lrNow = () => { if (!LR) return 0; const left = Math.max(0, LR.cfg.devDay - LR.today); return LR.earn + Math.min(left, lrRate() * Math.max(0, (Date.now() - LRat) / 1000)); };
+function tickLR() { const b = $('nh_lr_big'); if (b && LR) b.textContent = lrNow().toFixed(6); const p = $('nh_lr_bar'); if (p && LR) p.style.width = Math.min(100, (lrNow() / LR.cfg.minPay) * 100) + '%'; }
+async function lrCollect() {
+  if (LRbusy) return; const w = walletOf(); if (!w) { LRmsg = 'Open a wallet that has a seed phrase in Starsky, then collect.'; drawLight(); return; }
+  LRbusy = true; LRmsg = 'Checking…'; drawLight();
+  try {
+    const post = async (b: any) => (await (await fetch(pbase() + '/api/public/nodes/lreward', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(b) })).json());
+    const ch = await post({ op: 'challenge', id: L.id, address: w.classic }); if (!ch.ok) throw new Error(ch.error || 'Collecting could not start.');
+    LRmsg = 'Signing with your wallet…'; drawLight();
+    const kw = xrpl.Wallet.fromSeed(w.seed); if (kw.classicAddress !== w.classic) throw new Error("This wallet's key does not match its address.");
+    const hx = Array.from(new TextEncoder().encode(ch.message)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    LRmsg = 'Sending your LUMA…'; drawLight();
+    const r = await post({ op: 'collect', id: ch.id, publicKey: kw.publicKey, signature: sign(hx, kw.privateKey) }); if (!r.ok) throw new Error(r.error || 'The collect was not accepted.');
+    LRmsg = r.pending ? (r.note || 'Saved, it will be paid automatically.') : `Collected ${fm(r.amount, 4)} LUMA. It is in your wallet.`; toast(r.pending ? 'Reward saved, paying shortly' : 'Light node reward collected', false); try { ctx.rerender(); } catch { /* page refresh not needed */ }
+  } catch (e: any) { LRmsg = String(e?.message || e); }
+  LRbusy = false; await loadLR(); drawLight(); setTimeout(() => { LRmsg = ''; if (mounted && tab === 'light') drawLight(); }, 9000);
+}
+function lightTab() {
+  return `<div class="nhg"><div class="card s12 nhlh"><div class="k">What is a light node?</div>
+    <div class="nhflow"><div class="st"><span class="dot"></span><b>1 · Asks</b><p>Every few seconds your device asks the network for the newest ledger.</p></div><i></i>
+    <div class="st"><span class="dot"></span><b>2 · Checks</b><p>It recomputes the ledger's fingerprint (hash) itself and checks that it links to the one before. Rewriting history would make the check fail.</p></div><i></i>
+    <div class="st"><span class="dot"></span><b>3 · Earns</b><p>Every minute it really verifies new ledgers it earns a little LUMA. You collect it with your wallet.</p></div></div>
+    <div class="mut" style="font-size:.8rem" id="nh_lr_rules"></div></div></div>
+  <div class="nhg"><div class="card s5" id="nh_lr_card"></div><div class="card s7"><div class="row" style="justify-content:space-between"><div class="k">Transactions your node verified</div><span class="mut" style="font-size:.76rem" id="nh_lr_txn"></span></div><div class="nhfeed" id="nh_lr_feed" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">Earned per day</div><div id="nh_lr_days"></div></div><div class="card s6"><div class="k">Reward payments</div><div id="nh_lr_pays" style="margin-top:.3rem"></div></div></div>`;
+}
+function drawLight() {
+  if (tab !== 'light' || !mounted) return; const d = LR, cfg = d && d.cfg, a = acct();
+  const rl = $('nh_lr_rules'); if (rl) rl.innerHTML = cfg ? `Rewards: <b>${fm(cfg.perHour, 3)} LUMA per hour</b> of verified time, up to ${fm(cfg.devDay, 2)} LUMA a day per device, paid once you have ${fm(cfg.minPay, 2)} LUMA. A light node does not validate or hold funds, so the reward is for time spent checking, not per transaction. Limits per wallet, per network and per day apply, so the pool stays fair.` : 'Loading the reward rules…';
+  const card = $('nh_lr_card'); if (card) {
+    const can = !!d && d.earn >= (cfg ? cfg.minPay : 1) && !LRbusy;
+    card.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center"><div class="k">Your light node rewards</div>${L.on ? pill(lrRate() ? 'Earning' : 'Waiting', lrRate() ? 'ok' : 'warn', true) : pill('Off', 'mut')}</div>
+      <div class="nhbig mono" style="font-size:2.1rem;margin:.3rem 0" id="nh_lr_big">${lrNow().toFixed(6)}</div><div class="mut" style="font-size:.8rem;margin-bottom:.5rem">LUMA ready to collect</div>
+      <div class="nhmeter"><div id="nh_lr_bar" style="width:${cfg ? Math.min(100, (lrNow() / cfg.minPay) * 100) : 0}%"></div></div><div class="mut" style="font-size:.74rem;margin:.25rem 0 .7rem">${cfg ? `Collect from ${fm(cfg.minPay, 2)} LUMA` : ''}</div>
+      <div class="dxkv"><span class="mut">Today</span><b>${d ? fm(d.today, 4) : '–'}${cfg ? ' / ' + fm(cfg.devDay, 2) : ''} LUMA</b></div><div class="dxkv"><span class="mut">Earned in total</span><b>${d ? fm(d.life, 4) : '–'} LUMA</b></div><div class="dxkv"><span class="mut">Paid to</span><b class="mono">${a ? esc(short(a)) : 'no wallet open'}</b></div>
+      ${L.on ? `<button class="pri acc" style="width:100%;margin-top:.7rem" ${can ? '' : 'disabled'} onclick="window.nh.collect()">${LRbusy ? 'Collecting…' : 'Collect rewards'}</button>` : `<button class="pri acc" style="width:100%;margin-top:.7rem" onclick="window.nh.toggle()">Turn on the light node to earn</button>`}
+      <div class="mut" style="font-size:.78rem;margin-top:.5rem;min-height:1.1rem">${esc(LRmsg || (LRerr && !d ? 'Rewards are not reachable right now: ' + LRerr : '') || (!a ? 'Open a wallet so rewards have somewhere to go.' : ''))}</div>`;
+  }
+  const tx = $('nh_lr_txn'); if (tx) tx.textContent = `${fm(E.okTx + E.failed)} seen this session`;
+  const fd = $('nh_lr_feed'); if (fd) fd.innerHTML = E.feed.length ? E.feed.slice(0, 30).map(x => `<div class="nhrow"><div class="ic">${icon(x.type)}</div><div style="min-width:0;flex:1"><b>${esc(typeLabel(x.type))}</b> ${x.amt ? `<span class="mut">${esc(x.amt)}</span>` : ''}<div class="mut mono" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(short(x.from))}${x.to ? ' → ' + esc(short(x.to)) : ''}</div></div><div style="text-align:right;font-size:.72rem"><span style="color:${x.res && x.res !== 'tesSUCCESS' ? '#ff453a' : '#00ff8c'}">${x.res && x.res !== 'tesSUCCESS' ? esc(x.res) : '✓ verified'}</span><div class="mut">ledger #${fm(x.seq)}</div></div></div>`).join('') : `<div class="mut" style="font-size:.84rem;padding:.8rem 0">${L.on ? 'Waiting for transactions in the next ledgers…' : 'Turn on the light node to watch and verify transactions live.'}</div>`;
+  const dy = $('nh_lr_days'); if (dy) dy.innerHTML = d && d.hist.length ? bars(d.hist.map(x => x.v), { h: 100, labels: d.hist.map(x => x.d), unit: ' LUMA', color: '#00ff8c' }) : '<div class="mut" style="font-size:.84rem;padding:.8rem 0">Your daily earnings appear here once the node has verified for a minute.</div>';
+  const py = $('nh_lr_pays'); if (py) py.innerHTML = d && d.pays.length ? d.pays.map(x => `<div class="nhrow"><div class="ic">↗</div><div style="flex:1;min-width:0"><b>${fm(x.amount, 4)} LUMA</b> <span class="mut">${new Date(x.t).toLocaleString()}</span><div class="mut mono" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.tx ? esc(x.tx) : x.state === 'pending' ? 'sending…' : esc(x.state)}</div></div>${pill(x.state === 'paid' ? 'paid' : x.state, x.state === 'paid' ? 'ok' : x.state === 'failed' ? 'crit' : 'warn')}</div>`).join('') : '<div class="mut" style="font-size:.84rem;padding:.8rem 0">No payments yet. Collected rewards show here with their transaction.</div>';
+}
+
+
+// hero strip: everything this device has earned, with a one-tap collect to the connected wallet
+function mineEarned(): number { let t = 0; for (const m of MINE) { const v: any = MV[m.id]; if (v && v.reward) t += Number(v.reward.earnedDrops || 0) / 1e6; } return t; }
+function heroRw() {
+  const e = $('nh_hero_rw'); if (!e) return; const a = acct(), now = LR ? lrNow() : 0, min = LR ? LR.cfg.minPay : 0.05, can = !!LR && LR.earn >= min && !!a && !LRbusy;
+  const key = [now.toFixed(4), can, LRbusy, !!a, L.on, mineEarned().toFixed(2)].join('|'); if (e.dataset.k === key) return; e.dataset.k = key;
+  e.innerHTML = `<div><div class="mut" style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase">Light node rewards</div><div class="mono" style="font-size:1.15rem;font-weight:700">${now.toFixed(4)} <small class="mut">LUMA</small></div></div><button class="pri acc" ${can ? '' : 'disabled'} onclick="window.nh.collect()" title="${a ? 'Paid to your connected wallet' : 'Open a wallet first'}">${LRbusy ? 'Collecting…' : 'Collect'}</button>${mineEarned() > 0 ? `<div class="mut" style="font-size:.74rem;flex-basis:100%">Partial nodes earned ${fm(mineEarned(), 4)} LUMA, paid automatically</div>` : ''}`;
+}
+// ───────────────────────── animated live network map ─────────────────────────
+// One canvas: validators on the inner ring, partial nodes in the middle, light nodes orbiting outside, you highlighted. Every new ledger sends a pulse out from the centre,
+// and every transaction in it flies in from a node as a particle. Click a validator or partial node to open its details. Reduced motion gets a calm still picture.
+interface MN { id: string; name: string; tier: string; col: string; on: boolean; ring: number; ang: number; me?: boolean; x: number; y: number }
+interface Pt { from: MN; t0: number; col: string; ty: string }
+const MAP = { raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number; col: string }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0 };
+const TCOL = (ty: string) => /Payment/.test(ty) ? '#00ff8c' : /Offer|AMM/.test(ty) ? '#4f7cff' : /NFT/.test(ty) ? '#b06cff' : /Trust|Escrow|Check/.test(ty) ? '#ffb020' : '#9aa3b2';
+const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
+function mapCard() {
+  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live network map</div><div class="nhleg" id="nh_mleg"></div></div>
+    <canvas id="nh_map" class="nhmap" aria-label="Animated map of the LUMA nodes. Dots are nodes, moving points are transactions."></canvas><div class="mut" style="font-size:.74rem">Pulses are new ledgers. Moving points are transactions travelling to be confirmed. Tap a node for details.</div></div></div>`;
+}
+function mapSync() {
+  const d = DIR && DIR.nodes ? DIR.nodes : [], light = OVER && OVER.light ? Number(OVER.light.online) || 0 : 0, me = L.on;
+  const sig = d.map(n => n.id + (n.online ? 1 : 0)).join(',') + '|' + light + '|' + me; if (sig === MAP.sig) return; MAP.sig = sig;
+  const old = new Map(MAP.nodes.map(n => [n.id, n])), out: MN[] = [];
+  const add = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, i: number, n: number, me = false) => { const o = old.get(id); out.push({ id, name, tier, col, on, ring, ang: o ? o.ang : (i / Math.max(1, n)) * Math.PI * 2 + ring * 0.7, me, x: o ? o.x : 0, y: o ? o.y : 0 }); };
+  const vals = d.filter(n => n.tier === 'validator'), parts = d.filter(n => n.tier === 'partial');
+  vals.forEach((n, i) => add(n.id, n.name, 'validator', '#ffb020', n.online, 0, i, vals.length)); parts.forEach((n, i) => add(n.id, n.name, 'partial', '#4f7cff', n.online, 1, i, parts.length));
+  const nl = Math.min(70, Math.max(0, light - (me ? 1 : 0))); for (let i = 0; i < nl; i++) add('l' + i, 'Light node', 'light', '#00ff8c', true, 2, i, nl);
+  if (me) add('me', L.name || 'Your device', 'light', '#ffffff', true, 2, 0, 1, true);
+  MAP.nodes = out;
+}
+function mapSpawn() {
+  const seq = E.last; if (!seq || seq === MAP.lastSeq) return; const first = !MAP.lastSeq; MAP.lastSeq = seq; MAP.ledgers++; if (first) return;
+  MAP.pulses.push({ t0: performance.now(), col: '#4f7cff' }); if (MAP.pulses.length > 6) MAP.pulses.shift();
+  const txs = E.feed.filter(x => x.seq === seq).slice(0, 14), pool = MAP.nodes.filter(n => n.on); if (!pool.length) return;
+  txs.forEach((x, i) => { const from = pool[Math.floor(Math.random() * pool.length)]; MAP.pts.push({ from, t0: performance.now() + i * 90, col: TCOL(x.type), ty: x.type }); }); if (MAP.pts.length > 80) MAP.pts.splice(0, MAP.pts.length - 80);
+}
+function mapFrame(tm: number) {
+  const cv = $('nh_map') as HTMLCanvasElement | null; if (!cv || !mounted || (tab !== 'over' && tab !== 'net')) { MAP.raf = 0; return; }
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 600, h = Math.round(Math.min(400, Math.max(260, w * 0.5)));
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+  const g = cv.getContext('2d'); if (!g) { MAP.raf = 0; return; } g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  mapSync(); mapSpawn();
+  const cx = w / 2, cy = h / 2, R = [Math.min(w, h * 1.6) * 0.17, Math.min(w, h * 1.6) * 0.29, Math.min(w, h * 1.6) * 0.37], still = reduced(), sy = h / Math.min(w, h * 1.6) > 0.7 ? 0.62 : 0.78;
+  g.lineWidth = 1; R.forEach(r => { g.strokeStyle = 'rgba(120,140,180,.14)'; g.beginPath(); g.ellipse(cx, cy, r, r * sy, 0, 0, 7); g.stroke(); });
+  for (const n of MAP.nodes) { if (!still) n.ang += [0.0012, 0.0008, -0.0005][n.ring] * (n.ring === 2 && !n.me ? 1 : 1); const r = R[n.ring]; n.x = cx + Math.cos(n.ang) * r; n.y = cy + Math.sin(n.ang) * r * sy; }
+  // links from the centre to the node rings: only validators and partial nodes are linked
+  for (const n of MAP.nodes) if (n.ring < 2) { g.strokeStyle = n.on ? 'rgba(120,160,255,.16)' : 'rgba(255,69,58,.08)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(n.x, n.y); g.stroke(); }
+  // ledger pulses
+  MAP.pulses = MAP.pulses.filter(p => tm - p.t0 < 2400); for (const p of MAP.pulses) { const k = (tm - p.t0) / 2400; g.strokeStyle = `rgba(79,124,255,${(1 - k) * 0.5})`; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, R[2] * 1.05 * k, R[2] * 1.05 * k * sy, 0, 0, 7); g.stroke(); }
+  // centre hub
+  const hp = 1 + 0.06 * Math.sin(tm / 420); const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 26 * hp); gr.addColorStop(0, 'rgba(120,160,255,.95)'); gr.addColorStop(1, 'rgba(79,124,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 26 * hp, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.fillStyle = 'rgba(200,210,230,.8)'; g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(E.last ? 'ledger #' + fm(E.last) : 'LUMA', cx, cy + 30);
+  // nodes
+  let hover: MN | null = null, best = 16; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < best) { best = dd; hover = n; } }
+  for (const n of MAP.nodes) { const rr = n.me ? 6 : n.ring === 0 ? 6.5 : n.ring === 1 ? 5 : 2.6, pulse = n.on && !still ? 1 + 0.18 * Math.sin(tm / 500 + n.ang * 3) : 1;
+    g.fillStyle = n.on ? n.col : '#ff453a'; g.globalAlpha = n.on ? 1 : 0.55; g.shadowColor = n.col; g.shadowBlur = n.on ? (n.ring < 2 || n.me ? 12 : 5) : 0; g.beginPath(); g.arc(n.x, n.y, rr * pulse, 0, 7); g.fill(); g.shadowBlur = 0; g.globalAlpha = 1;
+    if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.x, n.y, rr + 5 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.fillText('You', n.x, n.y - 14); } }
+  // transaction particles: node -> centre
+  MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1300); for (const p of MAP.pts) { const k = Math.max(0, (tm - p.t0) / 1300); if (k <= 0) continue; const e = k * k * (3 - 2 * k), x = p.from.x + (cx - p.from.x) * e, y = p.from.y + (cy - p.from.y) * e;
+    g.strokeStyle = p.col; g.globalAlpha = 0.35 * (1 - k); g.lineWidth = 2; g.beginPath(); g.moveTo(p.from.x + (cx - p.from.x) * Math.max(0, e - 0.12), p.from.y + (cy - p.from.y) * Math.max(0, e - 0.12)); g.lineTo(x, y); g.stroke();
+    g.globalAlpha = 1; g.fillStyle = p.col; g.shadowColor = p.col; g.shadowBlur = 10; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); g.shadowBlur = 0; }
+  if (hover) { const t1 = hover.me ? 'You · light node' : hover.name, t2 = hover.tier === 'light' ? 'light node' : hover.tier + (hover.on ? ' · online' : ' · offline'); g.font = '600 12px system-ui,sans-serif'; const tw = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 16, bx = Math.min(w - tw - 4, Math.max(4, hover.x - tw / 2)), by = hover.y > 60 ? hover.y - 46 : hover.y + 14;
+    g.fillStyle = 'rgba(14,18,28,.92)'; g.strokeStyle = 'rgba(120,140,180,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(bx, by, tw, 34, 8); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(t1, bx + 8, by + 14); g.fillStyle = 'rgba(200,210,230,.75)'; g.font = '11px system-ui,sans-serif'; g.fillText(t2, bx + 8, by + 28); g.textAlign = 'center'; cv.style.cursor = hover.ring < 2 ? 'pointer' : 'default'; } else cv.style.cursor = 'default';
+  const lg = $('nh_mleg'); if (lg && MAP.shown !== MAP.ledgers + MAP.nodes.length) { MAP.shown = MAP.ledgers + MAP.nodes.length; const c = (t: string) => MAP.nodes.filter(n => n.tier === t && !n.me).length, lo = OVER && OVER.light ? OVER.light.online : 0; lg.innerHTML = `<span><i style="background:#ffb020"></i>Validators ${c('validator')}</span><span><i style="background:#4f7cff"></i>Partial ${c('partial')}</span><span><i style="background:#00ff8c"></i>Light ${fm(lo)}</span>${L.on ? '<span><i style="background:#fff"></i>You</span>' : ''}`; }
+  MAP.raf = requestAnimationFrame(mapFrame);
+}
+function startMap() {
+  const cv = $('nh_map') as HTMLCanvasElement | null; if (!cv) return;
+  if (!(cv as any)._wired) { (cv as any)._wired = 1;
+    const pos = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); MAP.mx = e.clientX - r.left; MAP.my = e.clientY - r.top; };
+    cv.addEventListener('pointermove', pos); cv.addEventListener('pointerleave', () => { MAP.mx = MAP.my = -1; });
+    cv.addEventListener('pointerdown', e => { pos(e); let b: MN | null = null, bd = 18; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < bd) { bd = dd; b = n; } } if (b && b.ring < 2) openNode(b.id); }); }
+  if (!DIR && !dirAt) void loadDir().then(() => { MAP.sig = ''; });
+  MAP.shown = -1; if (!MAP.raf) MAP.raf = requestAnimationFrame(mapFrame);
+}
+
 const STAGES: [string, string][] = [['started', 'Installer started'], ['docker-install', 'Installing Docker'], ['docker-start', 'Starting Docker'], ['docker-ready', 'Docker is running'], ['image-download', 'Downloading the node'], ['image-load', 'Loading the node'], ['node-start', 'Starting the node'], ['running', 'Running in the background']];
 function stageTracker(v: any): string {
   const cur = v && v.stage ? v.stage.s : '', idx = STAGES.findIndex(x => x[0] === cur), failed = cur === 'failed', on = v && v.online;
@@ -441,7 +589,8 @@ const myAddr = () => { try { const a = ctx.account(); return a ? ctx.show(a) : '
 const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /* no toast available */ } };
 (window as any).nh = {
   _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
-  tab(k: 'over' | 'net' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
+  tab(k: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
+  collect() { void lrCollect(); },
   toggle() {
     const nm = $('nh_nm'); if (nm) L.name = String(nm.value || '').trim().slice(0, 30);
     L.on = !L.on; if (L.on) { if (!L.first) L.first = Date.now(); L.kind = kindOf(); } saveL();
