@@ -26,7 +26,7 @@ if (!L.id) { L.id = rid(); L.first = Date.now(); }
 const saveL = () => sv(LK, L);
 
 const E = { ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
-let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
+let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
 const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
 const pbase = () => RunNode.panelBase(which());
 const nodeIsOn = () => L.on;
@@ -189,6 +189,18 @@ const CSS = `
 #nh .nhnode{border-left:3px solid #00ff8c;background:linear-gradient(120deg,rgba(0,255,140,.05),transparent 40%),var(--card)}
 #nh .nhtag{display:inline-block;font-size:.68rem;font-weight:800;letter-spacing:.04em;padding:.1rem .55rem;border-radius:2rem;background:rgba(79,124,255,.18);color:#9db6ff;vertical-align:middle;margin-left:.3rem}
 #nh .nhadv{border:1px dashed var(--line);border-radius:.8rem;padding:.5rem .8rem;margin:.4rem 0}#nh .nhadv summary{cursor:pointer;font-weight:700;font-size:.84rem}
+#nh .nhseg{display:inline-flex;border:1px solid var(--line);border-radius:2rem;overflow:hidden}#nh .nhseg button{border:0;background:transparent;color:var(--mut);padding:.4rem .8rem;font-weight:700;font-size:.8rem}#nh .nhseg button.on{background:var(--grad);color:#fff}
+#nh .nhchip{border-radius:2rem;padding:.35rem .8rem;border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--mut);font-weight:700;font-size:.8rem}#nh .nhchip.on{background:rgba(155,92,255,.22);color:#fff;border-color:rgba(155,92,255,.6)}#nh .nhchip b{margin-left:.2rem;color:#fff}
+#nh .nhcards{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
+#nh .nhnc{display:flex;flex-direction:column;gap:.35rem;text-align:left;padding:.9rem;border-radius:1.1rem;border:1px solid var(--line);border-top:3px solid var(--c,#00ff8c);background:linear-gradient(160deg,rgba(255,255,255,.04),transparent 60%),var(--card);color:inherit;cursor:pointer;transition:transform .15s,border-color .15s}#nh .nhnc:hover{transform:translateY(-2px);border-color:rgba(155,92,255,.5)}
+#nh .nhname{font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#nh .nhdot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;box-shadow:0 0 8px currentColor;flex:none}
+#nh .nhspark{margin:.2rem 0}#nh .nhkv{display:flex;justify-content:space-between;gap:.4rem}#nh .nhkv span{display:flex;flex-direction:column}#nh .nhkv i{font-style:normal;font-size:.66rem;color:var(--mut);text-transform:none}#nh .nhkv b{font-size:.92rem}
+#nh .nhlist tbody tr:hover{background:rgba(155,92,255,.08)}
+#nh .nhskel{height:6rem;border-radius:1rem;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));background-size:200% 100%;animation:nhsk 1.4s infinite;margin:.5rem 0}@keyframes nhsk{to{background-position:-200% 0}}
+#nh .nhdrawer{position:fixed;inset:0;z-index:60;display:flex;justify-content:flex-end;background:rgba(5,3,15,.72);backdrop-filter:blur(6px);animation:nhfade .2s}
+#nh .nhpanel{width:min(46rem,100%);height:100%;overflow:auto;padding:1.2rem;background:linear-gradient(180deg,rgba(155,92,255,.12),transparent 14rem),#120e26;border-left:1px solid var(--line);animation:nhslide .25s;-webkit-overflow-scrolling:touch}
+@keyframes nhfade{from{opacity:0}}@keyframes nhslide{from{transform:translateX(2rem);opacity:0}}
+@media(prefers-reduced-motion:reduce){#nh .nhdrawer,#nh .nhpanel{animation:none}}
 #nh .nhstep{display:flex;gap:.8rem;margin:.7rem 0}#nh .nhstep b.n{flex:none;width:1.7rem;height:1.7rem;border-radius:50%;background:var(--grad);display:grid;place-items:center;font-size:.8rem}
 #nh .nhtier{border-radius:1.2rem;padding:1.1rem;border:1px solid var(--line);background:var(--card)}
 #nh .nhtier.free{border-color:rgba(0,255,140,.4);background:linear-gradient(160deg,rgba(0,255,140,.08),var(--card))}
@@ -207,9 +219,9 @@ export function mount() {
   ensureCss(); mounted = true; lastRenderSeq = -1; draw();
   if (!E.running) { E.running = true; E.since = E.since || Date.now(); void step().then(() => { if (mounted) paintLive(); sched(); }); if (L.on) { clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; } }
   void loadOver().then(() => mounted && drawOver());
-  clearInterval(tickT); tickT = setInterval(() => { if (!$('nh')) { unmount(); return; } if (Date.now() - overAt > 20000) void loadOver().then(() => mounted && drawOver()); if (tab === 'mine' || (tab === 'run' && PN)) void refreshMine(); paintAge(); }, 1000) as any;
+  clearInterval(tickT); tickT = setInterval(() => { if (!$('nh')) { unmount(); return; } if (Date.now() - overAt > 20000) void loadOver().then(() => mounted && drawOver()); if (tab === 'net' && Date.now() - dirAt > 15000) void loadDir(); if (tab === 'mine' || (tab === 'run' && PN)) void refreshMine(); paintAge(); }, 1000) as any;
 }
-export function unmount() { mounted = false; clearInterval(tickT); if (!L.on) engineStop(); RunNode.unmount(); }
+export function unmount() { document.getElementById('nh_dr')?.remove(); mounted = false; clearInterval(tickT); if (!L.on) engineStop(); RunNode.unmount(); }
 function health() { const s = stats(); const col = s.score >= 80 ? '#00ff8c' : s.score >= 50 ? '#ffb020' : '#ff453a'; return { s, col }; }
 function draw() {
   const e = $('nh'); if (!e) return; const { s, col } = health(), last = s.last;
@@ -220,7 +232,7 @@ function draw() {
       <div id="nh_hero_stats" class="row" style="gap:1.4rem;flex-wrap:wrap"></div></div>
     <div style="position:relative;display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;min-width:12rem"><div class="row" style="gap:.7rem;align-items:center"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</div></div></div>
     <div class="mut" style="font-size:.74rem;max-width:15rem">Turn it on to check every ledger and be counted as a node. Free, no account.</div></div></div>
-  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
+  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['net', 'Network nodes'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
   <div id="nh_body"></div>`;
   body(); paintLive();
 }
@@ -228,7 +240,7 @@ function body() {
   const b = $('nh_body'); if (!b) return;
   if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab(); RunNodeMountSoon(); return; }
   RunNodeUnmountOnce();
-  b.innerHTML = tab === 'over' ? overTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); paintLive();
+  b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } paintLive();
 }
 let rnOn = false; const RunNodeUnmountOnce = () => { if (rnOn) { rnOn = false; RunNode.unmount(); } }; const RunNodeMountSoon = () => setTimeout(() => { if ($('rn') && !rnOn) { rnOn = true; RunNode.mount(); } }, 30);
 
@@ -297,6 +309,48 @@ function drawAna() {
   if (a4) a4.innerHTML = acc.length ? acc.map(([a, n]) => `<div style="margin:.45rem 0"><div class="row" style="justify-content:space-between;font-size:.8rem"><span class="mono">${esc(short(ctx.show ? ctx.show(a) : a, 8, 5))}</span><b>${fm(n)} tx</b></div><div style="height:.35rem;border-radius:1rem;background:rgba(255,255,255,.07)"><div style="height:100%;border-radius:1rem;width:${(n / mx) * 100}%;background:var(--grad)"></div></div></div>`).join('') : '<div class="mut" style="font-size:.85rem">Waiting for transactions…</div>';
   const buckets = new Array(10).fill(0); for (const c of s.closes) buckets[Math.min(9, Math.floor(c / 1))]++; const a5 = $('nh_a5'); if (a5) a5.innerHTML = bars(buckets, { h: 90, color: '#9b5cff', labels: buckets.map((_, i) => `${i}–${i + 1} s`), unit: ' ledgers' }); const a5n = $('nh_a5n'); if (a5n) a5n.textContent = s.closes.length ? `Most ledgers close in ${fm(s.avgClose, 1)} s on average (bars are 1-second buckets, 0 to 10 s).` : 'Collecting…';
   const a6 = $('nh_a6'); if (a6) a6.innerHTML = E.ring.slice(-12).reverse().map(x => `<tr><td>#${fm(x.seq)}</td><td>${esc(new Date(x.close * 1000).toLocaleTimeString())}</td><td class="r">${fm(x.ntx)}</td><td class="r">${fm(x.fee, 6)}</td><td class="mono" style="font-size:.72rem">${esc(short(x.hash, 8, 6))}</td><td>${x.ok ? '<b class="up">✓ passed</b>' : '<b class="dn">✗ failed</b>'}</td></tr>`).join('');
+}
+
+
+// ----- Network nodes tab: every live partial / validator node on the network, grid or list, click for details -----
+interface DNode { id: string; name: string; tier: string; role: string; online: boolean; lastSeen: number; state: string; peers: number | null; ledger: number | null; ledgerAge: number | null; uptime: number | null; load: number | null; io: number | null; version: string; uptime24: number | null; since: number; earnedDrops: string; txs: number; peerSpark: number[]; ledgerSpark: number[]; day: number[] }
+let DIR: { nodes: DNode[]; total: number; online: number; light: any } | null = null, dirAt = 0, dirErr = '', NV: 'grid' | 'list' = (ls('starsky.nodes.view', 'grid') === 'list' ? 'list' : 'grid'), NF = { tier: 'all', q: '', sort: 'online', only: true }, SEL = '';
+async function loadDir() { try { DIR = await panel('/api/public/nodes?view=list'); dirErr = ''; } catch (e: any) { dirErr = String(e?.message || e); } dirAt = Date.now(); if (tab === 'net') drawNet(); }
+const sparkS = (v: number[], c = '#4f7cff', h = 34) => v && v.length > 1 ? line(v, { h, color: c }) : '<div class="mut" style="font-size:.72rem;height:' + h + 'px">no data yet</div>';
+const stCol = (n: DNode) => !n.online ? '#ff453a' : ['full', 'proposing', 'validating'].includes(n.state) ? '#00ff8c' : '#ffb020';
+const stTxt = (n: DNode) => !n.online ? 'offline' : ['full', 'proposing', 'validating'].includes(n.state) ? 'synced' : (n.state || 'syncing');
+const tierTxt = (t: string) => t === 'validator' ? 'validator' : t === 'partial' ? 'partial' : t;
+function netTab() {
+  return `<div class="nhg" id="nh_nsum"></div>
+  <div class="card s12" style="grid-column:span 12"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between"><div class="row" style="gap:.4rem;flex-wrap:wrap" id="nh_nchips"></div><div class="row" style="gap:.5rem;flex-wrap:wrap;align-items:center"><input id="nh_nq" placeholder="Search nodes" style="width:11rem" oninput="window.nh.nfilter('q',this.value)"><select id="nh_ns" style="width:auto" onchange="window.nh.nfilter('sort',this.value)"><option value="online">Online first</option><option value="ledger">Newest ledger</option><option value="peers">Most peers</option><option value="uptime">Best uptime</option><option value="earned">Most earned</option><option value="name">Name</option></select><div class="nhseg"><button id="nh_vg" onclick="window.nh.nview('grid')" aria-label="Grid view">▦ Grid</button><button id="nh_vl" onclick="window.nh.nview('list')" aria-label="List view">☰ List</button></div></div></div>
+  <div id="nh_nbody" style="margin-top:.9rem"></div></div>`;
+}
+function ndSort(a: DNode, b: DNode) { const k = NF.sort; const n = (x: number | null) => (x == null ? -1 : x); return k === 'name' ? a.name.localeCompare(b.name) : k === 'ledger' ? n(b.ledger) - n(a.ledger) : k === 'peers' ? n(b.peers) - n(a.peers) : k === 'uptime' ? n(b.uptime24) - n(a.uptime24) : k === 'earned' ? Number(b.earnedDrops) - Number(a.earnedDrops) : (Number(b.online) - Number(a.online)) || a.name.localeCompare(b.name); }
+function drawNet() {
+  const body = $('nh_nbody'); if (!body) return; const sum = $('nh_nsum'), ch = $('nh_nchips'), d = DIR;
+  const vg = $('nh_vg'), vl = $('nh_vl'); if (vg) vg.className = NV === 'grid' ? 'on' : ''; if (vl) vl.className = NV === 'list' ? 'on' : '';
+  if (!d) { body.innerHTML = dirErr ? `<div class="mut" style="padding:1rem">${esc(dirErr)}</div>` : '<div class="nhskel"></div><div class="nhskel"></div><div class="nhskel"></div>'; return; }
+  const part = d.nodes.filter(x => x.tier === 'partial'), val = d.nodes.filter(x => x.tier !== 'partial'), pOn = part.filter(x => x.online).length, vOn = val.filter(x => x.online).length, ledgers = d.nodes.filter(x => x.online && x.ledger != null).map(x => x.ledger as number), top = ledgers.length ? Math.max(...ledgers) : null;
+  if (sum) sum.innerHTML = [['Partial nodes online', `${fm(pOn)}<small class="mut"> / ${fm(part.length)}</small>`, 'free, paid per transaction'], ['Validator nodes online', `${fm(vOn)}<small class="mut"> / ${fm(val.length)}</small>`, 'consensus nodes'], ['Light nodes online', fm(d.light ? d.light.online : 0), d.light ? fm(d.light.total) + ' devices this week' : ''], ['Highest ledger', top != null ? '#' + fm(top) : '–', 'reported by nodes']].map(([k, v, sub]) => `<div class="s3 tile kvt"><div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.76rem">${sub}</div></div>`).join('');
+  const chip = (k: string, t: string, n: number) => `<button class="nhchip ${NF.tier === k ? 'on' : ''}" onclick="window.nh.nfilter('tier','${k}')">${t} <b>${n}</b></button>`;
+  if (ch) ch.innerHTML = chip('all', 'All', d.nodes.length) + chip('partial', 'Partial', part.length) + chip('validator', 'Validators', val.length) + `<button class="nhchip ${NF.only ? 'on' : ''}" onclick="window.nh.nfilter('only',${NF.only ? 'false' : 'true'})">● Live only</button>`;
+  const q = NF.q.trim().toLowerCase(); const list = d.nodes.filter(x => (NF.tier === 'all' || (NF.tier === 'partial' ? x.tier === 'partial' : x.tier !== 'partial')) && (!NF.only || x.online) && (!q || x.name.toLowerCase().includes(q) || x.id.includes(q))).sort(ndSort);
+  if (!list.length) { body.innerHTML = `<div class="mut" style="padding:1.4rem;text-align:center;font-size:.9rem">${d.nodes.length ? 'No nodes match this filter.' + (NF.only ? ' Switch off <b>Live only</b> to see offline nodes too.' : '') : 'No free or validator nodes have joined yet. Be the first: <a href="#" onclick="window.nh.tab(\'run\');return false">Run a node</a>.'}</div>`; return; }
+  const nodeTop = top;
+  if (NV === 'grid') body.innerHTML = `<div class="nhcards">${list.map(x => { const lag = nodeTop != null && x.ledger != null ? Math.max(0, nodeTop - x.ledger) : null; return `<button class="nhnc" onclick="window.nh.open('${x.id}')" style="--c:${stCol(x)}"><div class="row" style="justify-content:space-between;align-items:center;gap:.4rem"><b class="nhname">${esc(x.name)}</b><span class="nhdot" style="background:${stCol(x)}"></span></div><div class="mut" style="font-size:.72rem;text-align:left">${esc(tierTxt(x.tier))} node · ${esc(stTxt(x))}</div><div class="nhspark">${sparkS(x.peerSpark)}</div><div class="nhkv"><span><i>Ledger</i><b>${x.ledger != null ? '#' + fm(x.ledger) : '–'}</b></span><span><i>Peers</i><b>${x.peers != null ? fm(x.peers) : '–'}</b></span><span><i>Uptime</i><b>${x.uptime24 != null ? x.uptime24 + '%' : '–'}</b></span></div>${lag != null && lag > 5 ? `<div class="mut" style="font-size:.7rem;text-align:left">${fm(lag)} ledgers behind</div>` : ''}</button>`; }).join('')}</div>`;
+  else body.innerHTML = `<div style="overflow:auto"><table class="dxt nhlist" style="width:100%;min-width:40rem"><thead><tr><th>Node</th><th>Type</th><th>Status</th><th class="r">Ledger</th><th class="r">Peers</th><th class="r">Uptime 24h</th><th>Running</th><th class="r">Earned</th><th>Trend</th></tr></thead><tbody>${list.map(x => `<tr onclick="window.nh.open('${x.id}')" style="cursor:pointer"><td><b>${esc(x.name)}</b></td><td>${esc(tierTxt(x.tier))}</td><td><span class="nhdot" style="background:${stCol(x)}"></span> ${esc(stTxt(x))}</td><td class="r mono">${x.ledger != null ? '#' + fm(x.ledger) : '–'}</td><td class="r">${x.peers != null ? fm(x.peers) : '–'}</td><td class="r">${x.uptime24 != null ? x.uptime24 + '%' : '–'}</td><td>${x.uptime ? dur(x.uptime) : '–'}</td><td class="r">${fm(Number(x.earnedDrops) / 1e6, 2)} LUMA</td><td style="width:7rem">${sparkS(x.peerSpark, '#4f7cff', 22)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function openNode(id: string) {
+  const x = DIR && DIR.nodes.find(n => n.id === id); if (!x) return; SEL = id; const ledgers = DIR!.nodes.filter(n => n.online && n.ledger != null).map(n => n.ledger as number), top = ledgers.length ? Math.max(...ledgers) : null, lag = top != null && x.ledger != null ? Math.max(0, top - x.ledger) : null;
+  const rank = [...DIR!.nodes].sort((a, b) => Number(b.earnedDrops) - Number(a.earnedDrops)).findIndex(n => n.id === id) + 1;
+  const kv = (k: string, v: string, sub = '') => `<div class="tile"><div class="k">${k}</div><div class="big2" style="font-size:1.3rem">${v}</div><div class="mut" style="font-size:.74rem">${sub}</div></div>`;
+  const day = x.day.length ? x.day.map(b => `<i title="${Math.round(b * 100)}%" style="height:${6 + b * 38}px;background:${b > 0.98 ? '#34d399' : b > 0.5 ? '#fbbf24' : '#f87171'}"></i>`).join('') : '';
+  const html = `<div class="nhdrawer" onclick="if(event.target===this)window.nh.close()"><div class="nhpanel" role="dialog" aria-label="${esc(x.name)}"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:.6rem"><div><div class="nhbig" style="font-size:1.5rem">${esc(x.name)}</div><div class="mut" style="font-size:.78rem">${esc(tierTxt(x.tier))} node · ${esc(x.role)} · ID ${esc(x.id)}</div></div><button class="ghost" onclick="window.nh.close()" aria-label="Close">✕</button></div>
+    <div style="margin:.6rem 0">${pill(x.online ? (stTxt(x) === 'synced' ? 'Synced and working' : (stTxt(x) === 'syncing' ? 'Syncing' : 'Syncing (' + stTxt(x) + ')')) : 'Offline · last seen ' + (x.lastSeen ? dur((Date.now() - x.lastSeen) / 1000) + ' ago' : 'never'), !x.online ? 'crit' : stTxt(x) === 'synced' ? 'ok' : 'warn', x.online)}</div>
+    <div class="nhcards" style="grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))">${kv('Ledger', x.ledger != null ? '#' + fm(x.ledger) : '–', lag != null ? (lag <= 5 ? 'in step with the network' : fm(lag) + ' behind the highest') : '')}${kv('Ledger age', x.ledgerAge != null ? dur(x.ledgerAge) : '–', 'on the node')}${kv('Peers', x.peers != null ? fm(x.peers) : '–', 'connected')}${kv('Uptime 24h', x.uptime24 != null ? x.uptime24 + '%' : '–', 'from its own reports')}${kv('Running', x.uptime ? dur(x.uptime) : '–', 'since last restart')}${kv('Version', esc(String(x.version || '–').replace(/^.*?(\d)/, '$1')), 'node software')}${kv('Load', x.load != null ? fm(x.load, 2) : '–', 'load factor')}${kv('Disk', x.io != null ? x.io + ' ms' : '–', 'IO latency')}${kv('Earned', fm(Number(x.earnedDrops) / 1e6, 4) + ' LUMA', fm(x.txs) + ' transactions' + (rank && Number(x.earnedDrops) > 0 ? ' · #' + rank + ' earner' : ''))}${kv('Joined', x.since ? new Date(x.since).toLocaleDateString() : '–', 'first report')}</div>
+    <div class="nhcards" style="grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));margin-top:.8rem"><div class="tile"><div class="k">Peers over time</div>${sparkS(x.peerSpark, '#4f7cff', 70)}</div><div class="tile"><div class="k">Ledger progress</div>${sparkS(x.ledgerSpark, '#00ff8c', 70)}</div><div class="tile"><div class="k">Last 24 hours online</div><div class="nhmini" style="height:3rem">${day || '<span class="mut" style="font-size:.8rem">Collecting…</span>'}</div></div></div>
+    <p class="mut" style="font-size:.76rem;margin:.8rem 0 0">${x.tier === 'partial' ? 'A free partial node: it syncs recent history and serves its own RPC. It does not validate, and it is paid per transaction while it is online and synced.' : 'A validator node: it takes part in consensus and earns per transaction. Approved by the operator.'} Everything here comes from the node's own status reports; no addresses or keys are shown.</p></div></div>`;
+  const e = document.createElement('div'); e.id = 'nh_dr'; e.innerHTML = html; document.getElementById('nh_dr')?.remove(); (document.getElementById('nh') || document.body).appendChild(e);
 }
 
 // ----- My nodes tab -----
@@ -387,7 +441,7 @@ const myAddr = () => { try { const a = ctx.account(); return a ? ctx.show(a) : '
 const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /* no toast available */ } };
 (window as any).nh = {
   _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
-  tab(k: 'over' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
+  tab(k: 'over' | 'net' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
   toggle() {
     const nm = $('nh_nm'); if (nm) L.name = String(nm.value || '').trim().slice(0, 30);
     L.on = !L.on; if (L.on) { if (!L.first) L.first = Date.now(); L.kind = kindOf(); } saveL();
@@ -421,6 +475,10 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   },
   async setAddr(id: string) { const m = MINE.find(x => x.id === id); if (!m) return; const a = (prompt('Pay this node\'s rewards to (a LUMA address)', myAddr()) || '').trim(); if (!a) return;
     try { const r = await fetch(pbase() + '/api/public/nodes/address', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: m.id, key: m.key, address: a }) }); const j = await r.json().catch(() => ({})); if (!r.ok || j.ok === false) throw new Error(j.error || 'The control panel did not answer'); toast('Rewards for this node now go to ' + short(a, 6, 4)); void refreshMine(); } catch (e: any) { toast(String(e?.message || e), true); } },
+  nview(v: 'grid' | 'list') { NV = v; sv('starsky.nodes.view', v); drawNet(); },
+  nfilter(k: string, v: any) { (NF as any)[k] = v === 'true' ? true : v === 'false' ? false : v; drawNet(); },
+  open(id: string) { openNode(id); },
+  close() { document.getElementById('nh_dr')?.remove(); },
   rename(id: string) { const m = MINE.find(x => x.id === id); if (!m) return; const n = (prompt('Name for this node', m.name) || '').trim().slice(0, 60); if (!n) return; m.name = n; sv(MK, MINE); drawMine(); },
   rm(id: string) { if (!confirm('Remove this node from this device? The node itself keeps running; you can add it again with its pairing code.')) return; MINE = MINE.filter(m => m.id !== id); sv(MK, MINE); delete MV[id]; drawMine(); },
 };
