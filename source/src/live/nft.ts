@@ -280,6 +280,7 @@ async function xindex(force: boolean) {
     for (const it of items) { if (!mineIds.has(it.id)) { const sl = offers.find(o => o.nft === it.id && o.sell); it.owner = sl ? sl.owner : it.issuer; } }
     for (const o of offers) NF.offerAmt.set(o.id, o.amt);
     if (NF.ck !== ck) return;
+    noteSeen(items);
     NF.items = items;
     NF.offers = offers;
     NF.px = null;
@@ -396,6 +397,7 @@ export async function index(force = false) {
     const offers: Offer[] = of.map((o: any) => ({ id: o.index || o.LedgerIndex, nft: o.NFTokenID, owner: o.Owner, sell: !!((o.Flags || 0) & 1), amt: amtOf(o.Amount), dest: o.Destination || '', exp: o.Expiration || 0 }));
     for (const o of offers) NF.offerAmt.set(o.id, o.amt);
     if (NF.ck !== ck) return;
+    noteSeen(items);
     NF.items = items;
     NF.offers = offers;
     NF.px = sn.status === 'fulfilled' ? sn.value : NF.px;
@@ -431,6 +433,16 @@ async function metaFill(list: Item[]) {
 }
 /* ------------------------------ saved copy ------------------------------ */
 const copyKey = () => (xr() ? 'x:' : 'l:') + ctx.netKey() + (xr() ? ':' + me() : '');
+/* Newest-first needs a real clock: the serial in an NFT id only counts mints of ONE issuer, so a brand-new wallet's 100 mints would rank below an old issuer's thousandth. Remember when this device first saw each NFT; the very first scan has no history and counts as old. */
+const SEEN = new Map<string, number>(); let seenOn = false;
+const seenKey = () => 'nf_seen_v1';
+function noteSeen(items: Item[]) {
+  try { if (!seenOn) { seenOn = true; const raw = JSON.parse(localStorage.getItem(seenKey()) || 'null'); if (raw && typeof raw === 'object') for (const k of Object.keys(raw)) SEEN.set(k, raw[k]); }
+    const had = SEEN.size > 0, now = Date.now(); let add = 0; for (const i of items) if (!SEEN.has(i.id)) { SEEN.set(i.id, had ? now : 1); add++; }
+    if (add) { if (SEEN.size > 30000) { const k = [...SEEN.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20000); SEEN.clear(); for (const [x, y] of k) SEEN.set(x, y); } localStorage.setItem(seenKey(), JSON.stringify(Object.fromEntries(SEEN))); } } catch { /* storage unavailable: fall back to serial order */ }
+}
+let mintMs = new Map<string, number>(), mintFor: any = null;
+const newestFirst = (a: Item, b: Item): number => { if (mintFor !== NF.act) { mintFor = NF.act; mintMs = new Map(); for (const x of NF.act as Act[]) if (x.type === 'NFTokenMint' && x.ms) mintMs.set(x.nft, x.ms); } const x = Math.max(SEEN.get(a.id) || 0, mintMs.get(a.id) || 0), y = Math.max(SEEN.get(b.id) || 0, mintMs.get(b.id) || 0); return (y - x) || b.serial - a.serial; };
 const mineFirst = (): Item[] => { const a = me(); return [...NF.items].sort((x: Item, y: Item) => Number(y.owner === a) - Number(x.owner === a)); };
 function saveCopy() { if (NF.ck === copyKey() && NF.items.length) void NC.save(NF.ck, NF.items, NF.offers, NF.meta); }
 /** shows what was saved last time, once per network */
@@ -788,7 +800,7 @@ function paintMarket() {
   const ranked = items.slice().sort((a, b) => { const x = listingOf(a.id), y = listingOf(b.id); return (y ? priceN(y.amt) ?? 0 : -1) - (x ? priceN(x.amt) ?? 0 : -1) || b.serial - a.serial; });
   setHtml('nm_four', ranked.filter(i => i.id !== NF.feat).slice(0, 32).map(card).join(''));
   setHtml('nm_cols', cols.slice().sort((a, b) => (b.vol - a.vol) || b.list.length - a.list.length).slice(0, 32).map(colCard).join('') || '<div class="mut">No collections yet.</div>');
-  setHtml('nm_new', items.slice().sort((a, b) => b.serial - a.serial).slice(0, 32).map(card).join(''));
+  setHtml('nm_new', items.slice().sort(newestFirst).slice(0, 100).map(card).join(''));
   document.querySelectorAll('#nm_tabs button').forEach(b => b.classList.toggle('on', (b as HTMLElement).dataset.k === NF.tab));
   const vt = $('nm_vt'); if (vt) vt.innerHTML = viewToggle();
   const fl = $('nm_flt'); if (fl) fl.style.display = NF.tab === 'items' ? 'contents' : 'none';

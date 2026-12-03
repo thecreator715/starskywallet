@@ -58,7 +58,7 @@ async function load() {
   await loadToks(); loaded = true;
 }
 const log = (m: string) => { LOG = m; const e = document.getElementById('rd_log'); if (e) e.textContent = m; };
-const batchRow = (b: any) => `<div class="row" style="gap:.6rem;align-items:center;flex-wrap:wrap;padding:.5rem 0;border-top:1px solid var(--line,#2a2f4a)"><b>${esc(b.name || 'Redeemable NFT')}</b><span class="mut">${fmt(+b.amount)} ${esc(b.token)} each</span><span class="mut">${b.registered}/${b.qty} backed · ${b.redeemed} redeemed</span>${b.one ? '<span class="mut">one claim per wallet</span>' : ''}${b.registered < b.qty ? `<button class="sm" onclick="window.rd.finish('${b.id}')">Finish minting</button>` : ''}</div>`;
+const batchRow = (b: any) => `<div class="row" style="gap:.6rem;align-items:center;flex-wrap:wrap;padding:.5rem 0;border-top:1px solid var(--line,#2a2f4a)"><b>${esc(b.name || 'Redeemable NFT')}</b><span class="mut">${fmt(+b.amount)} ${esc(b.token)} each</span><span class="mut">${b.registered}/${b.qty} backed · ${b.redeemed} redeemed</span>${b.one ? '<span class="mut">one claim per wallet</span>' : ''}${b.registered < b.qty ? `<button class="sm" onclick="window.rd.finish('${b.id}')">Finish minting</button>` : ''}${b.uri && b.uri !== 'multi' ? `<button class="sm ghost" onclick="window.rd.list('${b.id}')">List on marketplace</button>` : ''}</div>`;
 export function html(): string {
   if (!ctx.account()) return '<div class="card" style="margin-top:.8rem">Open a wallet to create or redeem NFTs.</div>';
   const seg = `<div class="seg" style="margin:.2rem 0 .8rem">${([['create', 'Create'], ['redeem', 'Redeem']] as const).map(([k, l]) => `<button class="${TAB === k ? 'on' : ''}" onclick="window.rd.tab('${k}')">${l}${k === 'redeem' && OWN.length ? ` (${OWN.length})` : ''}</button>`).join('')}</div>`;
@@ -109,13 +109,16 @@ export const api = {
     const r = await ctx.submit({ TransactionType: 'Payment', Account: me, Destination: INFO.escrowClassic, Amount: t.k === 'native' ? String(Math.round(total * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(total) }, Memos: [{ Memo: { MemoType: hex('luma-rnft-create'), MemoData: hex(JSON.stringify(memo)) } }] });
     if (!r.ok || !r.hash) throw new Error('The payment to escrow failed: ' + (r.msg || 'no hash'));
     log('Registering the batch…'); const b = await retry('/api/public/rnft/create', { hash: r.hash });
+    try { localStorage.setItem('rd_sell_' + b.batch, JSON.stringify(D.sell ? { price: +D.price, ptok: D.ptok } : null)); } catch {}
     await mintN(uri, q); log('Linking the NFTs to their tokens…'); await retry('/api/public/rnft/register', { batch: b.batch });
     try { const ids: string[] = []; let marker: any; for (let pg = 0; pg < 10; pg++) { const rr2 = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); for (const x of rr2.account_nfts || []) if (String(x.URI || '').toUpperCase() === hex(uri)) ids.push(String(x.NFTokenID).toUpperCase()); marker = rr2.marker; if (!marker) break; }
       if (ids.length) await NRW.createFor('rd', { nfts: ids.slice(0, 2000) }, ids.length, D.title, log); } catch (e: any) { ctx.toast('Your NFTs are created, but holder rewards were not set up: ' + String(e?.message || e), true); }
-    if (D.sell) await listOnMarket([uri], +D.price, D.ptok, log);
+    if (D.sell) { try { await listOnMarket([uri], +D.price, D.ptok, log); } catch (e: any) { ctx.toast(String(e?.message || e), true); log(String(e?.message || e)); BUSY = ''; re(); return; } }
     log(`Done: ${q} NFT${q > 1 ? 's' : ''} created${D.sell ? ' and listed' : ''}.`); ctx.toast('Redeemable NFTs created.');
   }),
-  finish: (id: string) => guard(async () => { const b = MINE.find(x => x.id === id); if (!b) return; log('Linking minted NFTs…'); let r = await retry('/api/public/rnft/register', { batch: id }); if (r.left > 0) { await mintN(b.uri, r.left); r = await retry('/api/public/rnft/register', { batch: id }); } log('Done.'); }),
+  finish: (id: string) => guard(async () => { const b = MINE.find(x => x.id === id); if (!b) return; log('Linking minted NFTs…'); let r = await retry('/api/public/rnft/register', { batch: id }); if (r.left > 0) { await mintN(b.uri, r.left); r = await retry('/api/public/rnft/register', { batch: id }); }
+    let sp: any = null; try { sp = JSON.parse(localStorage.getItem('rd_sell_' + id) || 'null'); } catch {} if (sp && b.uri && b.uri !== 'multi') { await listOnMarket([b.uri], +sp.price || 0, sp.ptok || 'native', log); } log('Done.'); }),
+  list: (id: string) => guard(async () => { const b = MINE.find(x => x.id === id); if (!b || !b.uri || b.uri === 'multi') return; const v = prompt('Price per NFT to list on the marketplace (0 = free):', '0'); if (v === null) return; const pr = parseFloat(v); if (!(pr >= 0)) throw new Error('Enter a price, 0 for free.'); const n = await listOnMarket([b.uri], pr, 'native', log); log(n ? `Listed ${n} NFT${n === 1 ? '' : 's'}.` : 'Everything is already listed.'); ctx.toast(n ? `Listed ${n} NFTs` : 'Already listed'); }),
   redeem: (id: string) => guard(async () => {
     const n = OWN.find(x => x.id === id), me = ctx.account(); if (!n || !me) return;
     if (n.one && CLAIMED.includes(n.batch)) throw new Error('This wallet already claimed from this batch. The creator allows one claim per wallet, so burning would destroy the NFT for nothing.');
@@ -146,19 +149,27 @@ export async function backNfts(o: { amt: number; tok: string; one: boolean; name
   return batch;
 }
 /** put minted NFTs (found by their image link) on the marketplace at a fixed price; skips ones already listed */
+const trans = (m: any) => /websocket|connecting|still in|closed|disconnect|not connected|timeout|threshold|socket|reach|fetch|network|abort|ECONN|50\d|429|busy|too many|offline|load failed|tefPAST_SEQ|terQUEUED|telCAN/i.test(String(m || ''));
 export async function listOnMarket(uris: string[], price: number, tokK: string, log: (m: string) => void = () => {}): Promise<number> {
   const me = ctx.account(); if (!me) return 0; if (!(price >= 0)) throw new Error('Enter a price for the marketplace listing (0 = free).');
   await loadToks(); const t = toks.find(x => x.k === tokK) || toks[0];
   const want = new Set(uris.map(u => hex(u))), ids: string[] = []; let marker: any;
-  for (let p = 0; p < 10; p++) { const r = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); for (const n of r.account_nfts || []) if (want.has(String(n.URI || '').toUpperCase())) ids.push(n.NFTokenID); marker = r.marker; if (!marker) break; }
+  for (let p = 0; p < 40; p++) { let r: any; for (let k = 0; k < 5; k++) { try { r = await ctx.req('account_nfts', { account: me, limit: 400, ...(marker ? { marker } : {}) }); break; } catch (e: any) { if (k === 4 || !trans(e?.message || e)) throw e; await new Promise(x => setTimeout(x, 1500 * (k + 1))); } } for (const n of r.account_nfts || []) if (want.has(String(n.URI || '').toUpperCase())) ids.push(n.NFTokenID); marker = r.marker; if (!marker) break; }
   const amount: any = price === 0 ? '0' : t.k === 'native' ? String(Math.round(price * 1e6)) : { currency: t.cur, issuer: t.iss, value: String(price) };
   if (t.k !== 'native' && price > 0) { try { await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: t.cur, issuer: t.iss, value: '1000000000000' } }); } catch { /* already set */ } }
-  let n = 0;
+  // every NFT gets its own tries; one that keeps failing is counted and skipped, so the rest still list
+  let n = 0; const bad: string[] = [];
   for (let i = 0; i < ids.length; i++) {
-    let listed = false; try { const r = await ctx.req('nft_sell_offers', { nft_id: ids[i] }); listed = (r.offers || []).some((o: any) => o.owner === me); } catch { /* none */ }
-    if (listed) continue; log(`Listing ${i + 1} of ${ids.length} on the marketplace…`);
-    const r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me, NFTokenID: ids[i], Amount: amount, Flags: 1 }); if (!r.ok) throw new Error('Listing was rejected: ' + r.msg); n++;
+    let done = false;
+    for (let k = 1; k <= 8 && !done; k++) {
+      log(`Listing ${i + 1} of ${ids.length} on the marketplace${k > 1 ? ` (try ${k})` : ''}…`);
+      try { const r = await ctx.req('nft_sell_offers', { nft_id: ids[i] }); if ((r.offers || []).some((o: any) => o.owner === me)) { done = true; break; } } catch (e: any) { if (trans(e?.message || e)) { await new Promise(x => setTimeout(x, 1500 * k)); continue; } /* no offers yet */ }
+      let r: any; try { r = await ctx.submit({ TransactionType: 'NFTokenCreateOffer', Account: me, NFTokenID: ids[i], Amount: amount, Flags: 1 }); } catch (e: any) { r = { ok: false, msg: String(e?.message || e) }; }
+      if (r.ok) { n++; done = true; } else if (trans(r.msg)) await new Promise(x => setTimeout(x, Math.min(12000, 1500 * k))); else { bad.push(r.msg || 'rejected'); break; }
+    }
+    if (!done && !bad.length) bad.push('the network did not answer');
   }
+  if (bad.length) throw new Error(`Listed ${n} of ${ids.length}. ${bad.length} were not listed (${bad[0]}). Press “List on marketplace” on the batch to finish.`);
   return n;
 }
 export function mount(rp: () => void) { repaint = rp; (window as any).rd = api; if (!loaded && !loading) { loading = true; void load().then(() => { loading = false; rp(); sched(); }); } else sched(); }
