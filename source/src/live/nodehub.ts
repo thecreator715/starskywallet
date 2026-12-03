@@ -164,7 +164,25 @@ const dur = (s: number) => { s = Math.max(0, Math.floor(s)); const d = Math.floo
 
 // ───────────────────────── page ─────────────────────────
 const CSS = `
-.nhrw{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.5rem .7rem;border:1px solid rgba(0,255,140,.25);border-radius:12px;background:rgba(0,255,140,.06)}.nhdiag{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.4rem}.nhdiag div{padding:.45rem .7rem;border-radius:10px;font-size:.84rem;border:1px solid rgba(120,140,180,.18)}.nhdiag .ok b{color:#00ff8c}.nhdiag .bad{border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.07)}.nhdiag .bad b{color:#ffb020}.nhheat{display:flex;flex-wrap:wrap;gap:3px;margin-top:.5rem}.nhheat i{width:11px;height:11px;border-radius:3px;background:#00ff8c;opacity:.85}.nhheat i.r{background:#ff453a}.nhbadge{display:flex;gap:.6rem;align-items:center;padding:.3rem 0;opacity:.5}.nhbadge.on{opacity:1}.nhbadge.on span{color:#ffb020}.nhbadge span{font-size:1.2rem}.nhmapc{padding:.9rem 1rem}.nhmap{width:100%;display:block;border-radius:14px;background:radial-gradient(ellipse at center,rgba(79,124,255,.10),rgba(0,0,0,0) 70%);touch-action:manipulation}
+#nh{--nbg:#05070b;--np:#0d121b;--np2:#141b27;--nl:#232d3d;--nb:#2f7bff;--nb2:#7fb0ff}
+#nh .card,#nh .tile,#nh .nhtier{background:var(--np);border:1px solid var(--nl);border-radius:16px;box-shadow:none}
+#nh .card:hover,#nh .tile:hover{border-color:rgba(47,123,255,.45)}
+#nh .k{font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:#8d9bb0;font-weight:700}
+#nh .big2,#nh .mono,#nh .nhbig{font-family:'JetBrains Mono',ui-monospace,monospace;letter-spacing:-.02em}
+#nh .nhbar{display:flex;gap:1.1rem;align-items:center;flex-wrap:wrap;padding:.8rem 1.1rem;border:1px solid var(--nl);border-radius:18px;background:linear-gradient(135deg,rgba(47,123,255,.10),transparent 60%),var(--np);margin-bottom:.9rem}
+#nh .nhmini{width:64px;height:64px;flex:none}#nh .nhmini svg{width:64px;height:64px}
+#nh .nhtitle{min-width:11rem}#nh .nhtitle .nhbig{font-size:1.35rem}
+#nh .nhstats{display:flex;gap:1.3rem;flex-wrap:wrap;flex:1;min-width:14rem}
+#nh .nhdev{display:flex;gap:.6rem;align-items:center;margin-left:auto}
+#nh .nhkp{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;grid-column:span 12;align-content:start}
+@media(min-width:720px){#nh .nhg>.nhkp.s4{grid-column:span 4}}
+#nh .nhkp .tile{padding:.7rem .8rem}#nh .nhkp .big2{font-size:1.15rem}
+#nh .nhtabs{gap:.2rem;padding:.25rem;border:1px solid var(--nl);border-radius:14px;background:var(--np);width:fit-content;max-width:100%}
+#nh .nhtabs button{border-radius:10px;border:0;background:transparent;padding:.45rem .95rem;font-weight:600}
+#nh .nhtabs button.on{background:var(--nb);box-shadow:none;color:#fff}
+#nh.dense .card,#nh.dense .tile{padding:.6rem .8rem}#nh.dense .nhg{gap:.55rem;margin-bottom:.55rem}#nh.dense .nhrow{padding:.25rem 0}
+#nh .nhmb .nhchip{font-size:.74rem;padding:.2rem .6rem}
+.nhrw{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.5rem .7rem;border:1px solid rgba(0,255,140,.25);border-radius:12px;background:rgba(0,255,140,.06)}.nhdiag{display:grid;grid-template-columns:1fr;gap:.3rem}.nhdiag div{padding:.45rem .7rem;border-radius:10px;font-size:.84rem;border:1px solid rgba(120,140,180,.18)}.nhdiag .ok b{color:#00ff8c}.nhdiag .bad{border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.07)}.nhdiag .bad b{color:#ffb020}.nhheat{display:flex;flex-wrap:wrap;gap:3px;margin-top:.5rem}.nhheat i{width:11px;height:11px;border-radius:3px;background:#00ff8c;opacity:.85}.nhheat i.r{background:#ff453a}.nhbadge{display:flex;gap:.6rem;align-items:center;padding:.3rem 0;opacity:.5}.nhbadge.on{opacity:1}.nhbadge.on span{color:#ffb020}.nhbadge span{font-size:1.2rem}.nhmapc{padding:.9rem 1rem}.nhmap{width:100%;display:block;border-radius:14px;background:radial-gradient(ellipse at center,rgba(79,124,255,.10),rgba(0,0,0,0) 70%);touch-action:manipulation}
 .nhleg{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.78rem;color:var(--mut,#9aa3b2)}.nhleg i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.3rem}
 .nhflow{display:flex;gap:.6rem;align-items:stretch;flex-wrap:wrap;margin:.7rem 0}.nhflow .st{flex:1;min-width:11rem;padding:.8rem;border:1px solid rgba(120,140,180,.2);border-radius:14px;background:rgba(120,140,180,.06);position:relative}.nhflow .st p{margin:.3rem 0 0;font-size:.82rem;opacity:.8}
 .nhflow i{align-self:center;width:1.6rem;height:2px;background:linear-gradient(90deg,transparent,#4f7cff,transparent);background-size:200% 100%;animation:nhflw 1.6s linear infinite}.nhflow .dot{position:absolute;right:.7rem;top:.7rem;width:.5rem;height:.5rem;border-radius:50%;background:#00ff8c;animation:nhpl 1.6s ease-in-out infinite}
@@ -225,6 +243,9 @@ function ensureCss() { if (!document.getElementById('nh-css')) { const s = docum
 const pill = (txt: string, c: 'ok' | 'warn' | 'crit' | 'mut', live = false) => { const col = c === 'ok' ? '#00ff8c;background:rgba(0,255,140,.14)' : c === 'warn' ? '#ffb020;background:rgba(255,176,32,.14)' : c === 'crit' ? '#ff453a;background:rgba(255,69,58,.14)' : '#9a92b8;background:rgba(255,255,255,.07)'; return `<span class="nhpill${live ? ' live' : ''}" style="color:${col}"><i></i>${esc(txt)}</span>`; };
 
 export function shell() { ensureCss(); return `<div id="nh"></div>`; }
+const KEYS = ['over', 'net', 'light', 'mine', 'run', 'ana'] as const;
+function onKey(e: KeyboardEvent) { if (!mounted || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return; const i = '123456'.indexOf(e.key); if (i >= 0) { tab = KEYS[i]; draw(); } else if (e.key === 'c' && tab === 'light') void lrCollect(); else if (e.key === 'm') (window as any).nh.mapFull(); else if (e.key === 'p') (window as any).nh.mapPause(); }
+document.addEventListener('keydown', onKey);
 export function mount() {
   ensureCss(); mounted = true; lastRenderSeq = -1; draw();
   if (!E.running) { E.running = true; E.since = E.since || Date.now(); void step().then(() => { if (mounted) paintLive(); sched(); }); if (L.on) { clearInterval(beatT); beatT = setInterval(() => { void beat(); }, 20000) as any; } }
@@ -236,13 +257,12 @@ function health() { const s = stats(); const col = s.score >= 80 ? '#00ff8c' : s
 function draw() {
   const e = $('nh'); if (!e) return; const { s, col } = health(), last = s.last;
   const state = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
-  e.innerHTML = `<div class="nhhero"><div id="nh_ring">${ring(s.score, col, 'HEALTH')}</div>
-    <div style="flex:1;min-width:14rem;position:relative"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center"><div class="nhbig">Run a node</div><span id="nh_state">${state}</span></div>
-      <p class="mut" style="margin:.4rem 0 .8rem;font-size:.9rem;max-width:36rem">Help secure LUMA from anything: your phone, your laptop or a small server. Light and partial nodes are <b style="color:#00ff8c">free</b>; light nodes earn a small reward for the time they verify and partial nodes earn per transaction. Validator nodes are the $10,000 tier.</p>
-      <div id="nh_hero_stats" class="row" style="gap:1.4rem;flex-wrap:wrap"></div></div>
-    <div style="position:relative;display:flex;flex-direction:column;gap:.5rem;align-items:flex-start;min-width:12rem"><div class="row" style="gap:.7rem;align-items:center"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</div></div></div>
-    <div id="nh_hero_rw" class="nhrw"></div><div class="mut" style="font-size:.74rem;max-width:15rem">Turn it on to check every ledger, be counted as a node and earn LUMA you can collect. Free.</div></div></div>
-  <div class="nhtabs" role="tablist">${([['over', 'Live'], ['net', 'Network nodes'], ['light', 'Light node'], ['mine', 'My nodes'], ['run', 'Run a node'], ['ana', 'Analytics']] as const).map(([k, t]) => `<button role="tab" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
+  e.classList.toggle('dense', DENSE); e.innerHTML = `<div class="nhbar"><div id="nh_ring" class="nhmini">${ring(s.score, col, '', 64)}</div>
+    <div class="nhtitle"><div class="nhbig">Node center</div><div class="row" style="gap:.5rem;align-items:center"><span id="nh_state">${state}</span><span class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</span></div></div>
+    <div id="nh_hero_stats" class="nhstats"></div>
+    <div id="nh_hero_rw" class="nhrw"></div>
+    <div class="nhdev"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><b>This device</b><div class="mut" style="font-size:.72rem">light node</div></div><button class="ghost" title="Compact view" onclick="window.nh.dense()">${DENSE ? '▤' : '▦'}</button></div></div>
+  <div class="nhtabs" role="tablist">${([['over', 'Overview'], ['net', 'Network'], ['light', 'Light node'], ['mine', 'My nodes'], ['run', 'Setup'], ['ana', 'Analytics']] as const).map(([k, t], i) => `<button role="tab" title="Shortcut: ${i + 1}" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
   <div id="nh_body"></div>`;
   body(); paintLive();
 }
@@ -435,6 +455,7 @@ function runTab() {
 // A light node earns a small, capped reward for the minutes it really verifies new ledgers. The panel decides what is owed; this page only shows it and,
 // to collect, signs a one-time message with the wallet's own key (nothing else leaves the wallet).
 interface LRv { ok: boolean; addr: string; earn: number; life: number; today: number; hist: { d: string; v: number }[]; pays: { id: string; t: number; amount: number; state: string; tx: string; to: string }[]; ntx: number; verified: number; cfg: { on: boolean; perHour: number; devDay: number; minPay: number; cooldownSec: number }; budgetLeftToday: number }
+let DENSE = !!ls('starsky.nodes.dense', false); const ALERT_K = 'starsky.nodes.alerts';
 const X = { vol: 0, big: 0, payN: 0, lastAuto: 0, ftype: 'all', fq: '' };
 let LR: LRv | null = null, LRat = 0, LRerr = '', LRbusy = false, LRmsg = '';
 const acct = (): string => { try { const a = ctx.account(); return a ? String(a) : ''; } catch { return ''; } };
@@ -447,7 +468,12 @@ async function loadLR() { try { const r = await panel('/api/public/nodes?view=li
 const lrRate = () => (LR && LR.cfg.on && L.on && E.errs < 2 && !E.sessionBad ? LR.cfg.perHour / 3600 : 0);
 const lrNow = () => { if (!LR) return 0; const left = Math.max(0, LR.cfg.devDay - LR.today); return LR.earn + Math.min(left, lrRate() * Math.max(0, (Date.now() - LRat) / 1000)); };
 const AUTO_K = 'starsky.light.auto'; const autoOn = () => !!ls(AUTO_K, false);
-function tickLR() { if (autoOn() && LR && !LRbusy && L.on && LR.earn >= LR.cfg.minPay && Date.now() - X.lastAuto > 600e3 && walletOf()) { X.lastAuto = Date.now(); void lrCollect(); } const b = $('nh_lr_big'); if (b && LR) b.textContent = lrNow().toFixed(6); const p = $('nh_lr_bar'); if (p && LR) p.style.width = Math.min(100, (lrNow() / LR.cfg.minPay) * 100) + '%'; }
+function tickAlerts() {
+  if (!ls(ALERT_K, false) || !L.on) return; const note = (t: string) => { toast(t); try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification('LUMA light node', { body: t }); } catch { /* notifications blocked */ } };
+  const down = E.errs >= 3; if (down && !(X as any).down) { (X as any).down = true; note('Your light node lost the network connection.'); } else if (!down && (X as any).down) { (X as any).down = false; note('Your light node is back online.'); }
+  const rd = !!LR && LR.earn >= LR.cfg.minPay; if (rd && !(X as any).rd) { (X as any).rd = true; note('A light node reward is ready to collect.'); } else if (!rd) (X as any).rd = false;
+}
+function tickLR() { tickAlerts(); if (autoOn() && LR && !LRbusy && L.on && LR.earn >= LR.cfg.minPay && Date.now() - X.lastAuto > 600e3 && walletOf()) { X.lastAuto = Date.now(); void lrCollect(); } const b = $('nh_lr_big'); if (b && LR) b.textContent = lrNow().toFixed(6); const p = $('nh_lr_bar'); if (p && LR) p.style.width = Math.min(100, (lrNow() / LR.cfg.minPay) * 100) + '%'; }
 async function lrCollect() {
   if (LRbusy) return; const w = walletOf(); if (!w) { LRmsg = 'Open a wallet that has a seed phrase in Starsky, then collect.'; drawLight(); return; }
   LRbusy = true; LRmsg = 'Checking…'; drawLight();
@@ -464,22 +490,23 @@ async function lrCollect() {
   LRbusy = false; await loadLR(); drawLight(); setTimeout(() => { LRmsg = ''; if (mounted && tab === 'light') drawLight(); }, 9000);
 }
 function lightTab() {
-  return `<div class="nhg"><div class="card s12 nhlh"><div class="k">What is a light node?</div>
+  return `<details class="card nhlh" open style="margin-bottom:1rem"><summary class="k" style="cursor:pointer">What is a light node?</summary>
     <div class="nhflow"><div class="st"><span class="dot"></span><b>1 · Asks</b><p>Every few seconds your device asks the network for the newest ledger.</p></div><i></i>
     <div class="st"><span class="dot"></span><b>2 · Checks</b><p>It recomputes the ledger's fingerprint (hash) itself and checks that it links to the one before. Rewriting history would make the check fail.</p></div><i></i>
-    <div class="st"><span class="dot"></span><b>3 · Earns</b><p>Every minute it really verifies new ledgers it earns a little LUMA. You collect it with your wallet.</p></div></div>
-    <div class="mut" style="font-size:.8rem" id="nh_lr_rules"></div></div></div>
-  <div class="nhg"><div class="card s5" id="nh_lr_card"></div><div class="card s7"><div class="row" style="justify-content:space-between"><div class="k">Transactions your node verified</div><span class="mut" style="font-size:.76rem" id="nh_lr_txn"></span></div><div id="nh_lr_fbar" class="row" style="gap:.35rem;flex-wrap:wrap;margin:.4rem 0"></div><div class="nhfeed" id="nh_lr_feed" style="margin-top:.3rem"></div></div></div>
-  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">Is my node earning right now?</div><div id="nh_lr_diag" style="margin-top:.3rem"></div></div></div>
-  <div class="nhg"><div class="s3 tile kvt" id="nh_k1"></div><div class="s3 tile kvt" id="nh_k2"></div><div class="s3 tile kvt" id="nh_k3"></div><div class="s3 tile kvt" id="nh_k4"></div></div>
-  <div class="nhg"><div class="card s6"><div class="k">Earnings forecast</div><div id="nh_lr_fc" style="margin-top:.3rem"></div></div><div class="card s6"><div class="k">Your milestones</div><div id="nh_lr_ach" style="margin-top:.3rem"></div></div></div>
-  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">Ledger checks (each square is one ledger you verified)</div><span class="mut" style="font-size:.76rem" id="nh_lr_heatn"></span></div><div id="nh_lr_heat" class="nhheat"></div></div></div>
-  <div class="nhg"><div class="card s6"><div class="k">Answer time spread (ms)</div><div id="nh_lr_hist"></div><div class="mut" style="font-size:.76rem" id="nh_lr_histn"></div></div><div class="card s6"><div class="k">Network money you saw move</div><div id="nh_lr_vol" style="margin-top:.3rem"></div></div></div>
-  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">Verified ledgers</div><div class="row" style="gap:.4rem"><button class="ghost" onclick="window.nh.csv('ledgers')">Export CSV</button><button class="ghost" onclick="window.nh.csv('txs')">Export transactions</button></div></div><div style="overflow:auto"><table class="dxt" style="width:100%;min-width:34rem"><thead><tr><th>Ledger</th><th>Hash</th><th>Closed</th><th class="r">Transactions</th><th>Check</th></tr></thead><tbody id="nh_lr_log"></tbody></table></div></div></div>
-  <div class="nhg"><div class="card s6"><div class="k">Settings for this light node</div><div id="nh_lr_set" style="margin-top:.4rem"></div></div><div class="card s6"><div class="k">Earned per day</div><div id="nh_lr_days"></div></div></div>
-  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">Reward payments</div><div id="nh_lr_pays" style="margin-top:.3rem"></div></div></div>`;
+    <div class="st"><span class="dot"></span><b>3 · Earns</b><p>Every minute it really verifies new ledgers it earns a little LUMA. You collect it with your wallet, or switch on auto-collect.</p></div></div>
+    <div class="mut" style="font-size:.8rem" id="nh_lr_rules"></div></details>
+  <div class="nhg"><div class="card s4" id="nh_lr_card"></div>
+    <div class="s4 nhkp"><div class="tile kvt" id="nh_k1"></div><div class="tile kvt" id="nh_k2"></div><div class="tile kvt" id="nh_k3"></div><div class="tile kvt" id="nh_k4"></div></div>
+    <div class="card s4"><div class="k">Is my node earning right now?</div><div id="nh_lr_diag" style="margin-top:.4rem"></div></div></div>
+  <div class="nhg"><div class="card s8"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">Ledger checks · one square per ledger</div><span class="mut" style="font-size:.76rem" id="nh_lr_heatn"></span></div><div id="nh_lr_heat" class="nhheat"></div>
+      <div class="k" style="margin-top:1rem">Answer time spread (ms)</div><div id="nh_lr_hist"></div><div class="mut" style="font-size:.76rem" id="nh_lr_histn"></div></div>
+    <div class="card s4"><div class="k">Milestones</div><div id="nh_lr_ach" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s8"><div class="row" style="justify-content:space-between"><div class="k">Transactions your node verified</div><span class="mut" style="font-size:.76rem" id="nh_lr_txn"></span></div><div id="nh_lr_fbar" class="row" style="gap:.35rem;flex-wrap:wrap;margin:.4rem 0"></div><div class="nhfeed" id="nh_lr_feed" style="margin-top:.3rem"></div></div>
+    <div class="card s4"><div class="k">Earnings forecast</div><div id="nh_lr_fc" style="margin-top:.3rem"></div><div class="k" style="margin-top:1rem">Network money you saw move</div><div id="nh_lr_vol" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s4"><div class="k">Earned per day</div><div id="nh_lr_days"></div><div class="k" style="margin-top:.8rem">Total earned over time</div><div id="nh_lr_cum"></div></div>
+    <div class="card s8"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">Verified ledgers</div><div class="row" style="gap:.4rem"><button class="ghost" onclick="window.nh.csv('ledgers')">Export CSV</button><button class="ghost" onclick="window.nh.csv('txs')">Export transactions</button></div></div><div style="overflow:auto"><table class="dxt" style="width:100%;min-width:34rem"><thead><tr><th>Ledger</th><th>Hash</th><th>Closed</th><th class="r">Transactions</th><th>Check</th></tr></thead><tbody id="nh_lr_log"></tbody></table></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">Reward payments</div><div id="nh_lr_pays" style="margin-top:.3rem"></div></div><div class="card s6"><div class="k">Settings for this light node</div><div id="nh_lr_set" style="margin-top:.4rem"></div></div></div>`;
 }
-
 function pct(a: number[], q: number) { const v = a.filter(x => x > 0).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null; }
 function drawLightMore() {
   const d = LR, cfg = d && d.cfg, a = acct(), rate = cfg ? cfg.perHour : 0, sess = (Date.now() - (E.since || Date.now())) / 1000;
@@ -493,6 +520,7 @@ function drawLightMore() {
   t('nh_k2', 'Check speed', rpm != null ? fm(rpm, 1) + '/min' : '–', 'ledgers verified per minute');
   t('nh_k3', 'Answer time', p50 != null ? fm(p50) + ' ms' : '–', p95 != null ? `95% under ${fm(p95)} ms` : 'measuring…');
   t('nh_k4', 'Your share', OVER && OVER.light && OVER.light.online ? fm(100 / OVER.light.online, 1) + '%' : '–', `of ${fm(OVER && OVER.light ? OVER.light.online : 0)} light nodes online`);
+  const cu = $('nh_lr_cum'); if (cu) { let acc = 0; const cv = d ? d.hist.map(x => (acc += x.v)) : []; cu.innerHTML = cv.length > 1 ? line(cv, { h: 70, color: '#2f7bff', fill: true, min: 0 }) : '<div class="mut" style="padding:.6rem 0;font-size:.84rem">Appears after your second day.</div>'; }
   const fc = $('nh_lr_fc'); if (fc) { const day = cfg ? Math.min(cfg.devDay, rate * 24) : 0; fc.innerHTML = cfg ? `<div class="dxkv"><span class="mut">Per hour</span><b>${fm(rate, 4)} LUMA</b></div><div class="dxkv"><span class="mut">Per day (cap ${fm(cfg.devDay, 2)})</span><b>${fm(day, 3)} LUMA</b></div><div class="dxkv"><span class="mut">Per week</span><b>${fm(day * 7, 3)} LUMA</b></div><div class="dxkv"><span class="mut">Per month</span><b>${fm(day * 30, 2)} LUMA</b></div><div class="dxkv"><span class="mut">Per year</span><b>${fm(day * 365, 1)} LUMA</b></div><div class="dxkv"><span class="mut">Next collect available in</span><b>${d && d.earn >= cfg.minPay ? 'now' : rate ? dur(((cfg.minPay - lrNow()) / rate) * 3600) : '–'}</b></div><div class="mut" style="font-size:.74rem;margin-top:.3rem">A forecast at the current rules, running around the clock. Not a promise: the operator can change the rules.</div>` : ''; }
   const ach = $('nh_lr_ach'); if (ach) { const paid = d ? d.pays.filter(x => x.state === 'paid').length : 0; const B: [string, boolean, string][] = [['First 100 ledgers', L.verified >= 100, fm(Math.min(100, L.verified)) + '/100'], ['1,000 ledgers', L.verified >= 1000, fm(Math.min(1000, L.verified)) + '/1,000'], ['10,000 ledgers', L.verified >= 10000, fm(Math.min(10000, L.verified)) + '/10,000'], ['100,000 ledgers', L.verified >= 100000, fm(Math.min(100000, L.verified)) + '/100,000'], ['First reward collected', paid > 0, paid + ' collected'], ['A full day under the cap', !!d && d.hist.some(x => cfg && x.v >= cfg.devDay * 0.95), 'earn the daily cap once'], ['Flawless: no failed checks', L.verified >= 500 && L.bad === 0, L.bad ? fm(L.bad) + ' failed' : 'keep going']]; ach.innerHTML = B.map(([n, ok, sub]) => `<div class="nhbadge ${ok ? 'on' : ''}"><span>${ok ? '★' : '☆'}</span><div><b>${n}</b><div class="mut" style="font-size:.72rem">${esc(sub)}</div></div></div>`).join(''); }
   const hm = $('nh_lr_heat'); if (hm) { const rr = E.ring.slice(-120); hm.innerHTML = rr.length ? rr.map(x => `<i class="${x.ok ? 'g' : 'r'}" title="#${x.seq} · ${x.ntx} tx"></i>`).join('') : '<span class="mut" style="font-size:.84rem">Turn on the light node and every ledger you check appears here.</span>'; const hn = $('nh_lr_heatn'); if (hn) hn.textContent = rr.length ? `${rr.filter(x => x.ok).length} of ${rr.length} passed` : ''; }
@@ -500,7 +528,7 @@ function drawLightMore() {
   const vo = $('nh_lr_vol'); if (vo) vo.innerHTML = `<div class="dxkv"><span class="mut">Payments seen</span><b>${fm(X.payN)}</b></div><div class="dxkv"><span class="mut">LUMA moved by them</span><b>${fm(X.vol, 2)}</b></div><div class="dxkv"><span class="mut">Biggest payment</span><b>${fm(X.big, 2)} LUMA</b></div><div class="dxkv"><span class="mut">Different accounts active</span><b>${fm(E.topAcc.size)}</b></div><div class="dxkv"><span class="mut">Failed transactions</span><b>${fm(E.failed)}</b></div><div class="dxkv"><span class="mut">Fees paid</span><b>${fm(E.ring.reduce((q, x) => q + x.fee, 0), 4)} LUMA</b></div>`;
   const lg = $('nh_lr_log'); if (lg) lg.innerHTML = E.ring.slice(-15).reverse().map(x => `<tr><td>#${fm(x.seq)}</td><td class="mono">${esc(short(x.hash, 8, 6))}</td><td>${esc(new Date(x.close * 1000).toLocaleTimeString())}</td><td class="r">${fm(x.ntx)}</td><td style="color:${x.ok ? '#00ff8c' : '#ff453a'}">${x.ok ? '✓ hash + link' : '✗ failed'}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">No ledgers yet</td></tr>';
   const fb = $('nh_lr_fbar'); if (fb) { const ty = ['all', ...[...E.types.keys()].sort((x, y) => (E.types.get(y) || 0) - (E.types.get(x) || 0)).slice(0, 5)]; fb.innerHTML = ty.map(k => `<button class="nhchip ${X.ftype === k ? 'on' : ''}" onclick="window.nh.ftype('${esc(k)}')">${k === 'all' ? 'All' : esc(typeLabel(k))}</button>`).join('') + `<input placeholder="Search address" value="${esc(X.fq)}" style="width:9rem;margin-left:auto" onchange="window.nh.fq(this.value)">`; }
-  const st = $('nh_lr_set'); if (st) st.innerHTML = `<div class="dxkv"><span class="mut">Auto-collect to your wallet</span><button class="nhsw ${autoOn() ? 'on' : ''}" aria-label="Auto-collect" onclick="window.nh.auto()"></button></div><div class="dxkv"><span class="mut">Keep screen awake</span><button class="nhsw ${L.keepAwake ? 'on' : ''}" aria-label="Keep awake" onclick="window.nh.awake()"></button></div><div class="dxkv"><span class="mut">Name</span><b>${esc(L.name || 'unnamed')} <button class="ghost" onclick="window.nh.rename0()">Rename</button></b></div><div class="dxkv"><span class="mut">Device id</span><b class="mono">${esc(L.id.slice(0, 8))}… <button class="ghost" onclick="window.nh.copyId()">Copy</button></b></div><div class="dxkv"><span class="mut">Kind</span><b>${esc(L.kind)}</b></div><div class="dxkv"><span class="mut">First started</span><b>${L.first ? new Date(L.first).toLocaleDateString() : '–'}</b></div><div class="dxkv"><span class="mut">Network</span><b>${which() === 'test' ? 'Testnet' : 'Mainnet'}</b></div><div class="mut" style="font-size:.74rem;margin-top:.4rem">Auto-collect pays at most once every 10 minutes while this page is open and a wallet with a seed phrase is connected.</div>`;
+  const st = $('nh_lr_set'); if (st) st.innerHTML = `<div class="dxkv"><span class="mut">Auto-collect to your wallet</span><button class="nhsw ${autoOn() ? 'on' : ''}" aria-label="Auto-collect" onclick="window.nh.auto()"></button></div><div class="dxkv"><span class="mut">Alerts (offline, reward ready)</span><button class="nhsw ${ls(ALERT_K, false) ? 'on' : ''}" aria-label="Alerts" onclick="window.nh.alerts()"></button></div><div class="dxkv"><span class="mut">Share my progress</span><button class="ghost" onclick="window.nh.summary()">Copy summary</button></div><div class="dxkv"><span class="mut">Keep screen awake</span><button class="nhsw ${L.keepAwake ? 'on' : ''}" aria-label="Keep awake" onclick="window.nh.awake()"></button></div><div class="dxkv"><span class="mut">Name</span><b>${esc(L.name || 'unnamed')} <button class="ghost" onclick="window.nh.rename0()">Rename</button></b></div><div class="dxkv"><span class="mut">Device id</span><b class="mono">${esc(L.id.slice(0, 8))}… <button class="ghost" onclick="window.nh.copyId()">Copy</button></b></div><div class="dxkv"><span class="mut">Kind</span><b>${esc(L.kind)}</b></div><div class="dxkv"><span class="mut">First started</span><b>${L.first ? new Date(L.first).toLocaleDateString() : '–'}</b></div><div class="dxkv"><span class="mut">Network</span><b>${which() === 'test' ? 'Testnet' : 'Mainnet'}</b></div><div class="mut" style="font-size:.74rem;margin-top:.4rem">Auto-collect pays at most once every 10 minutes while this page is open and a wallet with a seed phrase is connected.</div>`;
 }
 function drawLight() {
   if (tab !== 'light' || !mounted) return; const d = LR, cfg = d && d.cfg, a = acct();
@@ -534,13 +562,14 @@ function heroRw() {
 // and every transaction in it flies in from a node as a particle. Click a validator or partial node to open its details. Reduced motion gets a calm still picture.
 interface MN { id: string; name: string; tier: string; col: string; on: boolean; ring: number; ang: number; me?: boolean; x: number; y: number }
 interface Pt { from: MN; t0: number; col: string; ty: string }
-const MAP = { raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number; col: string }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0 };
+const MAP = { paused: false, labels: true, showLight: true, raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number; col: string }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0 };
 const TCOL = (ty: string) => /Payment/.test(ty) ? '#00ff8c' : /Offer|AMM/.test(ty) ? '#4f7cff' : /NFT/.test(ty) ? '#b06cff' : /Trust|Escrow|Check/.test(ty) ? '#ffb020' : '#9aa3b2';
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 function mapCard() {
-  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live network map</div><div class="nhleg" id="nh_mleg"></div></div>
+  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live network map</div><div class="nhleg" id="nh_mleg"></div></div><div class="row nhmb" id="nh_mbar" style="gap:.35rem;flex-wrap:wrap;margin:.5rem 0"></div>
     <canvas id="nh_map" class="nhmap" aria-label="Animated map of the LUMA nodes. Dots are nodes, moving points are transactions."></canvas><div class="mut" style="font-size:.74rem">Pulses are new ledgers. Moving points are transactions travelling to be confirmed. Tap a node for details.</div></div></div>`;
 }
+function drawMapBar() { const e = $('nh_mbar'); if (!e) return; const b = (on: boolean, t: string, f: string) => `<button class="nhchip ${on ? 'on' : ''}" onclick="window.nh.${f}()">${t}</button>`; e.innerHTML = b(MAP.paused, MAP.paused ? '▶ Play' : '❚❚ Pause', 'mapPause') + b(MAP.labels, 'Labels', 'mapLabels') + b(MAP.showLight, 'Light nodes', 'mapLight') + b(false, 'Full screen', 'mapFull') + b(false, 'Save image', 'mapPng') + b(false, 'Export nodes', 'nodesCsv'); }
 function mapSync() {
   const d = DIR && DIR.nodes ? DIR.nodes : [], light = OVER && OVER.light ? Number(OVER.light.online) || 0 : 0, me = L.on;
   const sig = d.map(n => n.id + (n.online ? 1 : 0)).join(',') + '|' + light + '|' + me; if (sig === MAP.sig) return; MAP.sig = sig;
@@ -548,12 +577,12 @@ function mapSync() {
   const add = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, i: number, n: number, me = false) => { const o = old.get(id); out.push({ id, name, tier, col, on, ring, ang: o ? o.ang : (i / Math.max(1, n)) * Math.PI * 2 + ring * 0.7, me, x: o ? o.x : 0, y: o ? o.y : 0 }); };
   const vals = d.filter(n => n.tier === 'validator'), parts = d.filter(n => n.tier === 'partial');
   vals.forEach((n, i) => add(n.id, n.name, 'validator', '#ffb020', n.online, 0, i, vals.length)); parts.forEach((n, i) => add(n.id, n.name, 'partial', '#4f7cff', n.online, 1, i, parts.length));
-  const nl = Math.min(70, Math.max(0, light - (me ? 1 : 0))); for (let i = 0; i < nl; i++) add('l' + i, 'Light node', 'light', '#00ff8c', true, 2, i, nl);
+  const nl = !MAP.showLight ? 0 : Math.min(70, Math.max(0, light - (me ? 1 : 0))); for (let i = 0; i < nl; i++) add('l' + i, 'Light node', 'light', '#00ff8c', true, 2, i, nl);
   if (me) add('me', L.name || 'Your device', 'light', '#ffffff', true, 2, 0, 1, true);
   MAP.nodes = out;
 }
 function mapSpawn() {
-  const seq = E.last; if (!seq || seq === MAP.lastSeq) return; const first = !MAP.lastSeq; MAP.lastSeq = seq; MAP.ledgers++; if (first) return;
+  const seq = E.last; if (MAP.paused || !seq || seq === MAP.lastSeq) return; const first = !MAP.lastSeq; MAP.lastSeq = seq; MAP.ledgers++; if (first) return;
   MAP.pulses.push({ t0: performance.now(), col: '#4f7cff' }); if (MAP.pulses.length > 6) MAP.pulses.shift();
   const txs = E.feed.filter(x => x.seq === seq).slice(0, 14), pool = MAP.nodes.filter(n => n.on); if (!pool.length) return;
   txs.forEach((x, i) => { const from = pool[Math.floor(Math.random() * pool.length)]; MAP.pts.push({ from, t0: performance.now() + i * 90, col: TCOL(x.type), ty: x.type }); }); if (MAP.pts.length > 80) MAP.pts.splice(0, MAP.pts.length - 80);
@@ -566,7 +595,7 @@ function mapFrame(tm: number) {
   mapSync(); mapSpawn();
   const cx = w / 2, cy = h / 2, R = [Math.min(w, h * 1.6) * 0.17, Math.min(w, h * 1.6) * 0.29, Math.min(w, h * 1.6) * 0.37], still = reduced(), sy = h / Math.min(w, h * 1.6) > 0.7 ? 0.62 : 0.78;
   g.lineWidth = 1; R.forEach(r => { g.strokeStyle = 'rgba(120,140,180,.14)'; g.beginPath(); g.ellipse(cx, cy, r, r * sy, 0, 0, 7); g.stroke(); });
-  for (const n of MAP.nodes) { if (!still) n.ang += [0.0012, 0.0008, -0.0005][n.ring] * (n.ring === 2 && !n.me ? 1 : 1); const r = R[n.ring]; n.x = cx + Math.cos(n.ang) * r; n.y = cy + Math.sin(n.ang) * r * sy; }
+  for (const n of MAP.nodes) { if (!still && !MAP.paused) n.ang += [0.0012, 0.0008, -0.0005][n.ring] * (n.ring === 2 && !n.me ? 1 : 1); const r = R[n.ring]; n.x = cx + Math.cos(n.ang) * r; n.y = cy + Math.sin(n.ang) * r * sy; }
   // links from the centre to the node rings: only validators and partial nodes are linked
   for (const n of MAP.nodes) if (n.ring < 2) { g.strokeStyle = n.on ? 'rgba(120,160,255,.16)' : 'rgba(255,69,58,.08)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(n.x, n.y); g.stroke(); }
   // ledger pulses
@@ -578,6 +607,7 @@ function mapFrame(tm: number) {
   let hover: MN | null = null, best = 16; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < best) { best = dd; hover = n; } }
   for (const n of MAP.nodes) { const rr = n.me ? 6 : n.ring === 0 ? 6.5 : n.ring === 1 ? 5 : 2.6, pulse = n.on && !still ? 1 + 0.18 * Math.sin(tm / 500 + n.ang * 3) : 1;
     g.fillStyle = n.on ? n.col : '#ff453a'; g.globalAlpha = n.on ? 1 : 0.55; g.shadowColor = n.col; g.shadowBlur = n.on ? (n.ring < 2 || n.me ? 12 : 5) : 0; g.beginPath(); g.arc(n.x, n.y, rr * pulse, 0, 7); g.fill(); g.shadowBlur = 0; g.globalAlpha = 1;
+    if (MAP.labels && n.ring < 2 && n.on) { g.fillStyle = 'rgba(200,210,230,.7)'; g.font = '10px system-ui,sans-serif'; g.fillText(n.name.slice(0, 14), n.x, n.y - 10); }
     if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.x, n.y, rr + 5 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.fillText('You', n.x, n.y - 14); } }
   // transaction particles: node -> centre
   MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1300); for (const p of MAP.pts) { const k = Math.max(0, (tm - p.t0) / 1300); if (k <= 0) continue; const e = k * k * (3 - 2 * k), x = p.from.x + (cx - p.from.x) * e, y = p.from.y + (cy - p.from.y) * e;
@@ -595,7 +625,7 @@ function startMap() {
     cv.addEventListener('pointermove', pos); cv.addEventListener('pointerleave', () => { MAP.mx = MAP.my = -1; });
     cv.addEventListener('pointerdown', e => { pos(e); let b: MN | null = null, bd = 18; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < bd) { bd = dd; b = n; } } if (b && b.ring < 2) openNode(b.id); }); }
   if (!DIR && !dirAt) void loadDir().then(() => { MAP.sig = ''; });
-  MAP.shown = -1; if (!MAP.raf) MAP.raf = requestAnimationFrame(mapFrame);
+  drawMapBar(); MAP.shown = -1; if (!MAP.raf) MAP.raf = requestAnimationFrame(mapFrame);
 }
 
 const STAGES: [string, string][] = [['started', 'Installer started'], ['docker-install', 'Installing Docker'], ['docker-start', 'Starting Docker'], ['docker-ready', 'Docker is running'], ['image-download', 'Downloading the node'], ['image-load', 'Loading the node'], ['node-start', 'Starting the node'], ['running', 'Running in the background']];
@@ -626,6 +656,15 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
   tab(k: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
   collect() { void lrCollect(); },
+  dense() { DENSE = !DENSE; sv('starsky.nodes.dense', DENSE); draw(); },
+  alerts() { const on = !ls(ALERT_K, false); sv(ALERT_K, on); if (on && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); toast(on ? 'Alerts on: you will be told if your node loses the network or a reward is ready.' : 'Alerts off.'); drawLight(); },
+  mapPause() { MAP.paused = !MAP.paused; drawMapBar(); },
+  mapLabels() { MAP.labels = !MAP.labels; drawMapBar(); },
+  mapLight() { MAP.showLight = !MAP.showLight; MAP.sig = ''; drawMapBar(); },
+  mapFull() { const c = $('nh_map'); try { if (document.fullscreenElement) void document.exitFullscreen(); else if (c && c.parentElement) void c.parentElement.requestFullscreen(); } catch { /* not supported */ } },
+  mapPng() { const c = $('nh_map') as HTMLCanvasElement | null; if (!c) return; c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'luma-node-map.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }); },
+  nodesCsv() { const n = DIR ? DIR.nodes : []; const rows = ['name,tier,online,state,peers,ledger,uptime'].concat(n.map(x => [JSON.stringify(x.name), x.tier, x.online, x.state, x.peers ?? '', x.ledger ?? '', x.uptime ?? ''].join(','))); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'luma-nodes.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); },
+  summary() { const d = LR; const t = `My LUMA light node: ${fm(L.verified)} ledgers verified, ${d ? fm(d.life, 4) : '0'} LUMA earned, ${d ? d.pays.filter(x => x.state === 'paid').length : 0} collections. Run yours free in Starsky.`; try { void navigator.clipboard.writeText(t); toast('Summary copied'); } catch { toast(t); } },
   auto() { sv(AUTO_K, !autoOn()); toast(autoOn() ? 'Auto-collect on: rewards are paid to your connected wallet as soon as they reach the minimum.' : 'Auto-collect off.'); drawLight(); },
   ftype(t: string) { X.ftype = t; drawLight(); },
   fq(v: string) { X.fq = String(v || '').trim().toLowerCase(); drawLight(); },
