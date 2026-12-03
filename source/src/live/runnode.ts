@@ -133,6 +133,107 @@ docker run -d --name ${nm} --restart unless-stopped -e LUMA_JOIN=1 \\
 ${rep ? `# status reporter: sends this node's health to your Starsky every 30 s so you can watch it from any phone (no open ports needed)\ndocker rm -f ${nm}-reporter 2>/dev/null || true\ndocker run -d --name ${nm}-reporter --restart unless-stopped --add-host=host.docker.internal:host-gateway curlimages/curl:8.10.1 sh -c 'while true; do R=$(curl -s -m 8 -X POST -H "content-type: application/json" -d "{\\"method\\":\\"server_info\\",\\"params\\":[{}]}" http://host.docker.internal:${rpc} || true); [ -z "$R" ] && R=null; curl -s -m 10 -X POST -H "content-type: application/json" -d "{\\"id\\":\\"${rep.id}\\",\\"key\\":\\"${rep.key}\\",\\"result\\":$R}" ${rep.url} >/dev/null || true; sleep 30; done'\n` : ''}echo "Started. Watch it:  docker logs -f ${nm}"
 `;
 }
+// Fully automatic installer for a free node: installs Docker if needed, downloads the node image from the panel, starts the node and the status reporter in the background (they restart after a reboot), and tells Starsky each step so the page can show progress.
+export type InstallOs = 'mac' | 'linux' | 'win';
+export function detectOs(): InstallOs { const u = navigator.userAgent + ' ' + (navigator.platform || ''); return /Win/i.test(u) ? 'win' : /Mac/i.test(u) && !/iPhone|iPad/i.test(u) ? 'mac' : 'linux'; }
+export const installerFile = (os: InstallOs) => os === 'win' ? 'Start LUMA Node.bat' : os === 'mac' ? 'Start LUMA Node.command' : 'start-luma-node.sh';
+export function installer(n: any, name: string, close: boolean, rep: { url: string; id: string; key: string }, os: InstallOs): string {
+  const old = buildScript(n, name, close, rep), nm = 'luma-node-' + String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), imgUrl = rep.url.replace('/nodes/report', '/node-image'), cfgM = /cat > rippled\.cfg <<'CFG_EOF'\n([\s\S]*?)CFG_EOF\n/.exec(old), valM = /cat > validators\.txt <<'VAL_EOF'\n([\s\S]*?)VAL_EOF\n/.exec(old);
+  const cfg = cfgM ? cfgM[1] : '', val = valM ? valM[1] : '', rpc = n.rpcPort || 5006, ws = n.wsPort || 6006;
+  if (os === 'win') {
+    const q = (t: string) => t.replace(/'/g, "''");
+    const ps = `$ErrorActionPreference = 'Continue'
+$ID='${rep.id}'; $KEY='${rep.key}'; $REP='${rep.url}'; $IMG='${n.image}'; $NM='${nm}'; $DL='${imgUrl}'
+function Stage($s,$m){ try { Invoke-RestMethod -Method Post -Uri $REP -ContentType 'application/json' -Body (@{id=$ID;key=$KEY;stage=$s;msg=$m}|ConvertTo-Json) -TimeoutSec 10 | Out-Null } catch {} }
+function Die($m){ Stage 'failed' $m; Write-Host $m -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
+Write-Host '== LUMA free node: automatic setup' -ForegroundColor Cyan
+Stage 'started' 'Installer started on Windows'
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+  Stage 'docker-install' 'Installing Docker Desktop (this can take several minutes)'
+  if (Get-Command winget -ErrorAction SilentlyContinue) { winget install -e --id Docker.DockerDesktop --accept-source-agreements --accept-package-agreements } else { Die 'Install Docker Desktop from docker.com, restart this file and it will continue.' }
+  $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';C:\\Program Files\\Docker\\Docker\\resources\\bin'
+}
+$docker = Get-Command docker -ErrorAction SilentlyContinue; if (-not $docker) { Die 'Docker was installed but needs a restart of Windows. Restart, then open this file again.' }
+docker info *> $null; if ($LASTEXITCODE -ne 0) { Stage 'docker-start' 'Starting Docker Desktop'; $dd = 'C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe'; if (Test-Path $dd) { Start-Process $dd } }
+for ($i=0; $i -lt 90; $i++) { docker info *> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 5 }
+docker info *> $null; if ($LASTEXITCODE -ne 0) { Die 'Docker did not start. Open Docker Desktop once (accept its terms), then run this file again.' }
+Stage 'docker-ready' 'Docker is running'
+docker image inspect $IMG *> $null
+if ($LASTEXITCODE -ne 0) {
+  Stage 'image-download' 'Downloading the node image'
+  $gz = Join-Path $env:TEMP 'luma-node-image.tar.gz'; $ok = $false
+  for ($i=0; $i -lt 80 -and -not $ok; $i++) { curl.exe -fL -C - --retry 3 -o $gz $DL 2>$null; if ($LASTEXITCODE -eq 0) { $ok = $true } else { Start-Sleep 15 } }
+  if (-not $ok) { Die 'Could not download the node image. Check your internet and run this file again.' }
+  Stage 'image-load' 'Loading the node image into Docker'
+  $tar = Join-Path $env:TEMP 'luma-node-image.tar'; $in = [IO.File]::OpenRead($gz); $gs = New-Object IO.Compression.GZipStream($in, [IO.Compression.CompressionMode]::Decompress); $out = [IO.File]::Create($tar); $gs.CopyTo($out); $out.Close(); $gs.Close(); $in.Close()
+  docker load -i $tar; Remove-Item $gz,$tar -Force -ErrorAction SilentlyContinue
+  docker image inspect $IMG *> $null; if ($LASTEXITCODE -ne 0) { Die 'The node image did not load. Run this file again.' }
+}
+$dir = Join-Path $env:USERPROFILE $NM; New-Item -ItemType Directory -Force -Path $dir | Out-Null; Set-Location $dir
+@'
+${cfg}'@ | Set-Content -Encoding ascii rippled.cfg
+@'
+${val}'@ | Set-Content -Encoding ascii validators.txt
+${close ? `docker ps -aq --filter "name=luma-node-" | ForEach-Object { docker rm -f $_ *> $null }\n` : ''}docker rm -f $NM *> $null
+Stage 'node-start' 'Starting the node'
+docker run -d --name $NM --restart unless-stopped -e LUMA_JOIN=1 -p ${n.peerPort}:51235 -p ${ws}:6006 -p ${rpc}:5006 -v "$PWD/rippled.cfg:/config/rippled.cfg:ro" -v "$PWD/validators.txt:/config/validators.txt:ro" -v "$NM-data:/var/lib/rippled" $IMG
+if ($LASTEXITCODE -ne 0) { Die 'The node did not start. Is something else using ports ${n.peerPort}, ${ws} or ${rpc}?' }
+docker rm -f "$NM-reporter" *> $null
+$loop = 'while true; do R=$(curl -s -m 8 -X POST -H "content-type: application/json" -d ''{"method":"server_info","params":[{}]}'' http://host.docker.internal:${rpc} || true); [ -z "$R" ] && R=null; curl -s -m 10 -X POST -H "content-type: application/json" -d "{\\"id\\":\\"${rep.id}\\",\\"key\\":\\"${rep.key}\\",\\"result\\":$R}" ${rep.url} >/dev/null || true; sleep 30; done'
+docker run -d --name "$NM-reporter" --restart unless-stopped --add-host=host.docker.internal:host-gateway curlimages/curl:8.10.1 sh -c $loop
+Stage 'running' 'Node and status reporter are running in the background'
+Write-Host 'Done. The node runs in the background and restarts with Windows. You can close this window and watch it in Starsky > Run a node > My nodes.' -ForegroundColor Green
+Read-Host 'Press Enter to close'`;
+    void q;
+    return `@echo off\r\ntitle LUMA free node setup\r\npowershell -NoProfile -ExecutionPolicy Bypass -Command "$t=Get-Content -Raw -LiteralPath '%~f0'; Invoke-Expression $t.Substring($t.LastIndexOf('#'+'PS1'+'#')+5)"\r\nexit /b\r\n#PS1#\r\n` + ps.replace(/\r?\n/g, '\r\n');
+  }
+  const body = old.slice(old.indexOf('mkdir -p'));
+  return `#!/usr/bin/env bash
+# LUMA free node: automatic setup. Installs Docker if needed, downloads the node image, starts the node and the status reporter in the background.
+set -u
+ID='${rep.id}'; KEY='${rep.key}'; REP='${rep.url}'; DL='${imgUrl}'
+stage() { curl -fsS -m 10 -X POST -H 'content-type: application/json' -d "{\\"id\\":\\"$ID\\",\\"key\\":\\"$KEY\\",\\"stage\\":\\"$1\\",\\"msg\\":\\"$2\\"}" "$REP" >/dev/null 2>&1 || true; }
+die() { stage failed "$1"; echo; echo "$1"; echo; exit 1; }
+say() { echo; echo "== $*"; }
+OS=$(uname -s); SUDO=""; [ "$(id -u)" != "0" ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+stage started "Installer started on $OS $(uname -m)"
+say "LUMA free node: automatic setup"
+if ! command -v docker >/dev/null 2>&1; then
+  stage docker-install "Installing Docker"; say "Installing Docker (this can take a few minutes)"
+  if [ "$OS" = "Darwin" ]; then
+    if command -v brew >/dev/null 2>&1; then brew install --cask docker || die "Docker could not be installed. Install Docker Desktop from docker.com, then open this file again."; else die "Install Docker Desktop from docker.com (it is free), then open this file again. It continues by itself."; fi
+  else
+    curl -fsSL https://get.docker.com | $SUDO sh || die "Docker could not be installed automatically. See docker.com/engine/install, then run this file again."
+    $SUDO systemctl enable --now docker >/dev/null 2>&1 || true; [ -n "$SUDO" ] && $SUDO usermod -aG docker "$USER" >/dev/null 2>&1 || true
+  fi
+fi
+D="docker"; if ! docker info >/dev/null 2>&1; then
+  if [ "$OS" = "Darwin" ]; then stage docker-start "Starting Docker Desktop"; open -a Docker >/dev/null 2>&1 || true; fi
+  for i in $(seq 1 90); do docker info >/dev/null 2>&1 && break; [ -n "$SUDO" ] && $SUDO docker info >/dev/null 2>&1 && { D="$SUDO docker"; break; }; sleep 5; done
+fi
+$D info >/dev/null 2>&1 || die "Docker is not running. Open Docker Desktop once (accept its terms), then open this file again."
+if [ "$D" != "docker" ]; then docker() { $SUDO docker "$@"; }; fi
+stage docker-ready "Docker is running"
+if ! docker image inspect "${n.image}" >/dev/null 2>&1; then
+  stage image-download "Downloading the node image"; say "Downloading the node image (one time, a few hundred MB)"
+  F="$(mktemp -d)/luma-node-image.tar.gz"; ok=0
+  for i in $(seq 1 80); do curl -fL -C - --retry 3 -o "$F" "$DL" && { ok=1; break; }; echo "The server is still preparing the image, trying again in 15 s..."; sleep 15; done
+  [ "$ok" = "1" ] || die "Could not download the node image. Check your internet and open this file again."
+  stage image-load "Loading the node image into Docker"; say "Loading the node image"
+  gunzip -c "$F" | docker load || die "The node image did not load. Open this file again."; rm -f "$F"
+  docker image inspect "${n.image}" >/dev/null 2>&1 || die "The node image did not load. Open this file again."
+fi
+A=$(docker image inspect --format '{{.Architecture}}' "${n.image}" 2>/dev/null || echo ""); M=$(uname -m); case "$M" in x86_64|amd64) M=amd64;; arm64|aarch64) M=arm64;; esac
+if [ -n "$A" ] && [ "$A" != "$M" ]; then stage warn "Image is $A, this computer is $M: it may run slowly or not at all"; fi
+stage node-start "Starting the node"; say "Starting the node"
+${body.replace(/echo "Started\. Watch it:[^\n]*\n?$/, '')}
+docker ps --format '{{.Names}}' | grep -q "^${nm}$" || die "The node did not start. Is something else using ports ${n.peerPort}, ${ws} or ${rpc}?"
+if [ "$OS" = "Darwin" ]; then osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/Docker.app", hidden:true}' >/dev/null 2>&1 || true; fi
+stage running "Node and status reporter are running in the background"
+say "Done. The node runs in the background and restarts after a reboot."
+echo "You can close this window. Watch it in Starsky > Run a node > My nodes."
+`;
+}
 function render() {
   const o = $('rn_out'); if (!o || !REQ) return;
   o.style.display = 'block';
