@@ -1709,3 +1709,7 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .bdk .hero>*{min-width:0;border-radius:20px}
 .bdk .route .big,.bdk .hero>:first-child .big{font-size:clamp(1.2rem,2.1vw,2.2rem)!important;white-space:nowrap;overflow:hidden;text-overflow:clip;max-width:100%}
 .bdk .route{overflow:hidden}
+
+/* the Home total-balance card is a real card: keep its glass */
+.card.hero{background:linear-gradient(135deg,rgba(106,61,240,.55),rgba(43,79,214,.35) 60%,rgba(10,5,24,.6))!important;border:1px solid rgba(155,92,255,.45)!important;box-shadow:0 18px 50px #0006,inset 0 1px #ffffff1c!important;backdrop-filter:blur(18px) saturate(140%)!important;border-radius:24px!important;overflow:hidden!important;padding:1.1rem 1.3rem!important}
+.card.hero:after{display:block!important;content:''!important;position:absolute;right:-4rem;top:-4rem;width:16rem;height:16rem;border-radius:50%;background:radial-gradient(circle,rgba(61,255,160,.35),transparent 70%);pointer-events:none}
