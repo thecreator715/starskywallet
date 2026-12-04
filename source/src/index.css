@@ -1896,3 +1896,12 @@ aside .socl a:hover{opacity:1;transform:translateY(-1px);background:#ffffff14;bo
 #nh .nhfeed .nhrow{background:linear-gradient(90deg,#ffffff08,transparent);border-radius:10px;padding:.35rem .5rem}
 #nh .nhfeed .nhrow:first-child{animation:ldin .5s ease-out}
 @media(prefers-reduced-motion:reduce){#nh .nhbar:before,#ld_chain>div:last-child,#nh .nhfeed .nhrow:first-child{animation:none}}
+
+/* Node center header: two lines on desktop */
+@media(min-width:1001px){
+#nh .nhbar{display:grid!important;grid-template-columns:auto minmax(12rem,1fr) auto auto;grid-template-areas:"ring title stats dev" "rw rw rw rw";align-items:center;gap:.7rem 1.1rem!important;padding:.85rem 1.1rem!important}
+#nh .nhbar>#nh_ring{grid-area:ring}#nh .nhbar>.nhtitle{grid-area:title;min-width:0}#nh .nhbar>#nh_hero_stats{grid-area:stats;display:flex!important;flex-wrap:nowrap!important;gap:.5rem!important;flex:none!important;min-width:0!important}
+#nh .nhbar>.nhdev{grid-area:dev;margin:0!important}#nh .nhbar>#nh_hero_rw{grid-area:rw;display:flex;align-items:center;justify-content:flex-start;gap:1rem;padding:.45rem .8rem!important}
+#nh .nhstats>div{padding:.4rem .7rem!important;white-space:nowrap}#nh .nhstats>div>div:last-child{font-size:.95rem!important}
+}
+@media(min-width:1001px) and (max-width:1300px){#nh .nhbar{grid-template-columns:auto minmax(9rem,1fr) auto;grid-template-areas:"ring title dev" "stats stats stats" "rw rw rw"}#nh .nhbar>#nh_hero_stats{flex-wrap:wrap!important}}
