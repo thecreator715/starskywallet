@@ -828,6 +828,7 @@ export async function connectNodes() {
     st.info = won.info;
     st.status = 'online'; retryN = 0; (st as any).connAt = Date.now(); Lg.log('network', 'ok', 'Connected to ' + String(won.url));
     (st as any).offSince = 0;
+    setTimeout(() => { void M.windowSnaps().catch(() => {}); }, 4000);   // warm the markets cache in the background so the page opens instantly
     (st as any).lastLedgerAt = Date.now();
     st.err = '';
     st.ledger = won.info.validated_ledger?.seq || 0;

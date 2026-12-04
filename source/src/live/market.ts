@@ -81,7 +81,7 @@ export async function poolState(ref: PoolRef, seq?: number): Promise<PoolState |
         return l ? Math.abs(Number(l.balance)) : 0;
       };
       return { ...ref, ra: bal(ref.a), rb: bal(ref.b), lp: 0 } as PoolState;
-    });
+    }, seq ? { persist: true } : {});
   } catch {
     return null;
   }
@@ -203,10 +203,10 @@ export async function windowSnaps(): Promise<WinSnap[]> {
   return cached('winsnaps', 20000, async () => {
     // all windows at the same time (they used to be read one after another)
     return Promise.all(WINDOWS.map(async w => {
-      const at = await ledgerAgo(w.sec);
-      return { w, seq: at.seq, ageSec: at.ageSec, clamped: at.clamped, snap: await snapshot(at.seq) } as WinSnap;
+      const at = await ledgerAgo(w.sec), bq = at.clamped ? at.seq : Math.max(1, Math.floor(at.seq / 150) * 150);
+      return { w, seq: bq, ageSec: at.ageSec, clamped: at.clamped, snap: await snapshot(bq) } as WinSnap;
     }));
-  });
+  }, { swr: true });
 }
 /** the same windows without the all-pools snapshots: just which ledger each window starts at (enough for one pool's change) */
 export async function windowSeqs(): Promise<WinSnap[]> {
