@@ -1646,3 +1646,7 @@ main :is(img,svg,canvas,video){max-width:100%}
 main :is(.grid,.g2,.g3,.g4,.row){min-width:0}
 main :is(.card,.tile){min-width:0;overflow-wrap:anywhere}
 @media(max-width:920px){main{padding-left:.7rem!important;padding-right:.7rem!important}main :is([style*="grid-template-columns"]):not(.fgrid){grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important}}
+/* pages sit directly on the themed page background: no tinted box behind the title */
+html:not([data-theme="light"]) .lk,html:not([data-theme="light"]) .lk.fullpg{background:transparent!important}
+html:not([data-theme="light"]) .lk::before,html:not([data-theme="light"]) .lk::after{background:none!important}
+@media(min-width:921px){.fullpg{top:var(--hdr,0px)}}

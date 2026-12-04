@@ -1558,6 +1558,7 @@ export function drawDonut(cv: HTMLCanvasElement) {
 // UI Views
 export function renderApp() {
   document.documentElement.dataset.tab = st.tab;
+  requestAnimationFrame(() => { const t = document.querySelector('.top'); if (t) document.documentElement.style.setProperty('--hdr', Math.round(t.getBoundingClientRect().bottom) + 'px'); });
   Extras.boot();
   const root = document.getElementById('app');
   if (!root) return;
