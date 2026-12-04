@@ -34,3 +34,9 @@ export function latBuckets(lights: SLight[]): { label: string; n: number }[] {
   for (const l of lights) { if (l.lat == null) continue; let i = LAT_EDGES.findIndex(e => l.lat! < e); if (i < 0) i = 4; c[i]++; }
   return lab.map((label, i) => ({ label, n: c[i] }));
 }
+
+/** Light nodes grouped by country. A region earns the bonus when it holds under 5% of the light nodes and the network has at least 10. */
+export function regionStats(lights: { rg?: string; online?: boolean }[]): { rg: string; n: number; pct: number; bonus: boolean }[] {
+  const c = new Map<string, number>(); let tot = 0; for (const l of lights) { if (l.online === false) continue; tot++; const r = (l.rg || '').toUpperCase(); if (r) c.set(r, (c.get(r) || 0) + 1); }
+  return [...c].map(([rg, n]) => ({ rg, n, pct: tot ? n / tot * 100 : 0, bonus: tot >= 10 && n / tot < 0.05 })).sort((a, b) => b.n - a.n || a.rg.localeCompare(b.rg));
+}
