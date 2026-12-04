@@ -1305,7 +1305,7 @@ export function renderNetStrip() {
   const sc = st.scan, ct = avgN(sc.closeTimes), tps = ct ? avgN(sc.txPerLedger) / ct : 0;
   const ok = sc.seenCount ? (100 * (sc.seenCount - sc.failCount)) / sc.seenCount : null;
   const tile = (k: string, v: string, sub = '') => `<div class="nst"><small>${k}</small><b>${v}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
-  const last = sc.txs.slice(0, 5).map((t: any) => `<span class="nsa" onclick="window.globalSearch('${esc(t.hash)}')"><em>${esc(t.type)}</em> ${esc(showAddr(t.from || '').slice(0, 6))}…${esc(showAddr(t.from || '').slice(-4))}</span>`).join('');
+  const last = sc.txs.slice(0, 1).map((t: any) => `<span class="nsa" onclick="window.globalSearch('${esc(t.hash)}')"><em>${esc(t.type)}</em> ${esc(showAddr(t.from || '').slice(0, 6))}…${esc(showAddr(t.from || '').slice(-4))}</span>`).join('');
   const h = [
     tile('LEDGER', st.ledger ? '#' + Number(st.ledger).toLocaleString() : '–'),
     tile('TPS', tps.toFixed(2), 'tx / second'),

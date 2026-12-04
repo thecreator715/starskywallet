@@ -1732,3 +1732,10 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .balpick .ballist{position:absolute;right:0;bottom:calc(100% + .4rem);min-width:15rem;max-height:18rem;overflow:auto;padding:.5rem .7rem;border-radius:16px;background:#0d0a22ee;border:1px solid #ffffff26;backdrop-filter:blur(16px);z-index:20;box-shadow:0 16px 40px #000a}
 .balpick .ballist div{display:flex;justify-content:space-between;gap:1rem;padding:.3rem 0;border-bottom:1px solid #ffffff12;font-size:.85rem}
 @media(max-width:700px){.balpick{flex:1 1 100%;margin-left:0}.balpick summary{text-align:center}.balpick .ballist{left:0;right:0}}
+
+/* thinner network strip */
+#nsstats{gap:.4rem}
+#nsstats .nst{padding:.28rem .6rem!important;border-radius:.8rem!important}
+#nsstats .nst small{font-size:.56rem}
+#nsstats .nst b{font-size:.95rem;line-height:1.2}
+#nsstats .nst i{font-size:.62rem;line-height:1.15}
