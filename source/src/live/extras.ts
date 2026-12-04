@@ -1,5 +1,6 @@
 // Starsky extras: preferences, send-safety checks, home attention strip + checklist, theme/large text, hide balances,
 // keyboard shortcuts, installable-app manifest, node health card, pending-transfer memory. Everything is local to this browser.
+import * as HH from './hoverhelp.ts';
 import { ctx } from './ctx.ts';
 import { esc, fmt, short, hexName } from './util.ts';
 import * as M from './market.ts';
@@ -159,6 +160,7 @@ export function settingsShell() {
     <div class="seg"><button class="${P.theme === 'dark' ? 'on' : ''}" onclick="window.xt.set('theme','dark')">Dark</button><button class="${P.theme === 'light' ? 'on' : ''}" onclick="window.xt.set('theme','light')">Light</button></div>
     <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" ${P.bigText ? 'checked' : ''} onchange="window.xt.set('bigText',this.checked)"> Larger text</label>
     <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" ${P.hideBal ? 'checked' : ''} onchange="window.xt.set('hideBal',this.checked)"> Hide balances</label></div>
+  <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem"><b style="width:9rem">Help tips</b><label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" ${HH.enabled() ? 'checked' : ''} onchange="window.hhSet(this.checked)"> Show a small tip when you hover over buttons and fields (desktop)</label></div>
   <div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center;margin-top:.7rem"><b style="width:9rem">Send safety</b>
     <label style="display:flex;gap:.4rem;align-items:center"><input type="checkbox" ${P.allowOnly ? 'checked' : ''} onchange="window.xt.set('allowOnly',this.checked)"> Only send to saved addresses</label></div>
   <div style="margin-top:.5rem" class="mut"><small>Daily send limits (rolling 24 h, 0 = no limit). Applies to Send on this device.</small></div>

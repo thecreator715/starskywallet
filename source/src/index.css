@@ -1579,3 +1579,18 @@ body.panelmode .fullpg{left:0}
 /* full-page views are fixed to the area right of the menu: never wider than that area, scroll vertically inside it */
 .fullpg.pf,.fullpg.hub,.fullpg.ms,.fullpg.tcp{width:auto;max-width:none;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .fullpg.pf *,.fullpg.hub *,.fullpg.ms *,.fullpg.tcp *{box-sizing:border-box}
+/* desktop mouse hover effects: lift, glow and highlight so the pages feel alive under the pointer */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  button,.btn,.sm,[role=button]{transition:transform .14s ease,box-shadow .14s ease,filter .14s ease,background .14s ease}
+  button:not(:disabled):hover,.btn:not(:disabled):hover{transform:translateY(-1px);filter:brightness(1.12);box-shadow:0 8px 22px #0006,0 0 0 1px #ffffff22}
+  button:not(:disabled):active{transform:translateY(0) scale(.98)}
+  .card,.lkp,.pc,.gc,.st,.t,.kp,.lpcard{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+  .card:hover,.lkp:hover,.pc:hover,.gc:hover,.st:hover,.t:hover,.kp:hover,.lpcard:hover{transform:translateY(-2px);border-color:#7fb0ff55!important;box-shadow:0 22px 56px #0007,0 0 0 1px #7fb0ff22,inset 0 1px #ffffff1c}
+  .navitem,nav a,aside button{transition:transform .14s ease,background .14s ease,padding-left .14s ease}
+  .navitem:hover,aside .navitem:hover{transform:translateX(3px);background:linear-gradient(90deg,#7fb0ff1f,transparent)}
+  tr:hover td{background:linear-gradient(90deg,#7fb0ff14,transparent)}
+  .rowc,.item{transition:transform .16s ease,border-color .16s ease}.rowc:hover{transform:translateX(3px)}
+  img,svg rect,svg path{transition:filter .15s ease}svg rect:hover{filter:brightness(1.35)}
+  input:hover,select:hover,textarea:hover{border-color:#7fb0ff66!important}
+  input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #7fb0ff33;outline:0}
+}

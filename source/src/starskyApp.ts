@@ -42,6 +42,7 @@ import './live/tokentabs.ts';
 import * as Tc from './live/tokenctl.ts';
 import * as Hub from './live/tokenhub.ts';
 import * as Ms from './live/merchantshop.ts';
+import * as HH from './live/hoverhelp.ts';
 import { ixdApi } from './live/indexdata.ts';
 import * as ActLog from './live/actlog.ts';
 import * as PC from './live/poolcreate.ts';
@@ -2584,6 +2585,8 @@ export function initWindowBindings() {
   (window as any).tcx = Tc.tcx;
   (window as any).hub = Hub.hubApi;
   (window as any).ms = Ms.msApi;
+  (window as any).hhSet = (v: boolean) => HH.set(v);
+  HH.init();
   (window as any).xa = xaApi;
   setCtx({
     book: () => CFG.book,
