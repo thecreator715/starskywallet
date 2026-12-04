@@ -1589,7 +1589,7 @@ export function renderApp() {
     case 'home':
       body = `
         <div class="grid">
-          <div class="card hero c12">
+          <div class="card hero c12"><div id="hc_sw" class="hcsw"></div>
             <div class="k" style="color:#d9ccff">Total Balance (${st.walletMode === 'luma' ? 'LUMA Network' : 'XRPL Network'})</div>
             <div class="big"><span>${fq(nativeBal())}</span><small>${esc(n.native)}</small></div>
             <div class="mut" style="color:#d9ccff;margin-top:.3rem">
@@ -1603,7 +1603,6 @@ export function renderApp() {
               <button class="pri acc" onclick="window.goTab('dex')">DEX</button>
               <button onclick="window.goTab('bridge')">Bridge</button>
               ${n.faucet ? `<button onclick="window.requestFaucet(this)">Get Test ${esc(n.native)}</button>` : ''}
-              ${(() => { const rows = [{ nm: n.native, v: nativeBal() }, ...st.lines.map(l => ({ nm: curName(l.currency), v: Number(l.balance) }))].filter(x => x.v > 0); if (!rows.length) return ''; return `<details class="balpick"><summary>Balances · ${rows.length}</summary><div class="ballist">${rows.sort((a, b) => b.v - a.v).slice(0, 40).map(x => `<div><span>${esc(x.nm)}</span><b>${fq(x.v, 2)}</b></div>`).join('')}</div></details>`; })()}
             </div>
           </div>
           ${HC.shell(Pages.moversShell())}
