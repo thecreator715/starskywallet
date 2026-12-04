@@ -1,0 +1,19 @@
+{
+  "name": "starsky-wallet",
+  "productName": "Starsky Wallet",
+  "version": "1.0.0",
+  "description": "Starsky wallet for the LUMA network",
+  "author": "Starsky",
+  "main": "main.js",
+  "scripts": { "dist": "electron-builder" },
+  "devDependencies": { "electron": "33.2.1", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "org.starsky.wallet",
+    "productName": "Starsky Wallet",
+    "files": ["main.js", "app/**"],
+    "directories": { "output": "out" },
+    "mac": { "category": "public.app-category.finance", "target": [{ "target": "dmg", "arch": ["arm64"] }], "artifactName": "Starsky-Wallet-mac-arm64.${ext}", "identity": null },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "Starsky-Wallet-win-x64.${ext}" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

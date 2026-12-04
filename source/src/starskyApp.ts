@@ -1867,6 +1867,15 @@ export function renderApp() {
             </div>
           </div>
           <div class="card c6">
+            <div class="k">Starsky desktop app</div>
+            <p class="mut" style="font-size:.85rem;margin-bottom:.6rem">Install Starsky as a normal app on your computer. It opens the same wallet, always up to date, and keeps working from a saved copy if you are offline.</p>
+            <div class="row" style="gap:.5rem;flex-wrap:wrap">
+              <a href="https://github.com/thecreator715/starskywallet/releases/download/desktop-latest/Starsky-Wallet-mac-arm64.dmg" rel="noopener" style="text-decoration:none"><button class="pri acc" type="button">Download for Mac (Apple silicon)</button></a>
+              <a href="https://github.com/thecreator715/starskywallet/releases/download/desktop-latest/Starsky-Wallet-win-x64.exe" rel="noopener" style="text-decoration:none"><button class="pri acc" type="button">Download for Windows</button></a>
+            </div>
+            <p class="mut" style="font-size:.76rem;margin-top:.6rem">Mac: open the .dmg, drag Starsky Wallet to Applications, then right-click it and choose Open the first time. Windows: run the installer; if SmartScreen warns, choose More info, then Run anyway. The apps are not code-signed yet.</p>
+          </div>
+          <div class="card c6">
             <div class="k">WSS Node Settings</div>
             <p class="mut" style="font-size:.85rem;margin-bottom:.5rem">
               Starsky communicates over secure WebSockets with LUMA and XRPL rippled nodes.

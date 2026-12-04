@@ -1,0 +1,35 @@
+name: Desktop apps
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-14, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Bundle the offline copy
+        shell: bash
+        run: mkdir -p desktop/app && cp index.html desktop/app/index.html
+      - name: Build
+        working-directory: desktop
+        shell: bash
+        run: npm install --no-audit --no-fund && npx electron-builder --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Publish to the latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: Starsky Wallet desktop apps
+          make_latest: true
+          files: |
+            desktop/out/*.dmg
+            desktop/out/*.exe
