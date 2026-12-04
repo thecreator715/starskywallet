@@ -377,6 +377,34 @@ import * as CAT from './catalog.ts';
 import * as SP from './spam.ts';
 const spamTag = (v: any, k = '') => (v && v.spam ? `<span class="tag" style="margin-left:.4rem;color:#ff9d6b" title="${esc(v.reasons.join('; '))}">possible spam</span> <a style="cursor:pointer;font-size:.72rem" onclick="window.pa.hideTok('${esc(k)}')">hide</a>` : '');
 const spRow = (k: string): any => (PA.spm ? PA.spm.get(k) : null);
+const PVK = 'starsky.pa.view';
+const viewNow = (): 'grid' | 'list' => { try { const v = localStorage.getItem(PVK); if (v === 'grid' || v === 'list') return v; } catch {} return typeof window !== 'undefined' && window.innerWidth < 720 ? 'list' : 'grid'; };
+const MINI = new Map<string, number[] | null>();
+/** the last 24 hours of a token's pool price, from the pool's own swaps (a handful of requests, cached) */
+async function miniSeries(key: string): Promise<number[] | null> {
+  if (MINI.has(key)) return MINI.get(key)!;
+  const usd0 = M.MAIN_USD ? fromKey(M.MAIN_USD) : null;
+  const a = fromKey(key), r = M.RANGES.find(x => x.k === '1d')!;
+  const quotes: Asset[] = isNative(a) ? (usd0 ? [usd0] : []) : [NATIVE, ...(usd0 && akey(usd0) !== key ? [usd0] : [])];
+  let out: number[] | null = null;
+  for (const q of quotes) {
+    try { const c = await cached('mini:' + key + '>' + akey(q), 300000, () => M.quickCandles({ id: M.marketId(a, q), base: a, quote: q, label: '', pool: null }, r), { persist: true }); if (c && c.list.length > 3) { out = c.list.map(x => x.c); break; } } catch { /* next quote */ }
+  }
+  MINI.set(key, out);
+  return out;
+}
+const miniSvg = (v: number[] | null, up: boolean) => {
+  if (!v || v.length < 2) return '<svg viewBox="0 0 200 56" preserveAspectRatio="none"><line x1="0" x2="200" y1="28" y2="28" stroke="#ffffff30" stroke-dasharray="4 4"/></svg><div class="pgmn">no trades in 24h</div>';
+  const mn = Math.min(...v), mx = Math.max(...v), W = 200, H = 56, sx = (i: number) => (i / (v.length - 1)) * W, sy = (x: number) => H - 4 - ((x - mn) / (mx - mn || 1)) * (H - 10);
+  const d = v.map((x, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)} ${sy(x).toFixed(1)}`).join(' '), id = 'mg' + Math.random().toString(36).slice(2, 7), col = up ? '#3dffa0' : '#ff5a6e';
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".4"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs><path d="${d} L${W} ${H} L0 ${H} Z" fill="url(#${id})"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="${sx(v.length - 1)}" cy="${sy(v[v.length - 1])}" r="3" fill="${col}"/></svg>`;
+};
+async function fillMinis() {
+  const els = [...document.querySelectorAll('#pa .pgc[data-k]')] as HTMLElement[];
+  let i = 0;
+  const work = async () => { while (i < els.length) { const e = els[i++], k = e.dataset.k!, up = e.dataset.up === '1'; const v = await miniSeries(k); const box = e.querySelector('.pgm'); if (box && box.isConnected) box.innerHTML = miniSvg(v, v && v.length > 1 ? v[v.length - 1] >= v[0] : up); } };
+  await Promise.all([work(), work(), work()]);
+}
 const PA: any = { tab: 'all', data: null, sort: { c: '', d: -1 }, page: 0, size: 25 };
 const FAVK = 'starsky.favs';
 const FAV: Set<string> = (() => {
@@ -411,7 +439,7 @@ const coinIcon = (key: string, name: string) => {
 export function assetsShell() {
   const tabs = [['all', 'All'], ['dollar', 'Dollar tokens'], ['bridged', 'Bridged'], ['others', 'Others'], ['currencies', 'Currencies'], ['metals', 'Metals'], ['lp', 'LP tokens'], ['pools', 'All pools'], ['fav', '★ Favorites']];
   return `<div class="card c12"><div class="row" style="align-items:center;gap:.6rem"><div class="k">Assets & tokens on the ${ctx.xrpl() ? 'XRP Ledger' : esc(ctx.native()) + ' network'}</div><span class="grow"></span><span id="pa_meta" class="mut" style="font-size:.76rem"></span><button class="sm" onclick="window.tk.openManage()">Mint, burn &amp; cap</button><button class="sm pri acc" onclick="window.tk.openCreate()">+ Create token</button></div>
-    <div class="dxtabs" id="pa_tabs" style="margin-top:.5rem">${tabs.map(([k, l]) => `<button class="${PA.tab === k ? 'on' : ''}" onclick="window.pa.tab('${k}')">${l}</button>`).join('')}</div>
+    <div class="row" style="align-items:center;gap:.6rem;margin-top:.5rem"><div class="dxtabs grow" id="pa_tabs">${tabs.map(([k, l]) => `<button class="${PA.tab === k ? 'on' : ''}" onclick="window.pa.tab('${k}')">${l}</button>`).join('')}</div><div class="pgvw" id="pa_vw"><button class="${viewNow() === 'grid' ? 'on' : ''}" onclick="window.pa.view('grid')" title="Grid view"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Grid</button><button class="${viewNow() === 'list' ? 'on' : ''}" onclick="window.pa.view('list')" title="List view"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>List</button></div></div>
     <div id="pa" style="overflow:auto">${keep.pa || wait('Reading tokens…')}</div></div>`;
 }
 let paBusy = false;
@@ -662,6 +690,29 @@ function renderAssets() {
       return `${head}<tr ondblclick="window.pa.open('trade','${esc(r.key)}')" title="Double-click to open"><td><div class="coin">${star('t:' + r.key)}${coinIcon(r.key, r.name)}<div><b>${esc(r.name)}</b>${meta && (meta as any).st ? '<span class="tag" style="margin-left:.4rem;background:#34d39930;color:#34d399" title="A stablecoin backed by a vault">STABLE</span>' : ''}${meta && (meta as any).ix ? '<span class="tag" style="margin-left:.4rem;background:#2f7bff30;color:#7fb0ff" title="Backed by a basket of ' + (meta as any).ix.c.length + ' assets">INDEX</span>' : ''}${spamTag(spRow(r.key), r.key)}${CAT.labelOf(r.name) ? `<span class="tag" style="margin-left:.4rem">${esc(CAT.labelOf(r.name))}</span>` : ''}<div class="mut mono" style="font-size:.7rem">${sub}</div>${others && meta && (meta.desc || meta.site) ? `<div class="mut" style="font-size:.72rem;max-width:18rem;white-space:normal">${esc(meta.desc)} ${meta.site ? `<a href="${esc(meta.site)}" target="_blank" rel="noopener noreferrer">site</a>` : ''}</div>` : ''}</div></div></td><td class="r">${r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + esc(nat) : '<span class="mut">no pool</span>'}</td><td class="r">${pctHtml(r.chg['24h'])}${r.partial['24h'] ? '<small class="mut" title="Since listing">*</small>' : ''}</td><td class="r">${l || isNative(r.a) ? fmt(bal) : '<span class="mut">–</span>'}</td><td class="r">${val != null && (l || isNative(r.a)) ? (px != null ? usd(val * px) : fmt(val) + ' ' + esc(nat)) : '<span class="mut">–</span>'}</td><td class="r">${r.supply != null ? fmt(r.supply) : '–'}</td><td class="r">${r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative) + ' ' + esc(nat) : '–'}</td><td class="r">${r.tvlUsd != null ? usd(r.tvlUsd) : r.tvlNative ? fmt(r.tvlNative) : '–'}<div class="mut" style="font-size:.7rem">${r.pools} pool${r.pools === 1 ? '' : 's'}</div></td><td class="r" style="white-space:nowrap">${act}</td></tr>`;
     })
     .join('');
+  if (viewNow() === 'grid') {
+    const cards = showS.map(({ r, l, bal }: any) => {
+      const meta = reg.get(r.key), ch = r.chg['24h'], up = ch == null || ch >= 0, val = r.nativePx != null ? bal * r.nativePx : null;
+      const sub = isNative(r.a) ? 'native coin' : meta ? `by ${esc(short(ctx.show(meta.creator), 6, 4))}${meta.ms ? ' · ' + ago(Date.now() - meta.ms) : ''}` : esc(short(ctx.show(r.issuer), 8, 5));
+      const price = r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + esc(nat) : '–';
+      const money = (v: number | null | undefined, usdOk: boolean) => (v == null ? '–' : usdOk ? usd(v) : fmt(v) + ' ' + esc(nat));
+      const hasUsd = r.usdPx != null;
+      const act = isNative(r.a)
+        ? '<button class="sm pri acc" onclick="window.goTab(\'send\')">Send</button>'
+        : `${l ? '<span class="tag ok" title="Trust line is set">trusted</span>' : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this);setTimeout(window.pa.reload,2500)">Trust</button>`} <button class="sm" onclick="window.pa.trade('${esc(r.key)}')">Trade</button>`;
+      const st = (k: string, v: string) => `<div class="pgs"><span>${k}</span><b>${v}</b></div>`;
+      return `<div class="pgc ${bal > 0 ? 'held' : ''} ${up ? 'up' : 'dn'}" data-k="${esc(r.key)}" data-up="${up ? 1 : 0}" ondblclick="window.pa.open('trade','${esc(r.key)}')">
+        <div class="pgh"><div class="coin">${star('t:' + r.key)}${coinIcon(r.key, r.name)}<div><b>${esc(r.name)}</b>${meta && (meta as any).st ? '<span class="tag" style="margin-left:.4rem;background:#34d39930;color:#34d399">STABLE</span>' : ''}<div class="mut mono" style="font-size:.7rem">${sub}</div></div></div><span class="pgp ${up ? 'up' : 'dn'}">${ch == null ? '–' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(2) + '%'}</span></div>
+        <div class="pgpx">${price}<small>24h</small></div>
+        <div class="pgm"><div class="pgmn">reading 24h chart…</div></div>
+        <div class="pgg">${st('Balance', bal > 0 ? fmt(bal) : '–')}${st('Value', val != null && bal > 0 ? money(px != null ? val * px : val, px != null) : '–')}${st('Market cap', money(r.mcapUsd ?? r.mcapNative, r.mcapUsd != null))}${st('Supply', r.supply != null ? fmt(r.supply, 0) : '–')}${st('Liquidity', money(r.tvlUsd ?? r.tvlNative, r.tvlUsd != null))}${st('Pools', String(r.pools ?? '–'))}${st('7d', pctHtml(r.chg['7d']))}${st('1h', pctHtml(r.chg['1h']))}</div>
+        <div class="pgf">${act}</div></div>`;
+    }).join('');
+    setPa(`${spamN ? `<div class="mut" style="font-size:.8rem;margin-bottom:.4rem">${PA.showSpam ? 'Showing' : 'Hiding'} ${spamN} spam or hidden token${spamN === 1 ? '' : 's'}. <a style="cursor:pointer" onclick="window.pa.spamToggle()">${PA.showSpam ? 'Hide them' : 'Show them'}</a></div>` : ''}<div class="pggrid">${cards || '<div class="mut" style="padding:1rem">Nothing here yet.</div>'}</div><div class="mut" style="font-size:.74rem;margin-top:.5rem">24h charts come from each token\u2019s own pool swaps. Wallet total: <b>${px != null ? usd(total * px) : fmt(total) + ' ' + esc(nat)}</b>. Double-click a card to trade.</div>`);
+    void fillMinis();
+    keep.pa = ($('pa') as HTMLElement).innerHTML;
+    return;
+  }
   setPa(`${spamN ? `<div class="mut" style="font-size:.8rem;margin-bottom:.4rem">${PA.showSpam ? 'Showing' : 'Hiding'} ${spamN} spam or hidden token${spamN === 1 ? '' : 's'}. <a style="cursor:pointer" onclick="window.pa.spamToggle()">${PA.showSpam ? 'Hide them' : 'Show them'}</a></div>` : ''}<table class="dxt tok9"><thead><tr>${sth('Asset', 'name', '')}${sth('Price', 'price')}${sth('24h', 'chg')}${sth('Balance', 'bal')}${sth('Value', 'value')}${sth('Supply', 'supply')}${sth('Market cap', 'mcap')}${sth('Liquidity', 'liq')}<th></th></tr></thead><tbody>${body || `<tr><td colspan="9" class="mut" style="padding:1rem">${others ? 'No tokens have been created on this network yet. Use “Create token” to make the first one.' : 'Nothing here yet.'}</td></tr>`}</tbody></table><div class="mut" style="font-size:.74rem;margin-top:.5rem">Every token with a pool on this network, every token created here, and every trust line this wallet has. Categories go by symbol; created tokens are under Others. Wallet total: <b>${px != null ? usd(total * px) : fmt(total) + ' ' + esc(nat)}</b>. * = since the token first appeared in a pool.${TK.genesisAddr() ? '' : ' Created tokens are found through the genesis wallet: set it once in the token creator.'}</div>`);
   if (PA.tab === 'fav') {
     const fp = (D.pools || []).map(poolRow).filter((x: any) => isFav(x.k));
@@ -671,6 +722,11 @@ function renderAssets() {
   keep.pa = ($('pa') as HTMLElement).innerHTML;
 }
 export const paApi = {
+  view(v: string) {
+    try { localStorage.setItem(PVK, v); } catch {}
+    document.querySelectorAll('#pa_vw button').forEach((b, i) => b.classList.toggle('on', ['grid', 'list'][i] === v));
+    renderAssets();
+  },
   reload() {
     loadAssets();
   },
