@@ -167,7 +167,7 @@ function bars(vals: number[], o: { h?: number; color?: string; labels?: string[]
   const h = o.h || 90, n = vals.length || 1, mx = Math.max(1, ...vals), w = 100, bw = w / Math.max(n, 1);
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;display:block"><defs><linearGradient id="nhg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${o.color || '#00ff8c'}"/><stop offset="1" stop-color="${o.color || '#00ff8c'}" stop-opacity=".25"/></linearGradient></defs>` +
     [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" stroke="rgba(255,255,255,.06)" stroke-width=".3" vector-effect="non-scaling-stroke"/>`).join('') +
-    vals.map((v, i) => { const bh = Math.max(v > 0 ? 1.5 : 0.6, (v / mx) * (h - 4)); return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(h - bh).toFixed(1)}" width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(1)}" rx=".5" fill="${v > 0 ? 'url(#nhg)' : 'rgba(255,255,255,.1)'}"><title>${esc((o.labels && o.labels[i]) || '')} ${fm(v, 2)}${o.unit || ''}</title></rect>`; }).join('') + '</svg>';
+    vals.map((v, i) => { const bh = Math.max(v > 0 ? 1.5 : 0.6, (v / mx) * (h - 4)); return `<rect x="${(i * bw + bw * 0.12).toFixed(2)}" y="${(h - bh).toFixed(1)}" width="${(bw * 0.76).toFixed(2)}" height="${bh.toFixed(1)}" rx=".6" fill="${v > 0 ? 'url(#nhg)' : 'rgba(255,255,255,.1)'}" ${i === vals.length - 1 && v > 0 ? `style="filter:drop-shadow(0 0 4px ${o.color || '#00ff8c'})"` : ''}><title>${esc((o.labels && o.labels[i]) || '')} ${fm(v, 2)}${o.unit || ''}</title></rect>`; }).join('') + '</svg>';
 }
 function line(vals: (number | null)[], o: { h?: number; color?: string; fill?: boolean; min?: number; max?: number } = {}): string {
   const h = o.h || 90, w = 100, v = vals.filter(x => x != null) as number[]; if (v.length < 2) return `<div class="mut" style="height:${h}px;display:flex;align-items:center;justify-content:center;font-size:.8rem">Collecting data…</div>`;
@@ -177,7 +177,7 @@ function line(vals: (number | null)[], o: { h?: number; color?: string; fill?: b
   const id = 'nl' + Math.random().toString(36).slice(2, 7);
   return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="width:100%;height:${h}px;display:block"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".35"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
     [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${w}" y1="${h * f}" y2="${h * f}" stroke="rgba(255,255,255,.06)" stroke-width=".3" vector-effect="non-scaling-stroke"/>`).join('') +
-    seg.map(s => `${o.fill !== false ? `<polygon points="${s.split(' ')[0].split(',')[0]},${h} ${s} ${s.split(' ').pop()!.split(',')[0]},${h}" fill="url(#${id})"/>` : ''}<polyline points="${s}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('') + '</svg>';
+    seg.map(s => `${o.fill !== false ? `<polygon points="${s.split(' ')[0].split(',')[0]},${h} ${s} ${s.split(' ').pop()!.split(',')[0]},${h}" fill="url(#${id})"/>` : ''}<polyline style="color:${c}" points="${s}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('') + '</svg>';
 }
 function donut(parts: [string, number][], size = 140): string {
   const tot = parts.reduce((t, p) => t + p[1], 0) || 1, r = 15.9155; let off = 25;
