@@ -9,6 +9,7 @@ import { sign } from 'ripple-keypairs';
 import * as xrpl from 'xrpl';
 import * as NS from './nodescore.ts';
 import { featOn } from './features.ts';
+import * as DP from './dexpro.ts';
 
 const $ = (id: string) => document.getElementById(id) as any;
 const fm = (n: any, d = 0) => (n == null || !isFinite(Number(n)) ? '–' : Number(n).toLocaleString('en-US', { maximumFractionDigits: d }));
@@ -301,7 +302,7 @@ function draw() {
 }
 function body() {
   const b = $('nh_body'); if (!b) return;
-  if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab(); RunNodeMountSoon(); return; }
+  if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab() + `<details class="card" id="nh_tools_w" style="margin-top:.8rem"><summary style="cursor:pointer"><b>Node tools</b> <span class="mut" style="font-size:.8rem">marketplace planner, watchdog, install check, peer limits</span></summary><div id="nh_tools" style="margin-top:.6rem"></div></details>`; { const w = $('nh_tools_w') as HTMLDetailsElement | null, paintT = () => { const h = $('nh_tools'), act = document.activeElement; if (!h || !w || !w.open || (act && h.contains(act) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName))) return; h.innerHTML = DP.proHtml('node'); }; (window as any).nhp = DP.proApi(paintT, 'node'); if (w) w.addEventListener('toggle', paintT); } RunNodeMountSoon(); return; }
   RunNodeUnmountOnce();
   b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'light' ? lightTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } if (tab === 'light') { void loadLR().then(() => mounted && drawLight()); drawLight(); } if (tab === 'over' || tab === 'net') setTimeout(startMap, 0); paintLive();
 }

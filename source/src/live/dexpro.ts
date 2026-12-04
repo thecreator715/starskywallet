@@ -1,5 +1,5 @@
 // DEX Pro: planners and checks for the DEX page. Everything here reads what you type or paste and shows a plan. Nothing sends an order or moves money.
-import { route, ladder, impact, slipVerdict, compound } from './toolkit6.ts';
+import { route, ladder, impact, slipVerdict, compound, watchdogScript } from './toolkit6.ts';
 import { rebalance } from './toolkit4.ts';
 import { esc } from './util.ts';
 const f = (n: number, d = 4) => (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: d }) : '–');
@@ -107,8 +107,9 @@ export const harvest = (lots: { sym: string; qty: number; cost: number }[], px: 
 
 
 // ---------- live market (read from the order book and trades the DEX page already loaded) ----------
-export interface Live { label: string; asks: { price: number; base: number }[]; bids: { price: number; base: number }[]; trades: { kind: string; who: string; base: number; quote: number; price: number | null; ms: number }[] }
+export interface Live { label: string; price?: number | null; asks: { price: number; base: number }[]; bids: { price: number; base: number }[]; trades: { kind: string; who: string; base: number; quote: number; price: number | null; ms: number }[] }
 let LIVEF: () => Live | null = () => null;
+export const getLive = (): Live | null => LIVEF();
 export const setLive = (fn: () => Live | null) => { LIVEF = fn; };
 const liveOr = (): Live | { err: string } => { const l = LIVEF(); return l && (l.asks.length || l.bids.length || l.trades.length) ? l : { err: 'Open a market on the DEX page and wait for the order book to load.' }; };
 /** Quantity resting within +/- pct of the middle price on each side. */
@@ -124,6 +125,55 @@ export function maxSize(asks: { price: number; base: number }[], limitPct: numbe
 /** Trades much larger than the typical trade. */
 export function bigTrades<T extends { base: number }>(t: T[], times = 3): T[] { const s = t.map(x => x.base).filter(x => x > 0).sort((a, b) => a - b), med = s.length ? s[Math.floor(s.length / 2)] : 0; return med > 0 ? t.filter(x => x.base >= med * times) : []; }
 export const netFlow = (t: { kind: string; base: number }[]) => t.reduce((a, x) => a + (x.kind === 'buy' ? x.base : x.kind === 'sell' ? -x.base : 0), 0);
+
+// ---------- more live and safety tools ----------
+const SNAPS: { t: number; mid: number; gap: number; bid2: number; ask2: number }[] = [];
+/** Remember the shape of the book each time it loads, so you can step back through it. */
+export function snapBook(l: Live | null, now = Date.now()) { if (!l || !l.asks.length || !l.bids.length) return; const d = depthWithin(l.asks, l.bids, [2]); const last = SNAPS[SNAPS.length - 1]; if (last && now - last.t < 4000) return; SNAPS.push({ t: now, mid: d.mid, gap: d.spreadPct, bid2: d.rows[0].bid, ask2: d.rows[0].ask }); if (SNAPS.length > 120) SNAPS.shift(); }
+export const snaps = () => SNAPS;
+/** Plain words for what moved the price: net flow, the biggest trade, and the drift of the last trades. */
+export function whyMoved(t: { kind: string; base: number; price: number | null }[]): string {
+  const x = t.filter(a => (a.kind === 'buy' || a.kind === 'sell') && a.price && a.price > 0); if (x.length < 3) return 'Not enough trades loaded to say.';
+  const ps = x.map(a => a.price as number).reverse(), ch = (ps[ps.length - 1] / ps[0] - 1) * 100, nf = netFlow(x), tot = x.reduce((a, b) => a + b.base, 0), big = [...x].sort((a, b) => b.base - a.base)[0];
+  return `Over the last ${x.length} trades the price went ${ch >= 0 ? 'up' : 'down'} ${f(Math.abs(ch), 2)}%.\n` + `${nf >= 0 ? 'Buyers' : 'Sellers'} led: net ${f(Math.abs(nf), 4)} (${f(Math.abs(nf) / tot * 100, 0)}% of all volume).\n` + `Biggest trade: a ${big.kind} of ${f(big.base, 4)}, ${f(big.base / tot * 100, 0)}% of the volume.\n` + (Math.sign(ch) === Math.sign(nf) ? 'The move agrees with the flow.' : 'The price moved against the flow, so a few large orders may be steering it.');
+}
+/** Rows as CSV, with quoting so commas and quotes inside values are safe. */
+export const csv = (head: string[], rows: (string | number | null)[][]): string => [head, ...rows].map(r => r.map(c => { const v = c == null ? '' : String(c); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
+/** What you get when you take your pool share out in ONE token (constant product, reserves rx, ry; you hold fraction `share`). */
+export function singleExit(share: number, rx: number, ry: number, fee: number): { x: number; y: number; asX: number } | null { if (!(share > 0 && share <= 1 && rx > 0 && ry > 0)) return null; const x = rx * share, y = ry * share, rx2 = rx - x, ry2 = ry - y, g = 1 - fee, asX = x + (y * g * rx2) / (ry2 + y * g); return { x, y, asX }; }
+/** Gap between the pool price and the book middle: a hint, not a trade. */
+export const venueGap = (poolPx: number, mid: number) => (poolPx > 0 && mid > 0 ? (poolPx / mid - 1) * 100 : NaN);
+/** Does a link or domain look like a known site with a swapped character, or hide the real host? */
+export function linkCheck(url: string, known: string[]): { risk: string; why: string[] } {
+  const why: string[] = []; let host = ''; try { host = new URL(/^[a-z]+:/i.test(url) ? url : 'https://' + url).hostname.toLowerCase(); } catch { return { risk: 'Unclear', why: ['That does not look like a link.'] }; }
+  if (/xn--/.test(host)) why.push('Uses look-alike international characters.'); if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) why.push('A raw number address instead of a name.'); if (/@/.test(url.split('?')[0].replace(/^[a-z]+:\/\//i, '').split('/')[0])) why.push('Has an @ that hides the real site.');
+  const base = host.split('.').slice(-2).join('.'), label = (h: string) => skel(h.split('.').slice(-2)[0]);
+  for (const k of known) { const kh = k.toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), kb = kh.split('.').slice(-2).join('.'); if (base !== kb && label(host) === label(kh)) why.push(`Looks like ${kb} but is ${base}.`); else if (base !== kb && host.includes(kb.split('.')[0]) && host.split('.').length > 2) why.push(`Contains "${kb.split('.')[0]}" but belongs to ${base}.`); }
+  if (/^http:/i.test(url)) why.push('Not encrypted (http).'); if (/(\.zip|\.mov|\.top|\.xyz|\.click)$/.test(host)) why.push('A domain ending often used for scams.');
+  return { risk: why.length >= 2 ? 'High risk' : why.length ? 'Careful' : 'No warning signs', why };
+}
+
+// ---------- node tools: marketplace, install check, peer limits, watchdog ----------
+export const MARKET = { feePct: 5, minUptime: 95, disputeDays: 7 };
+/** A listing an operator could post. */
+export function listingCheck(o: { name: string; priceMonthly: number; uptimeCommit: number; tier: string }): { err: string; fee: number; operator: number } {
+  if (!o.name.trim()) return { err: 'Give the listing a name.', fee: 0, operator: 0 }; if (!(o.priceMonthly >= 1 && o.priceMonthly <= 100000)) return { err: 'Monthly price must be between 1 and 100,000.', fee: 0, operator: 0 };
+  if (!(o.uptimeCommit >= 80 && o.uptimeCommit <= 100)) return { err: 'Promise an uptime between 80% and 100%.', fee: 0, operator: 0 }; if (!['partial', 'validator'].includes(o.tier)) return { err: 'Tier must be partial or validator.', fee: 0, operator: 0 };
+  const fee = Math.round(o.priceMonthly * MARKET.feePct) / 100; return { err: '', fee, operator: o.priceMonthly - fee };
+}
+/** What is released to the operator at the end of a month. At or above the promised uptime: all of it. Below: in proportion to how close it got. The rest goes back to the renter. */
+export function monthlyRelease(paid: number, uptimePct: number, promisePct: number): { operator: number; fee: number; refund: number } {
+  const frac = uptimePct >= promisePct ? 1 : Math.max(0, uptimePct / promisePct), gross = Math.floor(paid * frac * 1e6) / 1e6, fee = Math.floor(gross * MARKET.feePct / 100 * 1e6) / 1e6;
+  return { operator: Math.round((gross - fee) * 1e6) / 1e6, fee, refund: Math.round((paid - gross) * 1e6) / 1e6 };
+}
+export const rentalDates = (startMs: number, months: number, disputeDays: number) => { const end = startMs + months * 30 * 86400000; return { end, cancelAfter: end + disputeDays * 86400000 }; };
+/** Can this machine run a partial node? */
+export function installCheck(o: { docker: boolean; ramGb: number; diskGb: number; portOpen: boolean; arch: string }): { ok: boolean; items: string[] } {
+  const items: string[] = []; if (!o.docker) items.push('Install Docker first. The node runs inside it.'); if (o.ramGb < 4) items.push(`Needs at least 4 GB of memory. You have ${o.ramGb}.`); if (o.diskGb < 50) items.push(`Needs at least 50 GB free disk. You have ${o.diskGb}.`);
+  if (!o.portOpen) items.push('Open the node’s port on your router so other nodes can reach you.'); if (!/^(x86_64|amd64|arm64|aarch64)$/i.test(o.arch)) items.push('This processor type is not supported.'); return { ok: !items.length, items };
+}
+/** A token bucket: how many requests a peer may make. Used to keep a node serving ledger data from being overrun. */
+export function makeBucket(capacity: number, refillPerSec: number, start = 0) { let tok = capacity, last = start; return { take(now: number, n = 1): boolean { tok = Math.min(capacity, tok + (now - last) / 1000 * refillPerSec); last = now; if (tok >= n) { tok -= n; return true; } return false; } }; }
 
 // ---------- tool registry ----------
 type Fld = [string, string, string, boolean?]; // id, label, default, multiline
@@ -156,6 +206,20 @@ export const TOOLS: Tool[] = [
   { id: 22, group: 'Live market', name: 'Biggest safe order', help: 'Uses the live order book to find the largest buy that stays under your price-impact limit, and what a size you choose would cost.', fields: [['l', 'Impact limit %', '1'], ['q', 'Or check this size', '']], run: v => { const l = liveOr(); if ('err' in l) return l.err; const asks = l.asks.map(x => ({ px: x.price, qty: x.base })), m = maxSize(l.asks, N(v.l) || 1); let out = `${l.label}\nLargest buy under ${f(N(v.l) || 1, 2)}% impact: ${f(m, 4)}.`; if (N(v.q) > 0) { const i = impact(N(v.q), asks); out += `\n\nA buy of ${f(N(v.q), 4)}: ${i.filled ? slipVerdict(i.pct, N(v.l) || 1) + ` Average ${f(i.avg, 6)}, best ${f(i.best, 6)}.` : 'nothing to fill from.'}` + (i.filled + 1e-9 < N(v.q) ? `\nOnly ${f(i.filled, 4)} is on the book.` : ''); } return out; } },
   { id: 23, group: 'Live market', name: 'Live trade tape', help: 'The latest trades on this market, with net buying or selling and the biggest ones marked.', fields: [['n', 'How many', '15']], run: v => { const l = liveOr(); if ('err' in l) return l.err; const t = l.trades.filter(x => x.kind === 'buy' || x.kind === 'sell').slice(0, Math.min(50, N(v.n) || 15)); if (!t.length) return 'No trades loaded yet.'; const big = new Set(bigTrades(t)); const nf = netFlow(t); return `${l.label}\n` + t.map(x => `${x.kind === 'buy' ? 'BUY ' : 'SELL'} ${f(x.base, 4)} at ${x.price ? f(x.price, 6) : '–'}  ${x.who ? x.who.slice(0, 6) + '…' : ''}${big.has(x) ? '  ◀ big' : ''}`).join('\n') + `\n\nNet: ${nf >= 0 ? 'buying' : 'selling'} ${f(Math.abs(nf), 4)} over these ${t.length} trades.`; } },
   { id: 26, group: 'Live market', name: 'Whale trades', help: 'Trades at least this many times the usual size.', fields: [['x', 'Times the usual size', '3']], run: v => { const l = liveOr(); if ('err' in l) return l.err; const t = bigTrades(l.trades.filter(x => x.kind === 'buy' || x.kind === 'sell'), N(v.x) || 3); return t.length ? t.map(x => `${x.kind.toUpperCase()} ${f(x.base, 4)} at ${x.price ? f(x.price, 6) : '–'}  ${x.who ? x.who.slice(0, 8) + '…' : ''}  ${new Date(x.ms).toLocaleString()}`).join('\n') : 'No unusually large trades in what is loaded.'; } },
+
+  { id: 31, group: 'Live market', name: 'Book replay', help: 'The order book is saved each time it loads while this page is open. Step back through how its gap and depth changed.', fields: [], run: () => { const sn = snaps(); if (sn.length < 2) return 'Keep the DEX page open for a minute so there is history to replay.'; return `${sn.length} snapshots.\n` + sn.slice(-20).map(x => `${new Date(x.t).toLocaleTimeString()}  mid ${f(x.mid, 6)}  gap ${f(x.gap, 3)}%  buyers ${f(x.bid2, 1)}  sellers ${f(x.ask2, 1)}`).join('\n'); } },
+  { id: 38, group: 'Live market', name: 'What moved the price', help: 'Plain words about the last trades: direction, who led, and the biggest trade.', fields: [], run: () => { const l = liveOr(); return 'err' in l ? l.err : l.label + '\n' + whyMoved(l.trades); } },
+  { id: 40, group: 'Live market', name: 'Export as CSV', help: 'The live order book or trades as CSV text to copy into a spreadsheet.', fields: [['w', 'What (book or trades)', 'trades']], run: v => { const l = liveOr(); if ('err' in l) return l.err; return /^b/i.test(v.w) ? csv(['side', 'price', 'amount'], [...l.bids.map(b => ['bid', b.price, b.base]), ...l.asks.map(a => ['ask', a.price, a.base])]) : csv(['time', 'side', 'price', 'amount', 'wallet'], l.trades.filter(x => x.kind === 'buy' || x.kind === 'sell').map(x => [new Date(x.ms).toISOString(), x.kind, x.price, x.base, x.who])); } },
+  { id: 58, group: 'Live market', name: 'Pool against book price', help: 'Compares the price you see to the order book middle. A big gap is a hint that one side is out of date. It is not a trade.', fields: [], run: () => { const l = liveOr(); if ('err' in l) return l.err; const d = depthWithin(l.asks, l.bids, [1]); const g = venueGap(l.price || 0, d.mid); return isFinite(g) ? `${l.label}\nPrice shown ${f(l.price || 0, 6)}, book middle ${f(d.mid, 6)}. Gap ${f(g, 2)}%.\n${Math.abs(g) > 1 ? 'Worth a look: fees and slippage may eat a gap this small, so check before acting.' : 'No meaningful gap.'}` : 'Need both a price and a loaded order book.'; } },
+  { id: 53, group: 'Liquidity', name: 'Exit in one token', help: 'What your pool share is worth if you take it all out as a single token.', fields: [['s', 'Your share of the pool %', '1'], ['x', 'Pool reserve of token 1', '50000'], ['y', 'Pool reserve of token 2', '50000'], ['f', 'Pool fee', '0.003']], run: v => { const r = singleExit(N(v.s) / 100, N(v.x), N(v.y), N(v.f)); return r ? `Taking both out: ${f(r.x, 4)} of token 1 and ${f(r.y, 4)} of token 2.\nAll as token 1: about ${f(r.asX, 4)}.` : 'Check your numbers.'; } },
+  { id: 71, group: 'Safety', name: 'Phishing link check', help: 'Paste a link before you open it. It looks for look-alike sites and common tricks.', fields: [['u', 'Link', 'https://starsky-luma.org.example.top/login'], ['k', 'Sites you trust', 'starsky-luma.org xrpl.org']], run: v => { const r = linkCheck(v.u, v.k.split(/[\s,;]+/).filter(Boolean)); return r.risk + (r.why.length ? '\n' + r.why.join('\n') : '') + '\nStarsky never asks for your seed phrase on any page.'; } },
+
+  { id: 101, group: 'Nodes', name: 'Node marketplace: listing', help: 'Check a listing an operator would post, and what each side pays and receives. Platform fee is 5% (a default you can change).', fields: [['n', 'Listing name', 'Mac mini partial node'], ['p', 'Price per month', '40'], ['u', 'Promised uptime %', '98'], ['t', 'Tier (partial or validator)', 'partial']], run: v => { const r = listingCheck({ name: v.n, priceMonthly: N(v.p), uptimeCommit: N(v.u), tier: v.t }); return r.err || `Renter pays ${f(N(v.p), 2)} per month.\nPlatform fee ${f(r.fee, 2)}.\nOperator receives ${f(r.operator, 2)} if the uptime promise is kept.`; } },
+  { id: 102, group: 'Nodes', name: 'Node marketplace: month-end release', help: 'How the escrowed payment splits at the end of a rental month, based on measured uptime. Below the promise the operator is paid in proportion and the rest returns to the renter.', fields: [['p', 'Amount in escrow', '40'], ['u', 'Measured uptime %', '93'], ['m', 'Promised uptime %', '98']], run: v => { const r = monthlyRelease(N(v.p), N(v.u), N(v.m)); return `Operator receives ${f(r.operator, 4)}.\nPlatform fee ${f(r.fee, 4)}.\nRenter gets back ${f(r.refund, 4)}.`; } },
+  { id: 103, group: 'Nodes', name: 'Node marketplace: rental dates', help: 'When a rental ends and when unreleased escrow can be taken back.', fields: [['m', 'Months', '3'], ['d', 'Dispute window (days)', '7']], run: v => { const r = rentalDates(Date.now(), N(v.m), N(v.d)); return `Starts now. Ends ${new Date(r.end).toLocaleDateString()}.\nIf nothing is released, the renter can reclaim from ${new Date(r.cancelAfter).toLocaleDateString()}.`; } },
+  { id: 104, group: 'Nodes', name: 'Self-healing watchdog', help: 'A script that restarts a stalled node and can report each restart to your panel. Leave the report address empty to keep it local.', fields: [['u', 'Node URL', 'http://127.0.0.1:5005'], ['r', 'Restart command', 'docker restart rippled'], ['p', 'Report address (https, optional)', '']], run: v => watchdogScript(v.u || undefined, 20, v.r || undefined, v.p) },
+  { id: 105, group: 'Nodes', name: 'Can this computer run a node?', help: 'Checks the basics before you install a partial node.', fields: [['d', 'Docker installed (yes/no)', 'yes'], ['r', 'Memory GB', '8'], ['k', 'Free disk GB', '120'], ['o', 'Port open (yes/no)', 'yes'], ['a', 'Processor (arm64 or x86_64)', 'arm64']], run: async v => { let docker = /^y/i.test(v.d), pre = ''; const dk = (globalThis as any).starskyDesktop; if (dk && dk.dockerCheck) { try { const d = await dk.dockerCheck(); docker = !!d.ok; pre = (d.ok ? 'Docker found: ' + d.version : d.error) + '\n'; } catch { /* use the answer typed */ } } const r = installCheck({ docker, ramGb: N(v.r), diskGb: N(v.k), portOpen: /^y/i.test(v.o), arch: v.a }); return pre + (r.ok ? 'This computer is ready for a partial node.' : 'Fix these first:\n' + r.items.join('\n')); } },
+  { id: 106, group: 'Nodes', name: 'Peer request limits', help: 'Simulates how many requests a peer can make against a limit. This protects a node that serves ledger data to other wallets.', fields: [['c', 'Burst size', '20'], ['r', 'Refill per second', '5'], ['q', 'Requests per second from the peer', '12'], ['s', 'Seconds', '10']], run: v => { const b = makeBucket(N(v.c), N(v.r)); let ok = 0, no = 0; for (let t = 0; t < N(v.s) * 1000; t += 1000 / Math.max(1, N(v.q))) (b.take(t) ? ok++ : no++); return `Served ${ok}, refused ${no} over ${N(v.s)} seconds.`; } },
   { id: 24, group: 'Charts', name: 'Volume profile', help: 'Volume by price level.', fields: [['t', 'Trades (price quantity)', '1.00 5\n1.01 8\n1.05 20\n1.06 3\n1.02 9', true]], run: v => { const p = volProfile(L(v.t)); const mx = Math.max(1, ...p.map(x => x.vol)); return p.map(x => `${f(x.from, 4)}–${f(x.to, 4)}  ${'█'.repeat(Math.round(x.vol / mx * 20))} ${f(x.vol, 2)}`).join('\n'); } },
   { id: 25, group: 'Charts', name: 'Spread history', help: 'Average and widest gap between buy and sell prices.', fields: [['q', 'Bid and ask per line', '0.99 1.01\n0.995 1.005\n0.98 1.03', true]], run: v => { const r = spreads(pairs(v.q).map(p => ({ bid: p.a, ask: p.b }))); return r ? `Average spread ${f(r.avg, 3)}%, widest ${f(r.max, 3)}%, tightest ${f(r.min, 3)}% over ${r.n} readings.` : 'Enter bid and ask pairs.'; } },
   { id: 27, group: 'Charts', name: 'Book against pool', help: 'The same buy on the book, the pool, and both together.', fields: [['a', 'Asks', ASKS, true], ['q', 'Buy amount', '120'], ['x', 'Pool buy-side', '1000'], ['y', 'Pool pay-side', '1030'], ['fee', 'Pool fee', '0.003']], run: v => { const c = compareVenues(N(v.q), L(v.a), { x: N(v.x), y: N(v.y), fee: N(v.fee) }); const s = (n: string, r: any) => `${n}: ${r.err ? r.err : 'cost ' + f(r.cost, 4)}`; return [s('Book only', c.book), s('Pool only', c.pool), s('Both', c.both)].join('\n'); } },
@@ -188,21 +252,25 @@ export const TOOLS: Tool[] = [
 export const compoundOk = compound; // re-exported so the planner tab and this page share one rule
 
 // ---------- screen ----------
-let SEL = 1, OUT = '', VALS: Record<number, Record<string, string>> = {};
-export function proHtml(): string {
-  const t = TOOLS.find(x => x.id === SEL) || TOOLS[0], groups = Array.from(new Set(TOOLS.map(x => x.group)));
-  return `<div class="k">DEX Pro tools</div><div class="mut" style="font-size:.8rem;margin:.2rem 0 .5rem">${TOOLS.length} planners and checks. They show a plan from what you type; none of them places an order.</div>
-  <select id="dp_sel" onchange="window.dxp.pick(this.value)" style="width:100%">${groups.map(g => `<optgroup label="${esc(g)}">${TOOLS.filter(x => x.group === g).map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+interface PState { sel: number; out: string; vals: Record<number, Record<string, string>> }
+const ST: Record<string, PState> = {};
+const st = (sc: string): PState => ST[sc] || (ST[sc] = { sel: sc === 'node' ? 101 : 1, out: '', vals: {} });
+const inScope = (sc: string) => TOOLS.filter(x => (sc === 'node' ? x.group === 'Nodes' : x.group !== 'Nodes'));
+const NAME = (sc: string) => (sc === 'node' ? 'nhp' : 'dxp');
+export function proHtml(sc = 'dex'): string {
+  const S = st(sc), pool = inScope(sc), t = pool.find(x => x.id === S.sel) || pool[0], groups = (sc === 'node' ? ['Nodes'] : ['Live market', ...Array.from(new Set(pool.map(x => x.group))).filter(g => g !== 'Live market')]), W = NAME(sc);
+  return `<div class="k">${sc === 'node' ? 'Node tools' : 'DEX Pro tools'}</div><div class="mut" style="font-size:.8rem;margin:.2rem 0 .5rem">${pool.length} planners and checks. They show a plan from what you type; none of them sends anything.</div>
+  <select id="dp_sel_${sc}" onchange="window.${W}.pick(this.value)" style="width:100%">${groups.map(g => `<optgroup label="${esc(g)}">${pool.filter(x => x.group === g).map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select>
   <div class="mut" style="font-size:.8rem;margin:.5rem 0">${esc(t.help)}</div>
-  ${t.fields.some(x => x[0] === 'a' && /Asks|Levels/.test(x[1])) ? `<button style="margin-top:.4rem" onclick="window.dxp.live()">Use the live order book</button>` : ''}
-  ${t.fields.map(([id, l, d, m]) => { const v = (VALS[t.id] || {})[id] ?? d; return `<label style="display:block;font-size:.78rem;margin-top:.3rem">${esc(l)}${m ? `<textarea id="dp_${id}" rows="4" style="width:100%">${esc(v)}</textarea>` : `<input id="dp_${id}" value="${esc(v)}" style="width:100%">`}</label>`; }).join('')}
-  <button class="pri acc" style="margin-top:.5rem" onclick="window.dxp.run()">Calculate</button><div style="margin-top:.6rem;white-space:pre-wrap;font-size:.84rem;word-break:break-word">${esc(OUT)}</div>`;
+  ${t.fields.some(x => x[0] === 'a' && /Asks|Levels/.test(x[1])) ? `<button style="margin-top:.4rem" onclick="window.${W}.live()">Use the live order book</button>` : ''}
+  ${t.fields.map(([id, l, d, m]) => { const v = (S.vals[t.id] || {})[id] ?? d; return `<label style="display:block;font-size:.78rem;margin-top:.3rem">${esc(l)}${m ? `<textarea id="dp_${sc}_${id}" rows="4" style="width:100%">${esc(v)}</textarea>` : `<input id="dp_${sc}_${id}" value="${esc(v)}" style="width:100%">`}</label>`; }).join('')}
+  <button class="pri acc" style="margin-top:.5rem" onclick="window.${W}.run()">Calculate</button><div style="margin-top:.6rem;white-space:pre-wrap;font-size:.84rem;word-break:break-word">${esc(S.out)}</div>`;
 }
-export function proApi(repaint: () => void) {
-  const grab = (t: Tool) => { const v: Record<string, string> = {}; for (const [id] of t.fields) v[id] = (document.getElementById('dp_' + id) as HTMLInputElement | null)?.value ?? ''; VALS[t.id] = v; return v; };
+export function proApi(repaint: () => void, sc = 'dex') {
+  const S = st(sc), grab = (t: Tool) => { const v: Record<string, string> = {}; for (const [id] of t.fields) v[id] = (document.getElementById(`dp_${sc}_${id}`) as HTMLInputElement | null)?.value ?? ''; S.vals[t.id] = v; return v; };
   return {
-    live() { const t = TOOLS.find(x => x.id === SEL), l = LIVEF(); if (!t || !l || !l.asks.length) { OUT = 'Open a market on the DEX page and wait for the order book to load.'; repaint(); return; } const v = VALS[t.id] || (VALS[t.id] = {}); for (const [id, , d] of t.fields) if (v[id] == null) v[id] = d; v.a = l.asks.slice(0, 15).map(x => `${x.price} ${x.base}`).join('\n'); OUT = 'Filled with the first ' + Math.min(15, l.asks.length) + ' sell levels of ' + l.label + '.'; repaint(); },
-    pick(id: string) { SEL = Number(id); OUT = ''; repaint(); },
-    async run() { const t = TOOLS.find(x => x.id === SEL); if (!t) return; try { OUT = String(await t.run(grab(t))); } catch (e: any) { OUT = 'That did not work: ' + (e?.message || e); } repaint(); }
+    live() { const t = TOOLS.find(x => x.id === S.sel), l = LIVEF(); if (!t || !l || !l.asks.length) { S.out = 'Open a market on the DEX page and wait for the order book to load.'; repaint(); return; } const v = S.vals[t.id] || (S.vals[t.id] = {}); for (const [id, , d] of t.fields) if (v[id] == null) v[id] = d; v.a = l.asks.slice(0, 15).map(x => `${x.price} ${x.base}`).join('\n'); S.out = 'Filled with the first ' + Math.min(15, l.asks.length) + ' sell levels of ' + l.label + '.'; repaint(); },
+    pick(id: string) { S.sel = Number(id); S.out = ''; repaint(); },
+    async run() { const t = TOOLS.find(x => x.id === S.sel); if (!t) return; try { S.out = String(await t.run(grab(t))); } catch (e: any) { S.out = 'That did not work: ' + (e?.message || e); } repaint(); }
   };
 }

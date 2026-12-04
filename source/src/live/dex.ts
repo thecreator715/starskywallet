@@ -293,7 +293,7 @@ let fitBound = false;
 import * as DP from './dexpro.ts';
 function renderPro() { const d = document.getElementById('dx_pro_w') as HTMLDetailsElement | null, h = document.getElementById('dx_pro'); if (!d || !h || !d.open) return; const a = document.activeElement; if (a && h.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; h.innerHTML = DP.proHtml(); }
 export function mount() {
-  (window as any).dxp = DP.proApi(renderPro); DP.setLive(() => { const m = (DX.markets || []).find((x: any) => x.id === DX.mid); return { label: m ? m.label : 'this market', asks: (DX.bookd && DX.bookd.asks) || [], bids: (DX.bookd && DX.bookd.bids) || [], trades: DX.tr || [] }; }); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
+  (window as any).dxp = DP.proApi(renderPro); DP.setLive(() => { const m = (DX.markets || []).find((x: any) => x.id === DX.mid); return { label: m ? m.label : 'this market', asks: (DX.bookd && DX.bookd.asks) || [], bids: (DX.bookd && DX.bookd.bids) || [], trades: DX.tr || [], price: DX.pc && DX.pc.now != null ? DX.pc.now : null }; }); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
   clearInterval(DX.timer);
   if (!fitBound) {
     fitBound = true;
@@ -453,7 +453,7 @@ export async function load(keepSelection = true) {
       }),
       M.book(m, 40).then(b => {
         if (stale(g)) return;
-        DX.bookd = b;
+        DX.bookd = b; DP.snapBook(DP.getLive());
         if (DX.tab === 'book') renderTable();
         renderInfo();
       }),
@@ -516,7 +516,7 @@ export async function tick() {
       const [t, b] = await Promise.all([M.trades(m, 200), M.book(m)]);
       if (stale(g)) return;
       DX.tr = t;
-      DX.bookd = b;
+      DX.bookd = b; DP.snapBook(DP.getLive());
       await loadOrders();
       if (DX.tab === 'trades' || DX.tab === 'book' || DX.tab === 'orders') renderTable();
       renderInfo();

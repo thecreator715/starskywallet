@@ -69,9 +69,9 @@ export function validatorChecks(i: { ledger: number | null; netLedger: number | 
 // ---------- 37. ledger replay ----------
 export const stepLedger = (idx: number, dir: -1 | 1, len: number): number => Math.min(Math.max(0, len - 1), Math.max(0, idx + dir));
 // ---------- 50. watchdog script ----------
-export function watchdogScript(url = 'http://127.0.0.1:5005', maxLag = 20, restart = 'docker restart rippled'): string {
+export function watchdogScript(url = 'http://127.0.0.1:5005', maxLag = 20, restart = 'docker restart rippled', report = ''): string {
   const safe = (s: string) => s.replace(/[^A-Za-z0-9_:\/.\- ]/g, '');
-  return `#!/bin/sh\n# Restarts the node if it stops moving forward. Run it every minute (cron) or in a loop.\nURL=${safe(url)}\nA=$(curl -s -m 8 -d '{"method":"server_info"}' $URL | grep -o '"seq":[0-9]*' | head -1 | cut -d: -f2)\nsleep ${Math.max(5, Math.min(120, Math.round(maxLag)))}\nB=$(curl -s -m 8 -d '{"method":"server_info"}' $URL | grep -o '"seq":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z "$B" ] || [ "$A" = "$B" ]; then echo "$(date) node stalled at $A, restarting"; ${safe(restart)}; fi\n`;
+  return `#!/bin/sh\n# Restarts the node if it stops moving forward. Run it every minute (cron) or in a loop.\nURL=${safe(url)}\nA=$(curl -s -m 8 -d '{"method":"server_info"}' $URL | grep -o '"seq":[0-9]*' | head -1 | cut -d: -f2)\nsleep ${Math.max(5, Math.min(120, Math.round(maxLag)))}\nB=$(curl -s -m 8 -d '{"method":"server_info"}' $URL | grep -o '"seq":[0-9]*' | head -1 | cut -d: -f2)\nif [ -z "$B" ] || [ "$A" = "$B" ]; then echo "$(date) node stalled at $A, restarting"; ${safe(restart)};${/^https:\/\/[A-Za-z0-9._\-\/:]+$/.test(report) ? ` curl -s -m 8 -X POST -H 'content-type: application/json' -d '{"event":"restart","seq":"'"$A"'"}' ${report} >/dev/null;` : ''} fi\n`;
 }
 
 // ---------- 74. encrypted notes ----------

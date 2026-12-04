@@ -10,7 +10,7 @@
   "build": {
     "appId": "org.starsky.wallet",
     "productName": "Starsky Wallet",
-    "files": ["main.js", "app/**"], "afterPack": "adhoc.js",
+    "files": ["main.js", "preload.js", "app/**"], "afterPack": "adhoc.js",
     "directories": { "output": "out" },
     "mac": { "hardenedRuntime": false, "gatekeeperAssess": false, "category": "public.app-category.finance", "target": [{ "target": "dmg", "arch": ["arm64"] }], "artifactName": "Starsky-Wallet-mac-arm64.${ext}", "identity": null },
     "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "artifactName": "Starsky-Wallet-win-x64.${ext}" },
