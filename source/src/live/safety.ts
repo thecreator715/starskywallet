@@ -53,17 +53,18 @@ export function preflightCheck(i: PreflightIn): Finding[] {
 }
 
 // ---------- payment links ----------
-export interface PayReq { to: string; amount?: string; cur?: string; issuer?: string; tag?: number; memo?: string }
+export interface PayReq { to: string; amount?: string; cur?: string; issuer?: string; tag?: number; memo?: string; exp?: number }
 export function buildLink(r: PayReq, origin = ''): string {
-  const q = new URLSearchParams(); q.set('to', r.to); if (r.amount) q.set('amt', r.amount); if (r.cur && r.cur !== 'native') { q.set('cur', r.cur); if (r.issuer) q.set('iss', r.issuer); } if (r.tag != null) q.set('tag', String(r.tag)); if (r.memo) q.set('memo', r.memo.slice(0, 80));
+  const q = new URLSearchParams(); q.set('to', r.to); if (r.exp && r.exp > 0) q.set('exp', String(Math.floor(r.exp))); if (r.amount) q.set('amt', r.amount); if (r.cur && r.cur !== 'native') { q.set('cur', r.cur); if (r.issuer) q.set('iss', r.issuer); } if (r.tag != null) q.set('tag', String(r.tag)); if (r.memo) q.set('memo', r.memo.slice(0, 80));
   return origin + '#pay?' + q.toString();
 }
 export function parseLink(s: string): PayReq | null {
   const m = /#pay\?(.*)$/.exec(String(s || '')) || /^pay\?(.*)$/.exec(String(s || '')); if (!m) return null; const q = new URLSearchParams(m[1]);
   const to = (q.get('to') || '').trim(); if (!/^[rLT][1-9A-HJ-NP-Za-km-z]{24,35}$/.test(to)) return null;
   const amt = q.get('amt'); if (amt != null && !/^\d+(\.\d{1,6})?$/.test(amt)) return null;
+  const ex = q.get('exp'); if (ex != null && (!/^\d{9,11}$/.test(ex) || Number(ex) * 1000 < Date.now())) return null;   // an expired or garbled expiry makes the link unusable
   const tag = q.get('tag'); if (tag != null && !/^\d{1,10}$/.test(tag)) return null; if (tag != null && Number(tag) > 4294967295) return null;
-  return { to, amount: amt || undefined, cur: q.get('cur') || undefined, issuer: q.get('iss') || undefined, tag: tag != null ? Number(tag) : undefined, memo: (q.get('memo') || '').replace(/[<>]/g, '').slice(0, 80) || undefined };
+  return { to, amount: amt || undefined, cur: q.get('cur') || undefined, issuer: q.get('iss') || undefined, tag: tag != null ? Number(tag) : undefined, memo: (q.get('memo') || '').replace(/[<>]/g, '').slice(0, 80) || undefined, exp: ex != null ? Number(ex) : undefined };
 }
 
 // ---------- cost basis (average cost) ----------

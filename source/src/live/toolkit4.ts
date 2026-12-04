@@ -99,6 +99,7 @@ export function splitHtml(): string {
   ${r.err ? `<div style="color:#ffb020">${esc(r.err)}</div>` : `${r.parts.map(x => `<div class="dxkv" style="display:flex;justify-content:space-between"><span>${esc(x.label)}</span><b>${f(x.amt, 6)}</b></div>`).join('')}<div class="dxkv" style="display:flex;justify-content:space-between"><span class="mut">You keep</span><b>${f(r.kept, 6)}</b></div>${r.parts.some(x => x.addr) ? `<button style="margin-top:.5rem" onclick="window.tkt.spCopy()">Copy as Bulk pay lines</button>` : ''}`}`);
 }
 
+let TEXP = 0;
 let RB = { hold: 'LUMA 500\nUSD 300\nBTC 200', tgt: 'LUMA 50\nUSD 30\nBTC 20' }, TIP = { name: '', amt: '', memo: '' }, SH = '';
 const parsePairs = (txt: string): Record<string, number> => { const o: Record<string, number> = {}; for (const l of txt.split(/\n/)) { const m = /^\s*([A-Za-z0-9_.-]+)[\s,:=]+([\d.]+)%?\s*$/.exec(l); if (m) o[m[1].toUpperCase()] = Number(m[2]); } return o; };
 export function rebalHtml(): string {
@@ -108,9 +109,9 @@ export function rebalHtml(): string {
   ${r.err ? `<div style="color:#ffb020">${esc(r.err)}</div>` : `<table style="width:100%;font-size:.86rem"><tr class="mut"><td>Asset</td><td>Now</td><td>Goal</td><td>Do this</td></tr>${r.rows.map(x => `<tr><td>${esc(x.sym)}</td><td>${f(x.now)} (${f(x.nowPct, 1)}%)</td><td>${f(x.goal)} (${f(x.goalPct, 1)}%)</td><td style="color:${x.trade > 0 ? '#00ff8c' : x.trade < 0 ? '#ff453a' : '#9aa3b2'}">${x.trade === 0 ? 'Leave as is' : (x.trade > 0 ? 'Buy ' : 'Sell ') + f(Math.abs(x.trade))}</td></tr>`).join('')}</table>`}`);
 }
 export function tipHtml(): string {
-  const me = ctx.account() || '', link = me ? buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined }, location.origin + location.pathname) : '';
+  const me = ctx.account() || '', link = me ? buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined, exp: TEXP ? Math.floor(Date.now() / 1000) + TEXP : undefined }, location.origin + location.pathname) : '';
   return card(`<div class="k">Payment and tip link</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Make a link anyone can open to pay you. Leave the amount empty so they choose, or set one for an invoice or a tip. It opens the payment screen already filled in.</div>
-  <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="tp_a" type="number" placeholder="Amount (optional)" value="${esc(TIP.amt)}" style="width:10rem"><input id="tp_m" placeholder="Note shown to the payer" value="${esc(TIP.memo)}" style="flex:1;min-width:12rem" maxlength="80"><button class="pri acc" onclick="window.tkt.tipRun()">Make link</button></div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="tp_a" type="number" placeholder="Amount (optional)" value="${esc(TIP.amt)}" style="width:10rem"><input id="tp_m" placeholder="Note shown to the payer" value="${esc(TIP.memo)}" style="flex:1;min-width:12rem" maxlength="80"><select id="tp_e" title="How long the link works"><option value="0">Never expires</option><option value="3600" ${TEXP === 3600 ? 'selected' : ''}>1 hour</option><option value="86400" ${TEXP === 86400 ? 'selected' : ''}>1 day</option><option value="604800" ${TEXP === 604800 ? 'selected' : ''}>7 days</option></select><button class="pri acc" onclick="window.tkt.tipRun()">Make link</button></div>
   ${link ? `<div style="margin-top:.7rem;word-break:break-all;font-size:.82rem" class="mut">${esc(link)}</div><button style="margin-top:.4rem" onclick="window.tkt.tipCopy()">Copy link</button>${note()}` : '<div class="mut" style="margin-top:.6rem">Open a wallet first, then this makes a link to it.</div>'}`);
 }
 export function shareHtml(): string {
@@ -158,8 +159,8 @@ export function makeApi(repaint: () => void) {
       if (!l || !(pc > 0 && pc <= 100)) MSG = 'Give the rule a name and a percentage between 0 and 100.'; else if (a && !/^(r[1-9A-HJ-NP-Za-km-z]{24,34}|L[1-9A-HJ-NP-Za-km-z]{24,34})$/.test(a)) MSG = 'That address does not look right.'; else if (rules.reduce((s, x) => s + x.pct, 0) + pc > 100) MSG = 'Your rules would add up to more than 100%.'; else { rules.push({ label: l, pct: pc, addr: a || undefined }); wr(SK, rules); MSG = ''; } repaint(); },
     spRm(i: number) { const rules: Rule[] = rd(SK, []); rules.splice(i, 1); wr(SK, rules); repaint(); },
     rbRun() { RB = { hold: (document.getElementById('rb_h') as HTMLTextAreaElement | null)?.value || '', tgt: (document.getElementById('rb_t') as HTMLTextAreaElement | null)?.value || '' }; repaint(); },
-    tipRun() { TIP = { name: '', amt: val('tp_a'), memo: val('tp_m') }; MSG = ''; repaint(); },
-    tipCopy() { const me = ctx.account() || '', l = buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined }, location.origin + location.pathname); try { void navigator.clipboard.writeText(l); MSG = 'Copied.'; } catch { MSG = 'Select the link above and copy it.'; } repaint(); },
+    tipRun() { TIP = { name: '', amt: val('tp_a'), memo: val('tp_m') }; TEXP = Number(val('tp_e') || 0); MSG = ''; repaint(); },
+    tipCopy() { const me = ctx.account() || '', l = buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined, exp: TEXP ? Math.floor(Date.now() / 1000) + TEXP : undefined }, location.origin + location.pathname); try { void navigator.clipboard.writeText(l); MSG = 'Copied.'; } catch { MSG = 'Select the link above and copy it.'; } repaint(); },
     shMake() { const items = val('sh_i').split(/[,\s]+/).filter(Boolean); SH = items.length ? shareList(items, location.origin + location.pathname) : ''; repaint(); },
     shRead() { const l = readList(val('sh_l')); MSG = l.length ? 'Found: ' + l.join(', ') : 'No list found in that link.'; repaint(); },
     taxRun() { TAX = (document.getElementById('tx_t') as HTMLTextAreaElement | null)?.value || ''; MSG = ''; repaint(); },

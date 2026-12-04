@@ -36,7 +36,7 @@ In Starsky, Settings has a Features card that lists every idea here. Built featu
 
 **20. Group bill splitting with reminders** (built). Split bill exists. Planned: shareable request links per person and a reminder list.
 
-**21. Expiring payment requests** (planned). Add exp to the payment link format, honoured by the payer wallet, plus a requester dashboard.
+**21. Expiring payment requests** (built). Payment links carry an expiry of 1 hour, 1 day or 7 days and wallets refuse an expired link. A requester dashboard is planned.
 
 **22. Merchant checkout widget** (built). Checkout button generator built. Planned: a webhook-style confirmation page that watches the merchant account for the matching tag.
 
@@ -81,7 +81,7 @@ In Starsky, Settings has a Features card that lists every idea here. Built featu
 
 **41. Staking pools** (planned). Pool account holds stake backing a validator. Rewards are shared pro rata minus an operator cut, with an unstake cooldown. Needs terms from the operator and a testnet run first.
 
-**42. Slashing dashboard** (planned). Publish validator downtime and the resulting reward reductions on a public page. Read-only, built on the uptime data already stored.
+**42. Downtime report** (built). The Network tab lists nodes that were offline or under 95 percent up in the last 24 hours. Reward reductions for downtime do not exist yet, so nothing is slashed; adding them belongs to the staking design.
 
 **43. Network health score** (built). Score built.
 
