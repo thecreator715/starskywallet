@@ -32,16 +32,18 @@ const L: LS = Object.assign({ on: false, id: '', name: '', kind: kindOf(), first
 if (!L.id) { L.id = rid(); L.first = Date.now(); }
 const saveL = () => sv(LK, L);
 
-const E = { txMode: 'unknown' as 'unknown' | 'yes' | 'no', txMiss: 0, ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionProofs: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
+const E = { txMode: 'unknown' as 'unknown' | 'yes' | 'no', txMiss: 0, ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionProofs: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), mixByLed: new Map<number, Map<string, number>>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
 const TABS = [
   ['over', 'Overview', '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>', 'status and rewards'],
   ['net', 'Network', '<circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/>', 'every live node'],
   ['light', 'Light node', '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>', 'run it here'],
   ['mine', 'My nodes', '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>', 'your fleet'],
   ['run', 'Setup', '<path d="M4 17l6-6-6-6M12 19h8"/>', 'partial or validator'],
+  ['led', 'Ledger', '<path d="M3 12h4l3-8 4 16 3-8h4"/>', 'mainnet moving, live'],
+  ['ctl', 'Control', '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', 'guard and settings'],
   ['ana', 'Analytics', '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', 'trends and uptime'],
 ] as const;
-let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
+let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' | 'led' | 'ctl' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
 const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
 const pbase = () => RunNode.panelBase(which());
 const nodeIsOn = () => L.on;
@@ -84,7 +86,7 @@ async function take(l: any) {
       if (E.txMode === 'yes') { txProof = good ? 'ok' : 'bad'; if (!good) ok = false; }
     } catch { E.txMiss++; if (E.txMode === 'unknown' && E.txMiss >= 4) E.txMode = 'no'; }
   }
-  const types = new Map<string, number>(); let fee = 0;
+  const types = new Map<string, number>(); let fee = 0; E.mixByLed.set(seq, types); if (E.mixByLed.size > 120) E.mixByLed.delete(E.mixByLed.keys().next().value as number);
   for (const t of txs) {
     const ty = String(t.TransactionType || '?'); types.set(ty, (types.get(ty) || 0) + 1); fee += Number(t.Fee || 0) / 1e6;
     const res = String((t.metaData || t.meta || {}).TransactionResult || ''); if (res === 'tesSUCCESS') E.okTx++; else if (res) E.failed++;
@@ -111,11 +113,12 @@ async function step() {
 }
 function sched() {
   clearTimeout(timer); if (!E.running) return;
-  const d = document.hidden ? 9000 : E.errs ? Math.min(15000, 2000 * (E.errs + 1)) : 2500;
+  const d = document.hidden ? 9000 : E.errs ? Math.min(15000, 2000 * (E.errs + 1)) : GS.poll;
   timer = setTimeout(async () => { await step(); if (mounted) paintLive(); sched(); }, d);
 }
 async function beat() {
   if (!L.on) return;
+  if (GS.guard && weird().length) { gEvent('Paused reports to the panel: ' + weird()[0]); return; }   // never report numbers from a network that looks wrong
   try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad, ntx: E.okTx + E.failed, addr: acct(), txv: L.txv || 0, txbad: L.txbad || 0, region: regionCode(), att: E.ring.filter(x => x.ok && x.hash).slice(-4).map(x => [x.seq, x.hash]) }) }); void loadLR(); } catch { /* the panel may be unreachable for a moment */ }
 }
 async function wake() {
@@ -130,6 +133,24 @@ function engineStop() { E.running = false; clearTimeout(timer); clearInterval(be
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (E.running) { clearTimeout(timer); void step().then(() => { if (mounted) paintLive(); sched(); }); } void wake(); } });
 // a light node that was on stays on: it starts again as soon as the wallet has loaded
 setTimeout(() => { if (L.on) { try { engineStart(); void wake(); } catch { /* ctx not ready yet: the page will start it */ } } }, 6000);
+
+
+// ───────────────────────── guard: smart safety for this device ─────────────────────────
+const GK = 'starsky.nodes.guard';
+const GS = Object.assign({ guard: true, poll: 2500, autoPause: true }, ls(GK, {})) as { guard: boolean; poll: number; autoPause: boolean };
+const gsave = () => sv(GK, GS);
+const GEV: { t: number; m: string }[] = [];
+const gEvent = (m: string) => { if (GEV[0] && GEV[0].m === m && Date.now() - GEV[0].t < 60000) return; GEV.unshift({ t: Date.now(), m }); if (GEV.length > 40) GEV.length = 40; };
+// things that look wrong: the node reports nothing and says why until the network looks normal again
+function weird(): string[] {
+  const w: string[] = [], r = E.ring.slice(-20);
+  if (r.length >= 5 && r.filter(x => !x.ok).length >= 3) w.push('3 of the last 20 ledgers failed their checks');
+  if (E.errs >= 5) w.push('the network has not answered ' + E.errs + ' times in a row');
+  if (E.last && r.length) { const age = Math.floor(Date.now() / 1000) - r[r.length - 1].close; if (age > 90) w.push('no new ledger for ' + age + ' s'); }
+  if (r.length >= 8) { const d: number[] = []; for (let i = 1; i < r.length; i++) { const x = r[i].close - r[i - 1].close; if (x > 0 && r[i].seq === r[i - 1].seq + 1) d.push(x); } if (d.length >= 5) { const a = d.reduce((p, q) => p + q, 0) / d.length; if (a > 15) w.push('ledgers are closing every ' + fm(a, 0) + ' s (normal is 3 to 5 s)'); } }
+  const lt = E.latHist.filter(x => x > 0).slice(-10); if (lt.length >= 6 && lt.reduce((p, q) => p + q, 0) / lt.length > 6000) w.push('answers are taking over 6 s');
+  return w;
+}
 
 // ───────────────────────── network facts ─────────────────────────
 const regionCode = () => { try { const m = /[-_]([A-Za-z]{2})\b/.exec(navigator.language || ''); return m ? m[1].toUpperCase() : ''; } catch { return ''; } };
@@ -332,7 +353,7 @@ function body() {
   const b = $('nh_body'); if (!b) return;
   if (tab === 'run') { RunNodeUnmountOnce(); b.innerHTML = runTab() + `<details class="card" id="nh_tools_w" style="margin-top:.8rem"><summary style="cursor:pointer"><b>Node tools</b> <span class="mut" style="font-size:.8rem">marketplace planner, watchdog, install check, peer limits</span></summary><div id="nh_tools" style="margin-top:.6rem"></div></details>`; { const w = $('nh_tools_w') as HTMLDetailsElement | null, paintT = () => { const h = $('nh_tools'), act = document.activeElement; if (!h || !w || !w.open || (act && h.contains(act) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(act.tagName))) return; h.innerHTML = DP.proHtml('node'); }; (window as any).nhp = DP.proApi(paintT, 'node'); if (w) w.addEventListener('toggle', paintT); } RunNodeMountSoon(); return; }
   RunNodeUnmountOnce();
-  b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'light' ? lightTab() : tab === 'mine' ? mineTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } if (tab === 'light') { void loadLR().then(() => mounted && drawLight()); drawLight(); } if (tab === 'over' || tab === 'net') setTimeout(startMap, 0); paintLive();
+  b.innerHTML = tab === 'over' ? overTab() : tab === 'net' ? netTab() : tab === 'light' ? lightTab() : tab === 'mine' ? mineTab() : tab === 'led' ? ledTab() : tab === 'ctl' ? ctlTab() : anaTab(); if (tab === 'mine') void refreshMine(); if (tab === 'net') { drawNet(); void loadDir(); } if (tab === 'light') { void loadLR().then(() => mounted && drawLight()); drawLight(); } if (tab === 'over' || tab === 'net') setTimeout(startMap, 0); paintLive();
 }
 let rnOn = false; const RunNodeUnmountOnce = () => { if (rnOn) { rnOn = false; RunNode.unmount(); } }; const RunNodeMountSoon = () => setTimeout(() => { if ($('rn') && !rnOn) { rnOn = true; RunNode.mount(); } }, 30);
 
@@ -348,7 +369,7 @@ function overTab() {
   ${featOn('health') || featOn('latency') ? `<div class="nhg">${featOn('health') ? '<div class="card s6"><div class="k">Network health</div><div id="nh_hs"></div></div>' : ''}${featOn('latency') ? '<div class="card s6"><div class="k">How fast light nodes get answers</div><div id="nh_lat"></div></div>' : ''}</div>` : ''}`;
 }
 function paintLive() {
-  if (!mounted) return; const { s, col } = health(), last = s.last;
+  if (!mounted) return; { const w = weird(); if (w.length) gEvent('Looks wrong: ' + w[0]); } const { s, col } = health(), last = s.last;
   const r = $('nh_ring'); if (r) r.innerHTML = ring(s.score, col, 'HEALTH');
   const st = $('nh_state'); if (st) st.innerHTML = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
   const hs = $('nh_hero_stats'); if (hs) hs.innerHTML = [['Ledger', last ? '#' + fm(last.seq) : '–'], ['Speed', s.tps != null ? fm(s.tps, 2) + ' tx/s' : '–'], ['Closes every', s.avgClose != null ? fm(s.avgClose, 1) + ' s' : '–'], ['Answers in', s.avgLat != null ? fm(s.avgLat) + ' ms' : '–']].map(([k, v]) => `<div><div class="mut" style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase">${k}</div><div style="font-size:1.25rem;font-weight:800" ${k === 'Ledger' ? 'id="nh_seq"' : ''}>${v}</div></div>`).join('');
@@ -364,6 +385,8 @@ function paintLive() {
     const fd = $('nh_feed'); if (fd) { const seen = fd.dataset.top || ''; fd.innerHTML = E.feed.length ? E.feed.slice(0, 40).map((x, i) => `<div class="nhrow"><div class="ic">${icon(x.type)}</div><div style="min-width:0;flex:1"><b>${esc(typeLabel(x.type))}</b> <span class="mut">${x.res && x.res !== 'tesSUCCESS' ? esc(x.res) : ''}</span><div class="mut mono" style="font-size:.72rem;overflow:hidden;text-overflow:ellipsis">${esc(short(ctx.show ? ctx.show(x.from) : x.from, 7, 4))}${x.to ? ' → ' + esc(short(ctx.show ? ctx.show(x.to) : x.to, 7, 4)) : ''}</div></div><div style="text-align:right;font-size:.76rem"><div>${esc(x.amt)}</div><div class="mut">#${x.seq}</div></div></div>`).join('') : '<div class="mut" style="padding:.8rem 0;font-size:.85rem">Waiting for transactions. Anything that happens on the network shows up here the moment it is validated.</div>'; fd.dataset.top = String(E.feed[0] ? E.feed[0].seq : ''); void seen; }
     drawOver(); drawMe();
   } else if (tab === 'ana') drawAna();
+  else if (tab === 'led') drawLed();
+  else if (tab === 'ctl') drawCtl();
   else if (tab === 'mine') drawMe();
   else if (tab === 'light') drawLight();
   lastRenderSeq = last ? last.seq : -1;
@@ -413,6 +436,57 @@ function drawAna() {
   const a6 = $('nh_a6'); if (a6) a6.innerHTML = E.ring.slice(-12).reverse().map(x => `<tr><td>#${fm(x.seq)}</td><td>${esc(new Date(x.close * 1000).toLocaleTimeString())}</td><td class="r">${fm(x.ntx)}</td><td class="r">${fm(x.fee, 6)}</td><td class="mono" style="font-size:.72rem">${esc(short(x.hash, 8, 6))}</td><td>${x.ok ? '<b class="up">✓ passed</b>' : '<b class="dn">✗ failed</b>'}</td></tr>`).join('');
 }
 
+
+// ----- Ledger tab: the mainnet moving, block by block -----
+const TYC: Record<string, string> = { Payment: '#00ff8c', OfferCreate: '#4f7cff', OfferCancel: '#22d3ee', TrustSet: '#ffb020', AccountSet: '#a3e635', NFTokenMint: '#ff6bd6', NFTokenCreateOffer: '#ff6bd6', NFTokenAcceptOffer: '#ff6bd6', AMMDeposit: '#9b5cff', AMMWithdraw: '#9b5cff', AMMCreate: '#9b5cff', EscrowCreate: '#ff9f43', EscrowFinish: '#ff9f43', CheckCreate: '#ff9f43' };
+const tyc = (t: string) => TYC[t] || '#8b93a7';
+let LEDSEEN = 0;
+function ledTab() {
+  return `<div class="nhg"><div class="card s12"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.4rem"><div class="k">Live ledger chain</div><span class="mut" style="font-size:.76rem" id="ld_hint">each block is one closed ledger · brighter = more transactions · red = failed its check</span></div><div id="ld_chain" style="display:flex;gap:4px;overflow:hidden;margin:.7rem 0 .3rem;align-items:flex-end;min-height:5.2rem"></div><div id="ld_pulse" style="height:3px;border-radius:3px;background:linear-gradient(90deg,#00ff8c,#4f7cff);width:0;transition:width .25s linear"></div></div></div>
+  <div class="nhg"><div class="s3 tile kvt" id="ld_t1"></div><div class="s3 tile kvt" id="ld_t2"></div><div class="s3 tile kvt" id="ld_t3"></div><div class="s3 tile kvt" id="ld_t4"></div></div>
+  <div class="nhg"><div class="card s8"><div class="k">Transaction mix, ledger by ledger (last 40)</div><div id="ld_mix" style="margin-top:.5rem"></div><div id="ld_leg" class="row" style="gap:.6rem;flex-wrap:wrap;margin-top:.5rem;font-size:.74rem"></div></div>
+  <div class="card s4"><div class="k">Speed and fees</div><div id="ld_sp" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">Close-time heat (seconds between ledgers)</div><div id="ld_heat" style="display:flex;flex-wrap:wrap;gap:3px;margin-top:.5rem"></div><div class="mut" style="font-size:.74rem;margin-top:.4rem">green is 3 to 5 s, amber is slower, red is stalled</div></div>
+  <div class="card s6"><div class="k">Biggest ledgers this session</div><div id="ld_big" style="margin-top:.3rem"></div></div></div>
+  <div class="nhg"><div class="card s12"><div class="k">Newest transactions</div><div id="ld_tx" class="nhfeed" style="margin-top:.3rem"></div></div></div>`;
+}
+function drawLed() {
+  const ch = $('ld_chain'); if (!ch) return; const s = stats(), rr = E.ring.slice(-48), mx = Math.max(1, ...rr.map(x => x.ntx)), last = s.last;
+  ch.innerHTML = rr.map((x, i) => { const f = Math.min(1, x.ntx / mx), h = 26 + Math.round(f * 52), a = 0.25 + f * 0.75, fresh = x.seq > LEDSEEN && i === rr.length - 1; return `<div title="#${x.seq} · ${x.ntx} tx · ${x.ok ? 'checks passed' : 'FAILED'}" style="flex:1 1 0;min-width:10px;height:${h}px;border-radius:5px;background:${x.ok ? `rgba(0,255,140,${a.toFixed(2)})` : 'rgba(255,69,58,.9)'};${fresh ? 'box-shadow:0 0 14px #00ff8c;' : ''}display:flex;align-items:flex-end;justify-content:center;font-size:.5rem;color:#031;overflow:hidden">${i % 6 === 5 ? String(x.seq).slice(-3) : ''}</div>`; }).join('');
+  if (last) LEDSEEN = last.seq;
+  const pl = $('ld_pulse'); if (pl && s.avgClose) { const p = Math.min(100, ((Date.now() / 1000 - (last ? last.close : 0)) / s.avgClose) * 100); pl.style.width = Math.max(0, p) + '%'; }
+  const t = (id: string, k: string, v: string, sub: string) => { const e = $(id); if (e) e.innerHTML = `<div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.76rem">${sub}</div>`; };
+  const lpm = s.avgClose ? 60 / s.avgClose : null; const busiest = rr.length ? rr.reduce((a, b) => (b.ntx > a.ntx ? b : a)) : null;
+  t('ld_t1', 'Ledger', last ? '#' + fm(last.seq) : '–', last ? (s.age != null ? s.age + ' s ago' : '') : 'waiting');
+  t('ld_t2', 'Throughput', s.tps != null ? fm(s.tps, 2) + ' tx/s' : '–', lpm ? fm(lpm, 1) + ' ledgers a minute' : '');
+  t('ld_t3', 'Busiest ledger', busiest ? fm(busiest.ntx) + ' tx' : '–', busiest ? '#' + fm(busiest.seq) : '');
+  t('ld_t4', 'Fee per tx', s.txs ? fm(s.fees / s.txs, 6) + ' LUMA' : '–', 'average, last ' + E.ring.length + ' ledgers');
+  const lv = E.ring.slice(-40), types = [...new Set(lv.flatMap(x => [...(E.mixByLed.get(x.seq) || new Map()).keys()]))];
+  const mix = $('ld_mix'); if (mix) mix.innerHTML = `<div style="display:flex;gap:3px;align-items:flex-end;height:90px">${lv.map(x => { const m: Map<string, number> = E.mixByLed.get(x.seq) || new Map(), n = Math.max(1, x.ntx); return `<div title="#${x.seq}" style="flex:1 1 0;display:flex;flex-direction:column-reverse;height:${Math.max(6, Math.round((x.ntx / Math.max(1, ...lv.map(y => y.ntx))) * 90))}px;border-radius:3px;overflow:hidden">${[...m.entries()].map(([k, c]) => `<div style="height:${(c / n) * 100}%;background:${tyc(k)}"></div>`).join('')}</div>`; }).join('')}</div>`;
+  const lg = $('ld_leg'); if (lg) lg.innerHTML = types.slice(0, 10).map(k => `<span><i style="display:inline-block;width:.6rem;height:.6rem;border-radius:3px;background:${tyc(k)};margin-right:.25rem"></i>${esc(typeLabel(k))}</span>`).join('');
+  const sp = $('ld_sp'); if (sp) sp.innerHTML = line(E.ring.slice(-40).map(x => x.ntx), { h: 56, color: '#00ff8c', fill: true, min: 0 }) + `<div class="dxkv" style="margin-top:.4rem"><span class="mut">Fees, last ${E.ring.length}</span><b>${fm(s.fees, 4)} LUMA</b></div><div class="dxkv"><span class="mut">Failed transactions</span><b>${fm(E.failed)}</b></div><div class="dxkv"><span class="mut">Payment volume seen</span><b>${fm(X.vol, 2)} LUMA</b></div>`;
+  const ht = $('ld_heat'); if (ht) { const cells: string[] = []; for (let i = 1; i < rr.length; i++) { const d = rr[i].close - rr[i - 1].close, c = d <= 0 ? '#555' : d <= 5 ? '#00ff8c' : d <= 10 ? '#ffb020' : '#ff453a'; cells.push(`<div title="#${rr[i].seq}: ${d}s" style="width:14px;height:14px;border-radius:3px;background:${c};opacity:${d <= 0 ? .4 : .9}"></div>`); } ht.innerHTML = cells.join(''); }
+  const bg = $('ld_big'); if (bg) bg.innerHTML = [...E.ring].sort((a, b) => b.ntx - a.ntx).slice(0, 5).map(x => `<div class="dxkv"><span class="mono">#${fm(x.seq)}</span><b>${fm(x.ntx)} tx</b></div>`).join('') || '<span class="mut">Waiting for ledgers…</span>';
+  const tx = $('ld_tx'); if (tx) tx.innerHTML = E.feed.slice(0, 18).map(x => `<div class="nhrow"><div class="ic" style="color:${tyc(x.type)}">${icon(x.type)}</div><div style="min-width:0;flex:1"><b>${esc(typeLabel(x.type))}</b> <span class="mut mono" style="font-size:.74rem">${esc(short(x.from, 6, 4))}${x.to ? ' → ' + esc(short(x.to, 6, 4)) : ''}</span></div><div class="mut" style="font-size:.76rem">${esc(x.amt)}</div></div>`).join('') || '<span class="mut">Waiting for transactions…</span>';
+}
+
+// ----- Control tab: protection, polling, diagnostics -----
+function ctlTab() {
+  return `<div class="nhg"><div class="card s6"><div class="k">Protection status</div><div id="ct_st" style="margin-top:.4rem"></div></div>
+  <div class="card s6"><div class="k">Network guard (the whole node network)</div><div id="ct_net" style="margin-top:.4rem"></div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">This device</div><div id="ct_set" style="margin-top:.4rem"></div></div>
+  <div class="card s6"><div class="k">What the guard does</div><div style="font-size:.84rem;line-height:1.55;margin-top:.4rem"><div>• <b>Honest reports only.</b> If ledger checks fail, the network stalls or answers slow, this device stops reporting to the panel until things look normal.</div><div>• <b>No spam in.</b> The panel admits only a few new devices per address each hour, blocks addresses that keep breaking the rules for longer each time, and refuses new devices while a flood is underway. Devices already online keep working.</div><div>• <b>Impossible numbers.</b> Ledger counters that jump, go backwards or outrun the chain earn strikes. Enough strikes and that device is set aside for an hour: not counted, not paid.</div><div>• <b>Rewards pause</b> during a flood or a quarantine, then resume.</div></div></div></div>
+  <div class="nhg"><div class="card s12"><div class="row" style="justify-content:space-between"><div class="k">Event log</div><button class="sm" onclick="window.nh.exportDiag()">Download diagnostics</button></div><div id="ct_log" style="margin-top:.3rem"></div></div></div>`;
+}
+function drawCtl() {
+  const w = weird(), st = $('ct_st'); if (!st) return;
+  st.innerHTML = (w.length ? `<div>${pill('Looks wrong', 'crit', true)}</div>${w.map(x => `<div style="margin:.35rem 0;font-size:.84rem">⚠ ${esc(x)}</div>`).join('')}<div class="mut" style="font-size:.78rem">${GS.guard ? 'Reports to the panel are paused until this clears.' : 'Guard is off, so reports keep going.'}</div>` : `<div>${pill('All normal', 'ok', true)}</div><div class="mut" style="font-size:.8rem;margin-top:.4rem">Ledger checks, close times, and answer speed are all in range.</div>`)
+    + `<div class="dxkv" style="margin-top:.5rem"><span class="mut">Checked this session</span><b>${fm(E.sessionVerified)}</b></div><div class="dxkv"><span class="mut">Failed checks</span><b>${fm(E.sessionBad)}</b></div><div class="dxkv"><span class="mut">Network errors in a row</span><b>${fm(E.errs)}</b></div>`;
+  const gv = OVER && OVER.guard, nt = $('ct_net'); if (nt) nt.innerHTML = gv ? `<div>${gv.lockdown ? pill('Flood protection active', 'warn', true) : pill('Open', 'ok', true)}</div><div class="dxkv" style="margin-top:.5rem"><span class="mut">Devices set aside</span><b>${fm(gv.quarantined)}</b></div><div class="mut" style="font-size:.76rem;margin-top:.4rem">${gv.lockdown ? 'A burst of new devices was detected. New devices are held out for a few minutes.' : 'No unusual traffic.'}</div>` : '<span class="mut">Waiting for the panel…</span>';
+  const sw = (on: boolean, fn: string) => `<button class="nhsw ${on ? 'on' : ''}" onclick="${fn}"></button>`;
+  const set = $('ct_set'); if (set) set.innerHTML = `<div class="dxkv"><span>Smart guard</span>${sw(GS.guard, 'window.nh.gset(\'guard\')')}</div><div class="dxkv"><span>How often to ask the network</span><span class="row" style="gap:.3rem">${[[1500, 'Fast'], [2500, 'Normal'], [6000, 'Eco']].map(([v, l]) => `<button class="nhchip ${GS.poll === v ? 'on' : ''}" onclick="window.nh.gpoll(${v})">${l}</button>`).join('')}</span></div><div class="dxkv"><span>Light node</span>${sw(L.on, 'window.nh.toggle()')}</div><div class="dxkv"><span>Keep screen awake</span>${sw(L.keepAwake, 'window.nh.awake()')}</div>`;
+  const lg = $('ct_log'); if (lg) lg.innerHTML = GEV.length ? GEV.slice(0, 12).map(x => `<div class="dxkv"><span>${esc(x.m)}</span><span class="mut">${esc(new Date(x.t).toLocaleTimeString())}</span></div>`).join('') : '<span class="mut">Nothing unusual has happened this session.</span>';
+}
 
 // ----- Network nodes tab: every live partial / validator node on the network, grid or list, click for details -----
 interface DNode { badge?: string; streakDays?: number; id: string; name: string; tier: string; role: string; online: boolean; lastSeen: number; state: string; peers: number | null; ledger: number | null; ledgerAge: number | null; uptime: number | null; load: number | null; io: number | null; version: string; uptime24: number | null; since: number; earnedDrops: string; txs: number; peerSpark: number[]; ledgerSpark: number[]; day: number[] }
@@ -829,8 +903,11 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
 (window as any).nh = {
   tabKey: (e: KeyboardEvent) => { const ks = TABS.map(t => t[0] as string), i = ks.indexOf(tab); let j = i; if (e.key === 'ArrowRight') j = (i + 1) % ks.length; else if (e.key === 'ArrowLeft') j = (i + ks.length - 1) % ks.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = ks.length - 1; else return; e.preventDefault(); (window as any).nh.tab(ks[j]); setTimeout(() => (document.querySelector('#nh .nhtabs button.on') as HTMLElement)?.focus(), 40); },
   _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
-  tab(k: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
+  tab(k: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' | 'led' | 'ctl') { tab = k; draw(); },
   collect() { void lrCollect(); },
+  gset(k: 'guard' | 'autoPause') { GS[k] = !GS[k]; gsave(); if (tab === 'ctl') drawCtl(); },
+  gpoll(v: number) { GS.poll = v; gsave(); if (tab === 'ctl') drawCtl(); },
+  exportDiag() { const s = stats(); const o = { at: new Date().toISOString(), device: { kind: L.kind, on: L.on, verified: L.verified, bad: L.bad }, guard: GS, weird: weird(), events: GEV, latestLedger: s.last, avgClose: s.avgClose, tps: s.tps, errs: E.errs, lat: E.latHist.slice(-30) }; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' })); a.download = 'node-diagnostics.json'; a.click(); },
   dense() { DENSE = !DENSE; sv('starsky.nodes.dense', DENSE); draw(); },
   alerts() { const on = !ls(ALERT_K, false); sv(ALERT_K, on); if (on && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); toast(on ? 'Alerts on: you will be told if your node loses the network or a reward is ready.' : 'Alerts off.'); drawLight(); },
   mapZoomIn() { MAP.zoom = Math.min(3, MAP.zoom * 1.25); },
@@ -854,7 +931,7 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   auto() { sv(AUTO_K, !autoOn()); toast(autoOn() ? 'Auto-collect on: rewards are paid to your connected wallet as soon as they reach the minimum.' : 'Auto-collect off.'); drawLight(); },
   ftype(t: string) { X.ftype = t; drawLight(); },
   fq(v: string) { X.fq = String(v || '').trim().toLowerCase(); drawLight(); },
-  awake() { L.keepAwake = !L.keepAwake; saveL(); if (L.keepAwake) void wake(); else { try { E.wake && E.wake.release(); } catch { /* released */ } } drawLight(); },
+  awake() { L.keepAwake = !L.keepAwake; saveL(); if (L.keepAwake) void wake(); else { try { E.wake && E.wake.release(); } catch { /* released */ } } if (tab === 'ctl') drawCtl(); else drawLight(); },
   rename0() { const n = (prompt('Name for this light node', L.name || '') || '').trim().slice(0, 30); if (!n) return; L.name = n; saveL(); void beat(); drawLight(); },
   csv(kind: string) { const rows = kind === 'ledgers' ? ['ledger,hash,close,transactions,verified'].concat(E.ring.map(x => [x.seq, x.hash, new Date(x.close * 1000).toISOString(), x.ntx, x.ok].join(','))) : ['ledger,type,from,to,amount,result'].concat(E.feed.map(x => [x.seq, x.type, x.from, x.to, x.amt, x.res].join(','))); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' })); a.download = 'light-node-' + kind + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); },
   copyId() { try { void navigator.clipboard.writeText(L.id); toast('Device id copied'); } catch { /* clipboard unavailable */ } },
