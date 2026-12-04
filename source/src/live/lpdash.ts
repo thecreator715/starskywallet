@@ -1,6 +1,7 @@
 // POOL DASHBOARD: your liquidity positions with fees earned, loss against holding, and watch alerts.
 // Pools on this chain are full-range (constant product), so there is no price range to move. The alerts watch what a range would have protected:
 // how far the price drifted from where you joined, and whether fees are covering the price-driven loss.
+import * as LK from './lkstyle.ts';
 import { ctx } from './ctx.ts';
 import { req } from './chain.ts';
 import * as M from './market.ts';
@@ -84,7 +85,7 @@ const cls = (n: number | null) => (n == null ? 'mut' : n >= 0 ? 'up' : 'dn');
 const sg = (n: number | null, d = 4) => (n == null ? '–' : (n >= 0 ? '+' : '') + fmt(n, d));
 const u = (n: number | null) => (n != null && ST.usdPerNative != null ? usd(n * ST.usdPerNative) : '');
 const CHIP: Record<Level, [string, string]> = { ok: ['All good', '#34d399'], watch: ['Keep watching', '#ffcf6b'], act: ['Act soon', '#ff6b7a'] };
-export function shell() { return `${PFm.PF_CSS}<style>@media(max-width:700px){.pf .pc{padding:.9rem;overflow-x:auto;border-radius:22px}.pf .pc *{min-width:0}}.pf .pc{border-radius:28px;padding:1.3rem 1.4rem;margin-top:1rem;background:linear-gradient(145deg,#101a2e,#0d121b 60%);border:1px solid #2f7bff40;box-shadow:0 20px 50px #0007}.pf .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.8rem;margin:1rem 0}.pf .grid .k{color:var(--m);font-size:.76rem}.pf .grid .v{font-weight:800;font-size:1.1rem;margin-top:.15rem}.pf .chip{display:inline-block;padding:.2rem .7rem;border-radius:99px;font-size:.78rem;font-weight:700}.pf .bar{height:10px;border-radius:6px;background:#ffffff14;overflow:hidden;margin:.25rem 0}.pf .bar i{display:block;height:100%}.pf input.n{background:#0a0f18;border:1px solid var(--l);color:var(--t);border-radius:10px;padding:.35rem .5rem;width:5rem}</style><div class="pf fullpg" id="lpd"></div>`; }
+export function shell() { return `${PFm.PF_CSS}${LK.LK_CSS}<style>@media(max-width:700px){.pf .pc{padding:.9rem;overflow-x:auto;border-radius:22px}.pf .pc *{min-width:0}}.pf .pc{border-radius:28px;padding:1.3rem 1.4rem;margin-top:1rem;background:linear-gradient(145deg,#101a2e,#0d121b 60%);border:1px solid #2f7bff40;box-shadow:0 20px 50px #0007}.pf .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.8rem;margin:1rem 0}.pf .grid .k{color:var(--m);font-size:.76rem}.pf .grid .v{font-weight:800;font-size:1.1rem;margin-top:.15rem}.pf .chip{display:inline-block;padding:.2rem .7rem;border-radius:99px;font-size:.78rem;font-weight:700}.pf .bar{height:10px;border-radius:6px;background:#ffffff14;overflow:hidden;margin:.25rem 0}.pf .bar i{display:block;height:100%}.pf input.n{background:#0a0f18;border:1px solid var(--l);color:var(--t);border-radius:10px;padding:.35rem .5rem;width:5rem}</style><div class="pf lk lk-aqua fullpg" id="lpd"></div>`; }
 function paint() {
   const el = $('lpd'); if (!el) return;
   if (!ctx.account()) { el.innerHTML = '<h2>Pool dashboard</h2><div class="sub">Open a wallet to see your liquidity positions.</div>'; return; }
@@ -95,6 +96,7 @@ function paint() {
   <div class="st"><div class="k">Fees earned (estimate)</div><div class="v up">${sg(fees)} ${esc(nat)}</div><div class="mut">${u(fees)}</div></div>
   <div class="st"><div class="k">Against simply holding</div><div class="v ${cls(diff)}">${sg(diff)} ${esc(nat)}</div><div class="mut">fees included ${u(diff) ? '· ' + u(diff) : ''}</div></div>
   <div class="st"><div class="k">Needs a look</div><div class="v ${act ? 'dn' : 'up'}">${act}</div><div class="mut">${act ? 'positions with an alert' : 'all positions fine'}</div></div></div>
+  ${rows.length ? `<div class="lkg three">${LK.panel('Where your liquidity is', 'worth now, ' + nat, LK.donut(rows.filter((r: any) => (r.c.poolValue ?? 0) > 0).map((r: any) => ({ l: r.p.nameA + ' / ' + r.p.nameB, v: fmt(r.c.poolValue, 2), n: r.c.poolValue })), rows.length + ' pools'))}${LK.panel('Fees earned', 'estimate, ' + nat, LK.hbars(rows.map((r: any) => ({ l: r.p.nameA + ' / ' + r.p.nameB, v: sg(r.c.fees ?? 0, 4), n: Math.abs(r.c.fees ?? 0) }))))}${LK.panel('Pool vs simply holding', 'difference, ' + nat, LK.hbars(rows.map((r: any) => ({ l: r.p.nameA + ' / ' + r.p.nameB, v: sg(r.c.diff ?? 0, 4), n: Math.abs(r.c.diff ?? 0) }))))}</div>` : ''}
   ${ST.err ? `<div class="dn" style="margin-top:.8rem">${esc(ST.err)}</div>` : ''}
   ${ST.busy && !rows.length ? '<div class="card mut">Reading your pool positions and ledger history…</div>' : ''}
   ${!ST.busy && !rows.length ? '<div class="card mut">You do not hold any pool tokens on this account yet. Add liquidity from the Pools page and it will show up here.</div>' : ''}

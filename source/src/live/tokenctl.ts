@@ -71,7 +71,8 @@ const CSS = `<style>
 .tcp .chk{display:flex;gap:.6rem;padding:.5rem 0;border-top:1px solid #ffffff0f;font-size:.86rem}.tcp .chk b{width:1.3rem}.tcp .err{color:var(--r);min-height:1.2rem;font-size:.84rem;margin-top:.4rem}
 .tcp .tag{display:inline-block;padding:.1rem .5rem;border-radius:99px;font-size:.7rem;background:#f5b84b30;color:var(--a2);margin-left:.4rem}.tcp .tag.g{background:#34d39930;color:var(--g)}.tcp .tag.r{background:#ff6b7a30;color:var(--r)}
 </style>`;
-export function shell() { return `${CSS}<div class="tcp fullpg" id="tcp"><h2>Mint, burn and cap</h2><div class="sub">Loading your tokens…</div></div>`; }
+import * as LK from './lkstyle.ts';
+export function shell() { return `${CSS}${LK.LK_CSS}<div class="tcp lk lk-gold fullpg" id="tcp"><h2>Mint, burn and cap</h2><div class="sub">Loading your tokens…</div></div>`; }
 const cur = () => S.list[S.sel];
 async function loadOne(w: { address: string; seed: string; label: string }, regs: any[]): Promise<Tk[]> {
   const me = ctx.account() as string;
@@ -108,6 +109,7 @@ function paint() {
     <div class="hero"><div class="forge"><div class="ring" style="--p:${pct}"><i>${t.ceiling ? fmt(pct, 0) + '%<br>of ceiling' : t.locked ? 'Capped<br>for good' : 'No ceiling<br>set'}</i></div>
       <div class="row"><span>Supply</span><b>${fmt(t.supply)} ${esc(t.name)}</b></div><div class="row"><span>Ceiling</span><b>${t.locked ? 'Hard cap' : t.ceiling ? fmt(t.ceiling) : 'none'}</b></div><div class="row"><span>Room to mint</span><b>${t.locked ? '0' : t.ceiling ? fmt(Math.max(0, t.ceiling - t.supply)) : 'unlimited'}</b></div></div>
       <div class="kp"><div class="st"><div class="k">In your wallet</div><div class="v">${fmt(t.mine)}</div><div class="mut" style="font-size:.76rem">${t.supply > 0 ? fmt((t.mine / t.supply) * 100, 2) : '0'}% of supply</div></div><div class="st"><div class="k">Minted (recent)</div><div class="v up">${fmt(tot.minted)}</div></div><div class="st"><div class="k">Burned (recent)</div><div class="v dn">${fmt(tot.burned)}</div></div><div class="st"><div class="k">Holders</div><div class="v">${t.holders ? fmt(t.holders.count, 0) : '…'}</div></div><div class="st"><div class="k">Transfer fee</div><div class="v">${fmt(t.fee, 2)}%</div></div><div class="st"><div class="k">Safety</div><div class="v ${sf.score >= 70 ? 'up' : sf.score >= 40 ? '' : 'dn'}">${sf.score}/100</div></div></div></div>
+    <div class="lkg three">${LK.panel('Mint and burn', 'by day, ' + esc(t.name), LK.vbars(mbDays(t)))}${LK.panel('Largest holders', t.holders ? t.holders.count + ' holders' : 'loading', t.holders && t.holders.top.length ? LK.donut(t.holders.top.slice(0, 6).map(h => ({ l: short(ctx.showL(h.addr), 6, 4), v: fmt(h.share ?? 0, 1) + '%', n: h.share ?? 0 })), String(t.holders.count)) : '<div class="mut" style="font-size:.85rem">Reading holders…</div>')}${LK.panel('Supply', t.ceiling ? 'of ceiling' : 'no ceiling set', LK.hbars([{ l: 'Issued', v: fmt(t.supply), n: t.supply }, { l: 'In your wallet', v: fmt(t.mine), n: t.mine }, ...(t.ceiling ? [{ l: 'Ceiling', v: fmt(t.ceiling), n: t.ceiling as number }] : [])], Math.max(t.supply, t.ceiling || 0)))}</div>
     <div class="tabs">${tabs2.map(([id, n]) => `<button class="${S.sec === id ? 'on' : ''}" onclick="window.tcx.sec('${id}')">${n}</button>`).join('')}</div>
     <div id="tc_body">${body(t, sf)}</div><div class="err" id="tc_err"></div></div></div>`;
 }
@@ -142,6 +144,7 @@ function basketBody(t: Tk): string {
   <div class="fr"><button onclick="window.tcx.bkAdd()" ${BK.length >= IXM.LIMITS.maxComps ? 'disabled' : ''}>Add asset</button><button onclick="window.tcx.bkEven()">Even weights</button><b class="${Math.abs(sum - 100) < 0.01 ? 'up' : 'dn'}" style="margin-left:auto">Total ${fmt(sum, 2)}%</b></div>
   <div class="fr"><button class="pri" ${t.locked ? 'disabled' : ''} onclick="window.tcx.bkSave(this)">Save basket</button></div>${t.locked ? '<div class="mut">This token is capped for good, so its settings can no longer change.</div>' : ''}</div>`;
 }
+function mbDays(t: Tk) { const m = new Map<string, { x: string; a: number; b: number; s: number }>(); for (const l of t.led) { if (!l.ms) continue; const d = new Date(l.ms); d.setHours(0, 0, 0, 0); const k = String(d.getTime()), e = m.get(k) || { x: d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }), a: 0, b: 0, s: d.getTime() }; if (l.kind === 'mint') e.a += l.amount; else e.b += l.amount; m.set(k, e); } return [...m.values()].sort((x, y) => x.s - y.s).slice(-10).map(e => ({ x: e.x, a: e.a, b: e.b })); }
 export const tcx = {
   bkKey: (i: number, v: string) => { BK[i].key = v; paint(); }, bkW: (i: number, v: string) => { BK[i].w = v; paint(); }, bkDel: (i: number) => { BK.splice(i, 1); paint(); },
   bkAdd: () => { const used = new Set(BK.map(b => b.key)), o = BKopts.find(x => !used.has(x.key)); if (!o) return err('No other priced asset to add.'); BK.push({ key: o.key, w: '10' }); paint(); },
