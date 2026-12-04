@@ -12634,7 +12634,12 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const usd=n=>(n<0?'−$':'$')+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:2,minimumFractionDigits:2});
 const num=n=>(+n).toLocaleString('en-US',{maximumFractionDigits:6});
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',6000)}
-async function net(){if(C&&C.isConnected())return C;let err;for(const u of NODES){let c;try{c=new xrpl.Client(u,{connectionTimeout:9000});await c.connect();const i=(await c.request({command:'server_info'})).result.info,id=Number(i.network_id||0);if(id!==CFG.id)throw new Error('Wrong network: node reports ID '+id+', expected '+CFG.id);C=c;return C}catch(e){err=e;try{await c.disconnect()}catch(x){}}}throw new Error('No '+CFG.label+' node reachable: '+(err&&err.message))}
+let CP=null;
+async function net(){if(C&&C.isConnected())return C;if(CP)return CP;
+CP=(async()=>{const tries=NODES.map(async u=>{const c=new xrpl.Client(u,{connectionTimeout:6000});try{await c.connect();const i=(await c.request({command:'server_info'})).result.info,id=Number(i.network_id||0);if(id!==CFG.id)throw new Error('Wrong network: node reports ID '+id+', expected '+CFG.id);return c}catch(e){try{await c.disconnect()}catch(x){}throw e}});
+/* every node is tried at once and the first good one wins; the others are closed */
+try{const c=await Promise.any(tries);C=c;Promise.allSettled(tries).then(rs=>rs.forEach(r=>{if(r.status==='fulfilled'&&r.value!==c)try{r.value.disconnect()}catch(x){}}));return c}catch(e){const m=e&&e.errors&&e.errors[0]?e.errors[0].message:(e&&e.message);throw new Error('No '+CFG.label+' node reachable: '+m)}})().finally(()=>{CP=null});
+return CP}
 const nid=o=>CFG.id>1024?{...o,NetworkID:CFG.id}:o;
 const req=async o=>(await (await net()).request(o)).result;
 async function run(msg,fn){if(BUSY)return toast('Wait for the current action to finish');BUSY=true;toast(msg);try{await fn()}catch(e){toast(String(e.message||e))}BUSY=false;draw()}
@@ -12650,13 +12655,39 @@ function saveFee(){const v=toR($('fw').value);if(!xrpl.isValidClassicAddress(v))
 async function price(){if(CFG.luma)return lumaPrice();for(const[u,g]of[['https://api.coinbase.com/v2/prices/XRP-USD/spot',j=>+j.data.amount],['https://api.coingecko.com/api/v3/simple/price?ids=ripple&vs_currencies=usd',j=>j.ripple.usd]]){try{const r=await fetch(u,{signal:AbortSignal.timeout(6000)});if(!r.ok)continue;const v=g(await r.json());if(v>0){PX=v;PXT=Date.now();break}}catch(e){}}if(!/INPUT|SELECT/.test(document.activeElement?.tagName||''))draw();else if(typeof topUI==='function')topUI()}
 async function history(){if(CFG.luma)return;if(Object.keys(HIST).length)return;try{const r=await fetch('https://api.coingecko.com/api/v3/coins/ripple/market_chart?vs_currency=usd&days=365&interval=daily',{signal:AbortSignal.timeout(6000)});if(!r.ok)return;for(const[t,p]of(await r.json()).prices)HIST[new Date(t).toISOString().slice(0,10)]=p}catch(e){}}
 /* ledger */
-async function load(){if(!W)return;await history();const me=W.address;
-const st=(await req({command:'server_state'})).state.validated_ledger;const d={bf:+st.base_fee||10,base:st.reserve_base/1e6,inc:st.reserve_inc/1e6,active:true,xrp:0,rl:0,line:false,owners:0,esc:[],gifts:[],tx:[],full:true,lock:false};
-if(CFG.luma&&ISS===NOISS)await findUsd();try{const ir=await req({command:'account_info',account:ISS,ledger_index:'validated'});d.lock=!!(ir.account_flags?.allowTrustLineLocking||(ir.account_data.Flags&0x40000000))}catch(e){if(!CFG.luma)throw e}
-try{const a=await req({command:'account_info',account:me,ledger_index:'validated'});d.xrp=+a.account_data.Balance/1e6;d.owners=a.account_data.OwnerCount}catch(e){if(e.data?.error!=='actNotFound')throw e;d.active=false;D=d;return}
-let m;do{const r=await req({command:'account_lines',account:me,peer:ISS,marker:m});const l=r.lines.find(x=>x.currency===HEX);if(l){d.line=true;d.rl=+l.balance}m=r.marker}while(m);
-do{const r=await req({command:'account_objects',account:me,type:'escrow',limit:200,marker:m});for(const o of r.account_objects){if(o.Account!==me)continue;const p=parse(o.Amount);if(!p)continue;(o.Destination===me?d.esc:d.gifts).push({dest:o.Destination,...p,id:o.PreviousTxnID,fa:o.FinishAfter,ca:o.CancelAfter,cond:o.Condition,raw:o.Amount})}m=r.marker}while(m);
-let pages=0;do{const r=await req({command:'account_tx',account:me,limit:200,marker:m,ledger_index_min:-1});d.tx.push(...r.transactions);m=r.marker}while(m&&++pages<15);if(m)d.full=false;if(CFG.luma)await lumaHistory(d.tx);D=d}
+const CKEY=()=>'ls_dcache_'+(typeof NK!=='undefined'?NK:'')+'_'+(W?W.address:'');
+const cacheGet=()=>{try{const j=JSON.parse(localStorage.getItem(CKEY())||'null');return j&&j.d?j:null}catch(e){return null}};
+const cachePut=d=>{try{const o={t:Date.now(),d:{...d,tx:d.tx.slice(0,1500)}};let j=JSON.stringify(o);if(j.length>2.5e6){o.d.tx=d.tx.slice(0,300);o.d.full=false;j=JSON.stringify(o)}localStorage.setItem(CKEY(),j)}catch(e){}};
+const txH=t=>t.hash||t.tx_json?.hash||t.tx?.hash||'',txL=t=>+(t.ledger_index||t.tx_json?.ledger_index||t.tx?.ledger_index||0);
+let LSEQ=0;
+async function load(){if(!W)return;const my=++LSEQ,me=W.address;
+/* show the last known state straight away (stale-while-revalidate): nothing waits for the network before the page appears */
+const cg=cacheGet();if(cg&&!D){D={...cg.d,cached:true};draw()}
+history();
+const st=(await req({command:'server_state'})).state.validated_ledger;const d={bf:+st.base_fee||10,base:st.reserve_base/1e6,inc:st.reserve_inc/1e6,active:true,xrp:0,rl:0,line:false,owners:0,esc:[],gifts:[],tx:cg?cg.d.tx:[],full:cg?!!cg.d.full:true,lock:false,txLoading:true};
+if(CFG.luma&&ISS===NOISS&&parent===window)await findUsd();
+/* the independent reads run at the same time */
+const pages=async(cmd,extra,key)=>{let m,out=[];do{const r=await req({command:cmd,account:me,...extra,marker:m});out.push(...r[key]);m=r.marker}while(m);return out};
+const [ir,ai,lines,objs]=await Promise.all([
+ req({command:'account_info',account:ISS,ledger_index:'validated'}).catch(e=>{if(!CFG.luma)throw e;return null}),
+ req({command:'account_info',account:me,ledger_index:'validated'}).catch(e=>{if(e.data?.error==='actNotFound')return null;throw e}),
+ pages('account_lines',{peer:ISS},'lines').catch(e=>{if(e.data?.error==='actNotFound')return[];throw e}),
+ pages('account_objects',{type:'escrow',limit:200},'account_objects').catch(e=>{if(e.data?.error==='actNotFound')return[];throw e})]);
+if(ir)d.lock=!!(ir.account_flags?.allowTrustLineLocking||(ir.account_data.Flags&0x40000000));
+if(!ai){d.active=false;d.txLoading=false;D=d;return}
+d.xrp=+ai.account_data.Balance/1e6;d.owners=ai.account_data.OwnerCount;
+const l=lines.find(x=>x.currency===HEX);if(l){d.line=true;d.rl=+l.balance}
+for(const o of objs){if(o.Account!==me)continue;const p=parse(o.Amount);if(!p)continue;(o.Destination===me?d.esc:d.gifts).push({dest:o.Destination,...p,id:o.PreviousTxnID,fa:o.FinishAfter,ca:o.CancelAfter,cond:o.Condition,raw:o.Amount})}
+D=d;
+/* history fills in behind the page; only what is new since the cached copy is fetched */
+const hist=(async()=>{try{
+ const known=new Set(d.tx.map(txH)),top=d.tx.reduce((a,t)=>Math.max(a,txL(t)),0),inc=cg&&cg.d.full&&top>0&&d.tx.every(t=>txH(t));
+ let m,got=[],n=0,more=false;do{const r=await req({command:'account_tx',account:me,limit:200,marker:m,ledger_index_min:inc?top+1:-1});got.push(...r.transactions);m=r.marker}while(m&&++n<15);if(m)more=true;
+ if(my!==LSEQ)return;
+ if(inc){const fresh=got.filter(t=>!known.has(txH(t)));d.tx=[...fresh,...d.tx];d.full=cg.d.full&&!more}else{d.tx=got;d.full=!more}
+ if(CFG.luma)await lumaHistory(d.tx);
+}catch(e){}finally{if(my===LSEQ){d.txLoading=false;cachePut(d);if(D===d)draw()}}})();
+if(!cg)await Promise.race([hist,new Promise(r=>setTimeout(r,2500))])}
 function pnl(){const me=W.address,fee=feeAddr();let dep=0,wd=0,fees=0,miss=0;const flows=[];for(const t of D.tx){const j=t.tx_json||t.tx,meta=t.meta;if(!j||meta.TransactionResult!=='tesSUCCESS')continue;let p,inn=false,out=false;const gone=(meta.AffectedNodes||[]).map(n=>n.DeletedNode).find(n=>n&&n.LedgerEntryType==='Escrow')?.FinalFields;
 if(j.TransactionType==='Payment'){p=parse(meta.delivered_amount);inn=j.Destination===me&&j.Account!==me;out=j.Account===me&&j.Destination!==me}else if(j.TransactionType==='EscrowCreate'&&j.Account===me&&j.Destination!==me){p=parse(j.Amount);out=true}else if(gone&&((j.TransactionType==='EscrowFinish'&&gone.Destination===me&&gone.Account!==me)||(j.TransactionType==='EscrowCancel'&&gone.Account===me&&gone.Destination!==me))){p=parse(gone.Amount);inn=true}if(!inn&&!out)continue;if(!p){continue}
 const day=(t.close_time_iso||new Date(xrpl.rippleTimeToUnixTime(j.date)).toISOString()).slice(0,10);if(p.a!=='XRP'&&p.a!=='RLUSD')continue;const rate=p.a==='RLUSD'?1:HIST[day];if(out&&j.Destination===fee){fees+=p.n*(rate||0);continue}if(!rate){miss++;continue}const v=p.n*rate;inn?dep+=v:wd+=v;flows.push({day,inn,...p,v})}
