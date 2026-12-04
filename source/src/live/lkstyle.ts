@@ -5,8 +5,9 @@ export const THEMES: Record<string, [string, string, string]> = { blue: ['#3fa2f
 const th = (n: string) => { const [a, b, c] = THEMES[n]; return `.lk.lk-${n}{--a:${a};--b:${b};--c:${c}}`; };
 export const LK_CSS = `<style>
 ${Object.keys(THEMES).map(th).join('')}
-.lk{--t:#f4f7fb;--m:#8b929e;--l:#ffffff17;color:var(--t);font-family:Sora,system-ui,sans-serif;position:relative;isolation:isolate;
+.lk{--t:#f4f7fb;--m:#8b929e;--l:#ffffff17;color:var(--t);font-family:Sora,system-ui,sans-serif;isolation:isolate;
  background:radial-gradient(1100px 700px at 92% -8%,color-mix(in srgb,var(--a) 30%,transparent),transparent 70%),radial-gradient(900px 700px at -8% 34%,color-mix(in srgb,var(--b) 24%,transparent),transparent 70%),radial-gradient(1000px 700px at 55% 112%,color-mix(in srgb,var(--c) 18%,transparent),transparent 70%),linear-gradient(180deg,#0a0e18,#07090f 50%,#0a0c13)!important}
+.lk:not(.fullpg){position:relative}
 .lk h2{font-size:1.5rem;margin:.2rem 0;background:linear-gradient(90deg,#fff,color-mix(in srgb,var(--a) 40%,#fff) 60%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
 .lk h2::after{content:'';display:block;height:2px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--c),var(--b),transparent)}
 .lk .kick{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.2em;color:var(--a);text-transform:uppercase}
