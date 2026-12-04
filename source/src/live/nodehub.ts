@@ -19,7 +19,7 @@ const EPOCH = 946684800;
 // ───────────────────────── the light-node engine ─────────────────────────
 interface Led { seq: number; hash: string; close: number; ntx: number; ok: boolean; at: number; fee: number }
 interface Tx { type: string; from: string; to: string; amt: string; res: string; seq: number }
-interface LS { on: boolean; id: string; name: string; kind: string; first: number; verified: number; bad: number; keepAwake: boolean }
+interface LS { on: boolean; id: string; name: string; kind: string; first: number; verified: number; bad: number; keepAwake: boolean; txv?: number; txbad?: number }
 const LK = 'starsky.light.v1';
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => b.toString(16).padStart(2, '0')).join('');
 const kindOf = () => { const u = navigator.userAgent; return /iPad|Tablet/i.test(u) ? 'tablet' : /iPhone|Android|Mobile/i.test(u) ? 'phone' : 'desktop'; };
@@ -27,7 +27,7 @@ const L: LS = Object.assign({ on: false, id: '', name: '', kind: kindOf(), first
 if (!L.id) { L.id = rid(); L.first = Date.now(); }
 const saveL = () => sv(LK, L);
 
-const E = { ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
+const E = { txMode: 'unknown' as 'unknown' | 'yes' | 'no', txMiss: 0, ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionProofs: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
 let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
 const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
 const pbase = () => RunNode.panelBase(which());
@@ -61,6 +61,15 @@ async function take(l: any) {
     if (E.hashMode === 'unknown') { if (good) E.hashMode = 'yes'; else if (E.ring.length >= 3) E.hashMode = 'no'; }
     if (E.hashMode === 'yes') { hashed = true; if (!good) ok = false; }
   }
+  // transaction proof: rebuild the ledger's transaction tree from the transactions themselves and compare it with the hash in the header
+  let txProof: 'ok' | 'bad' | 'na' = 'na';
+  if (txs.length > 0 && txs.length <= 300 && l.transaction_hash) {
+    try {
+      const h = String((xrpl as any).hashes.hashTxTree(txs.map((t: any) => (t.metaData ? t : { ...t, metaData: t.meta })))).toUpperCase(), good = h === String(l.transaction_hash).toUpperCase();
+      if (E.txMode === 'unknown') { if (good) E.txMode = 'yes'; else if (++E.txMiss >= 4) E.txMode = 'no'; }
+      if (E.txMode === 'yes') { txProof = good ? 'ok' : 'bad'; if (!good) ok = false; }
+    } catch { E.txMiss++; if (E.txMode === 'unknown' && E.txMiss >= 4) E.txMode = 'no'; }
+  }
   const types = new Map<string, number>(); let fee = 0;
   for (const t of txs) {
     const ty = String(t.TransactionType || '?'); types.set(ty, (types.get(ty) || 0) + 1); fee += Number(t.Fee || 0) / 1e6;
@@ -73,7 +82,7 @@ async function take(l: any) {
   E.ring.push({ seq, hash: String(l.ledger_hash || '').toUpperCase(), close: Number(l.close_time) + EPOCH, ntx: txs.length, ok, at: Date.now(), fee });
   if (E.ring.length > 400) E.ring.shift();
   E.last = seq; E.prevHash = String(l.ledger_hash || '').toUpperCase();
-  if (L.on) { if (ok) { L.verified++; E.sessionVerified++; } else { L.bad++; E.sessionBad++; } }
+  if (L.on) { if (ok) { L.verified++; E.sessionVerified++; } else { L.bad++; E.sessionBad++; } if (txProof === 'ok') { L.txv = (L.txv || 0) + 1; E.sessionProofs++; } else if (txProof === 'bad') L.txbad = (L.txbad || 0) + 1; }
   void hashed;
 }
 async function step() {
@@ -93,7 +102,7 @@ function sched() {
 }
 async function beat() {
   if (!L.on) return;
-  try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad, ntx: E.okTx + E.failed, addr: acct() }) }); void loadLR(); } catch { /* the panel may be unreachable for a moment */ }
+  try { await fetch(pbase() + '/api/public/nodes/beat', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ id: L.id, name: L.name || (L.kind === 'phone' ? 'Phone' : 'Light node'), kind: L.kind, seq: E.last, lat: E.lat ?? 0, led: L.verified, bad: L.bad, ntx: E.okTx + E.failed, addr: acct(), txv: L.txv || 0, txbad: L.txbad || 0, att: E.ring.filter(x => x.ok && x.hash).slice(-4).map(x => [x.seq, x.hash]) }) }); void loadLR(); } catch { /* the panel may be unreachable for a moment */ }
 }
 async function wake() {
   try { if (!L.on || !L.keepAwake || document.hidden || !(navigator as any).wakeLock) return; if (E.wake) return; E.wake = await (navigator as any).wakeLock.request('screen'); E.wakeOn = true; E.wake.addEventListener('release', () => { E.wake = null; E.wakeOn = false; }); } catch { E.wake = null; E.wakeOn = false; }
@@ -182,7 +191,7 @@ const CSS = `
 #nh .nhtabs button.on{background:var(--nb);box-shadow:none;color:#fff}
 #nh.dense .card,#nh.dense .tile{padding:.6rem .8rem}#nh.dense .nhg{gap:.55rem;margin-bottom:.55rem}#nh.dense .nhrow{padding:.25rem 0}
 #nh .nhmb .nhchip{font-size:.74rem;padding:.2rem .6rem}
-.nhrw{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.5rem .7rem;border:1px solid rgba(0,255,140,.25);border-radius:12px;background:rgba(0,255,140,.06)}.nhdiag{display:grid;grid-template-columns:1fr;gap:.3rem}.nhdiag div{padding:.45rem .7rem;border-radius:10px;font-size:.84rem;border:1px solid rgba(120,140,180,.18)}.nhdiag .ok b{color:#00ff8c}.nhdiag .bad{border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.07)}.nhdiag .bad b{color:#ffb020}.nhheat{display:flex;flex-wrap:wrap;gap:3px;margin-top:.5rem}.nhheat i{width:11px;height:11px;border-radius:3px;background:#00ff8c;opacity:.85}.nhheat i.r{background:#ff453a}.nhbadge{display:flex;gap:.6rem;align-items:center;padding:.3rem 0;opacity:.5}.nhbadge.on{opacity:1}.nhbadge.on span{color:#ffb020}.nhbadge span{font-size:1.2rem}.nhmapc{padding:.9rem 1rem}.nhmap{width:100%;display:block;border-radius:14px;background:radial-gradient(ellipse at center,rgba(79,124,255,.10),rgba(0,0,0,0) 70%);touch-action:manipulation}
+.nhkp4{display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.6rem}.nhrw{display:flex;gap:.8rem;align-items:center;flex-wrap:wrap;padding:.5rem .7rem;border:1px solid rgba(0,255,140,.25);border-radius:12px;background:rgba(0,255,140,.06)}.nhdiag{display:grid;grid-template-columns:1fr;gap:.3rem}.nhdiag div{padding:.45rem .7rem;border-radius:10px;font-size:.84rem;border:1px solid rgba(120,140,180,.18)}.nhdiag .ok b{color:#00ff8c}.nhdiag .bad{border-color:rgba(255,176,32,.5);background:rgba(255,176,32,.07)}.nhdiag .bad b{color:#ffb020}.nhheat{display:flex;flex-wrap:wrap;gap:3px;margin-top:.5rem}.nhheat i{width:11px;height:11px;border-radius:3px;background:#00ff8c;opacity:.85}.nhheat i.r{background:#ff453a}.nhbadge{display:flex;gap:.6rem;align-items:center;padding:.3rem 0;opacity:.5}.nhbadge.on{opacity:1}.nhbadge.on span{color:#ffb020}.nhbadge span{font-size:1.2rem}.nhmapc{padding:.9rem 1rem}.nhmap{width:100%;display:block;border-radius:14px;background:radial-gradient(ellipse at center,rgba(79,124,255,.10),rgba(0,0,0,0) 70%);touch-action:manipulation}
 .nhleg{display:flex;gap:.9rem;flex-wrap:wrap;font-size:.78rem;color:var(--mut,#9aa3b2)}.nhleg i{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.3rem}
 .nhflow{display:flex;gap:.6rem;align-items:stretch;flex-wrap:wrap;margin:.7rem 0}.nhflow .st{flex:1;min-width:11rem;padding:.8rem;border:1px solid rgba(120,140,180,.2);border-radius:14px;background:rgba(120,140,180,.06);position:relative}.nhflow .st p{margin:.3rem 0 0;font-size:.82rem;opacity:.8}
 .nhflow i{align-self:center;width:1.6rem;height:2px;background:linear-gradient(90deg,transparent,#4f7cff,transparent);background-size:200% 100%;animation:nhflw 1.6s linear infinite}.nhflow .dot{position:absolute;right:.7rem;top:.7rem;width:.5rem;height:.5rem;border-radius:50%;background:#00ff8c;animation:nhpl 1.6s ease-in-out infinite}
@@ -451,7 +460,7 @@ let PN: { id: string; key: string; name: string } | null = null, PMSG = '';
 function runTab() {
   const kind = kindOf(), phone = kind !== 'desktop';
   return `<div class="nhg"><div class="nhtier free s4"><div class="k">Light node</div><div class="nhbig">Free</div><p class="mut" style="font-size:.86rem">Runs right here, on ${phone ? 'your phone' : 'this device'}. No install, no account.</p>
-    <ul style="margin:.4rem 0 .8rem;padding-left:1.1rem;font-size:.84rem;line-height:1.6"><li>Checks every ledger: recomputes its hash and links it to the one before</li><li>Counted on the network's node map</li><li><b style="color:#00ff8c">Earns a little LUMA</b> while it verifies: you collect it with your wallet</li><li>Live charts and activity, like this page</li><li>Keeps your screen awake while it runs</li></ul>
+    <ul style="margin:.4rem 0 .8rem;padding-left:1.1rem;font-size:.84rem;line-height:1.6"><li>Checks every ledger: recomputes its hash, rebuilds its transaction proof and links it to the one before</li><li>Reports what it verified so the network can cross-check it</li><li>Counted on the network's node map</li><li><b style="color:#00ff8c">Earns a little LUMA</b> while it verifies: you collect it with your wallet</li><li>Live charts and activity, like this page</li><li>Keeps your screen awake while it runs</li></ul>
     <label class="mut" style="font-size:.8rem">Device name <input id="nh_nm" value="${esc(L.name)}" placeholder="${phone ? 'My phone' : 'My laptop'}" style="width:100%;margin:.2rem 0 .6rem"></label>
     <button class="pri acc" style="width:100%" onclick="window.nh.toggle()">${L.on ? 'Light node is ON · tap to stop' : 'Start light node'}</button>
     <div class="mut" style="font-size:.74rem;margin-top:.6rem">It keeps running while Starsky is open. On a phone use <b>Add to Home Screen</b> and leave Starsky open on a charger. It stops when the page is closed.</div></div>
@@ -471,7 +480,7 @@ function runTab() {
 // ───────────────────────── light-node rewards ─────────────────────────
 // A light node earns a small, capped reward for the minutes it really verifies new ledgers. The panel decides what is owed; this page only shows it and,
 // to collect, signs a one-time message with the wallet's own key (nothing else leaves the wallet).
-interface LRv { ok: boolean; addr: string; earn: number; life: number; today: number; hist: { d: string; v: number }[]; pays: { id: string; t: number; amount: number; state: string; tx: string; to: string }[]; ntx: number; verified: number; cfg: { on: boolean; perHour: number; devDay: number; minPay: number; cooldownSec: number }; budgetLeftToday: number }
+interface LRv { ok: boolean; addr: string; earn: number; life: number; today: number; hist: { d: string; v: number }[]; pays: { id: string; t: number; amount: number; state: string; tx: string; to: string }[]; ntx: number; verified: number; cfg: { on: boolean; perHour: number; devDay: number; minPay: number; cooldownSec: number }; budgetLeftToday: number; wit?: number; wrong?: number; txv?: number; txbad?: number; witness?: { ledgers: number; last: number; devices: number; checked: number; agree: number; disagree: number } }
 let DENSE = !!ls('starsky.nodes.dense', false); const ALERT_K = 'starsky.nodes.alerts';
 const X = { vol: 0, big: 0, payN: 0, lastAuto: 0, ftype: 'all', fq: '' };
 let LR: LRv | null = null, LRat = 0, LRerr = '', LRbusy = false, LRmsg = '';
@@ -510,12 +519,13 @@ async function lrCollect() {
 function lightTab() {
   return `<details class="card nhlh" open style="margin-bottom:1rem"><summary class="k" style="cursor:pointer">What is a light node?</summary>
     <div class="nhflow"><div class="st"><span class="dot"></span><b>1 · Asks</b><p>Every few seconds your device asks the network for the newest ledger.</p></div><i></i>
-    <div class="st"><span class="dot"></span><b>2 · Checks</b><p>It recomputes the ledger's fingerprint (hash) itself and checks that it links to the one before. Rewriting history would make the check fail.</p></div><i></i>
+    <div class="st"><span class="dot"></span><b>2 · Checks</b><p>It rebuilds each ledger's hash and its transaction proof itself and checks that it links to the one before, then reports what it verified so the network can cross-check it. A tampered ledger fails the check.</p></div><i></i>
     <div class="st"><span class="dot"></span><b>3 · Earns</b><p>It verifies every ledger and watches its transactions. Every minute it really verifies new ledgers it earns LUMA. You collect it with your wallet, or switch on auto-collect.</p></div></div>
     <div class="mut" style="font-size:.8rem" id="nh_lr_rules"></div></details>
   <div class="nhg"><div class="card s4" id="nh_lr_card"></div>
     <div class="s4 nhkp"><div class="tile kvt" id="nh_k1"></div><div class="tile kvt" id="nh_k2"></div><div class="tile kvt" id="nh_k3"></div><div class="tile kvt" id="nh_k4"></div></div>
     <div class="card s4"><div class="k">Is my node earning right now?</div><div id="nh_lr_diag" style="margin-top:.4rem"></div></div></div>
+  <div class="nhg"><div class="card s12" style="grid-column:span 12"><div class="k">How your node helps the network</div><div id="nh_lr_help" style="margin-top:.5rem"></div></div></div>
   <div class="nhg"><div class="card s8"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem"><div class="k">Ledger checks · one square per ledger</div><span class="mut" style="font-size:.76rem" id="nh_lr_heatn"></span></div><div id="nh_lr_heat" class="nhheat"></div>
       <div class="k" style="margin-top:1rem">Answer time spread (ms)</div><div id="nh_lr_hist"></div><div class="mut" style="font-size:.76rem" id="nh_lr_histn"></div></div>
     <div class="card s4"><div class="k">Milestones</div><div id="nh_lr_ach" style="margin-top:.3rem"></div></div></div>
@@ -526,7 +536,16 @@ function lightTab() {
   <div class="nhg"><div class="card s6"><div class="k">Reward payments</div><div id="nh_lr_pays" style="margin-top:.3rem"></div></div><div class="card s6"><div class="k">Settings for this light node</div><div id="nh_lr_set" style="margin-top:.4rem"></div></div></div>`;
 }
 function pct(a: number[], q: number) { const v = a.filter(x => x > 0).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(q * v.length))] : null; }
-function drawLightMore() {
+function helpCard() {
+  const e = $('nh_lr_help'); if (!e) return; const d = LR, w = d && d.witness, proofs = L.txv || 0, wit = d && d.wit || 0;
+  const t = (n: string, v: string, sub: string, c = '') => `<div class="tile kvt"><div class="k">${n}</div><div class="big2" ${c ? `style="color:${c}"` : ''}>${v}</div><div class="mut" style="font-size:.74rem">${sub}</div></div>`;
+  e.innerHTML = `<div class="nhkp4">${t('Transaction proofs', fm(proofs), E.txMode === 'yes' ? 'ledgers whose transactions you rebuilt and matched' : E.txMode === 'no' ? 'this network does not expose full proofs' : 'learning the network format…', '#00ff8c')}
+    ${t('Ledgers you vouched for', fm(wit), 'hashes your node reported to the network')}
+    ${t('Cross-checked', w ? fm(w.agree) : '–', w ? `matches against the network's own node · ${fm(w.disagree)} mismatches` : 'waiting for the panel')}
+    ${t('Light nodes witnessing', w ? fm(w.devices) : '–', w ? `${fm(w.ledgers)} recent ledgers have witnesses` : '', '#4f7cff')}</div>
+    <div class="mut" style="font-size:.8rem;margin-top:.6rem;max-width:46rem">Your light node does real work: it rebuilds every ledger's transaction proof from the transactions themselves, checks the hash chain, and reports the ledger hashes it verified. The network compares those reports against its own node, so a wrong or tampered ledger is caught by many independent devices. A device that vouches for a wrong hash stops earning for an hour${d && d.wrong ? `, and <b style="color:#ff453a">${fm(d.wrong)} of yours did not match</b>` : ''}.</div>`;
+}
+function drawLightMore() { helpCard();
   const d = LR, cfg = d && d.cfg, a = acct(), rate = cfg ? cfg.perHour : 0, sess = (Date.now() - (E.since || Date.now())) / 1000;
   // diagnosis: every reason the node would not be earning, in plain words
   const dg = $('nh_lr_diag'); if (dg) {
