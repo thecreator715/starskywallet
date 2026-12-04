@@ -3,6 +3,7 @@ import { ctx } from './ctx.ts';
 import * as M from './market.ts';
 import * as TK from './tokens.ts';
 import { detectGenesis } from './supply.ts';
+import * as LK from './lkstyle.ts';
 import { ago, dur, esc, fmt, hexName, rippleToMs, short, usd } from './util.ts';
 import { cached, header, info, ledgerAgo, pool as poolMap, secPerLedger } from './chain.ts';
 
@@ -15,7 +16,7 @@ const setHtml = (id: string, h: string) => {
   }
 };
 const wait = (m: string) => `<div class="mut" style="padding:1rem">${m}</div>`;
-const kv = (k: string, v: string, sub = '') => `<div class="tile kvt"><div class="k">${k}</div><div class="big2">${v}</div>${sub ? `<div class="mut" style="font-size:.78rem">${sub}</div>` : ''}</div>`;
+const kv = (k: string, v: string, sub = '') => `<div class="kp"><span>${k}</span><b>${v}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
 let gen = 0;
 const WINDOW = 40;
 
@@ -119,23 +120,20 @@ function norm(t: any, l: Led, gen0: string): Row {
 const created = (t: any) => ((t.meta || t.metaData || {}).AffectedNodes || []).filter((n: any) => n.CreatedNode && n.CreatedNode.LedgerEntryType === 'AccountRoot').length;
 
 export function networkShell() {
-  return `<div id="nw" class="nwpage">
-    <div class="card" style="margin-bottom:1rem"><div class="row" style="gap:.6rem;flex-wrap:wrap">
+  const P = (t: string, p: string, id: string) => LK.panel(t, p, `<div id="${id}"></div>`);
+  return `${LK.LK_CSS}<div id="nw" class="nwpage lk lk-aqua">
+    <div class="kick">Network</div><h2>Network</h2><div class="sub mut" style="margin:.2rem 0 .8rem">A live view of the chain, read straight from your node. Nothing is simulated.</div>
+    <div class="card" style="margin-bottom:12px"><div class="row" style="gap:.6rem;flex-wrap:wrap">
       <input id="nw_q" class="grow" placeholder="Search an account (L… / T… / r…), transaction hash or ledger number" onkeydown="if(event.key==='Enter')window.nw.search()">
       <button class="pri acc" onclick="window.nw.search()">Search</button></div><div id="nw_err" class="crit" style="font-size:.82rem;margin-top:.4rem"></div></div>
-    <div class="nwh">Overview</div><div class="pgrid nwk" id="nw_tiles">${wait('Reading the node…')}</div>
-    <div class="nwh">Transactions <small class="mut" id="nw_win"></small></div><div class="pgrid nwk" id="nw_tiles2"></div>
-    <div class="nwg3" style="margin-top:1rem">
-      <div class="tile"><div class="k">Transactions per ledger</div><div id="nw_chart"></div></div>
-      <div class="tile"><div class="k">Ledger close time (seconds)</div><div id="nw_close"></div></div>
-      <div class="tile"><div class="k">Transaction types</div><div id="nw_types"></div></div>
-    </div>
-    <div class="nwg3" style="margin-top:1rem">
-      <div class="tile"><div class="k">Most active accounts</div><div id="nw_top"></div></div>
-      <div class="tile"><div class="k">Latest ledgers</div><div id="nw_ledgers" class="nwscroll"></div></div>
-    </div>
-    <div class="card" style="margin-top:1rem"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem"><div class="k" style="margin:0">Latest transactions</div><div id="nw_chips" class="dxfilters"></div></div>
-      <div id="nw_txs" class="nwscroll" style="margin-top:.6rem"></div></div></div>`;
+    <div class="hero"><div class="vault" id="nw_hero">${wait('Reading the node…')}</div></div>
+    <div class="kick" style="margin-top:14px">Overview</div><div class="lkk" id="nw_tiles"></div>
+    <div class="kick">Transactions <span class="mut" id="nw_win"></span></div><div class="lkk" id="nw_tiles2"></div>
+    <div class="lkg three">${P('Transactions per ledger', 'last ledgers', 'nw_chart')}${P('Ledger close time', 'seconds', 'nw_close')}${P('Transaction types', 'share of window', 'nw_types')}</div>
+    <div class="lkg three">${P('Health', 'success vs failed', 'nw_health')}${P('Payment volume per ledger', 'successful payments', 'nw_vol')}${P('Fees burned per ledger', 'in the window', 'nw_fees')}</div>
+    <div class="lkg">${P('Most active accounts', 'by transactions', 'nw_top')}${P('Latest ledgers', 'newest first', 'nw_ledgers')}</div>
+    <div class="lkp lkcard" style="background:linear-gradient(150deg,#ffffff12,#ffffff05 45%,color-mix(in srgb,var(--b) 9%,transparent));border:1px solid #ffffff17;border-radius:16px;padding:15px;margin-top:12px"><div class="ph"><b>Latest transactions</b><div id="nw_chips" class="dxfilters"></div></div>
+      <div id="nw_txs" class="nwscroll"></div></div></div>`;
 }
 export function networkMount() {
   clearInterval(NW.timer);
@@ -265,12 +263,16 @@ export async function networkLoad(soft: boolean) {
         kv('NFT actions', fmt(Object.entries(typeC).filter(([k]) => k.startsWith('NFToken')).reduce((s, x) => s + x[1], 0), 0), 'mints, offers, accepts'),
       ].join('')
     );
-    setHtml('nw_chart', bars(led.map(l => l.txs.length), '#' + led[0]?.seq, '#' + led[led.length - 1]?.seq, v => fmt(v, 0) + ' tx'));
+    setHtml('nw_chart', LK.vbars(led.map(l => ({ x: '#' + l.seq, a: l.txs.length }))));
     const gaps = led.slice(1).map((l, k) => Math.max(0, (l.ms - led[k].ms) / 1000));
-    setHtml('nw_close', bars(gaps, '#' + led[1]?.seq, '#' + led[led.length - 1]?.seq, v => v.toFixed(1) + ' s', 'var(--acc,#00ff8c)'));
-    setHtml('nw_types', tt.map(([k, v]) => `<div class="nwbar"><span>${esc(k)}</span><i style="width:${((v / tt[0][1]) * 100).toFixed(0)}%"></i><b>${v} <small class="mut">${((v / tot) * 100).toFixed(0)}%</small></b></div>`).join('') || '<div class="mut">No transactions in these ledgers.</div>');
+    setHtml('nw_close', LK.area(gaps.map((y, k) => ({ x: '#' + led[k + 1].seq, y })), v => v.toFixed(1) + 's'));
+    setHtml('nw_hero', `<small>Validated ledger</small><div class="big">#${fmt(i.seq, 0)}</div><small>${nowH ? 'closed ' + ago(Date.now() - nowH.close) + ' · ' : ''}${close.toFixed(1)} s per ledger · ${tps.toFixed(2)} tx/s</small><div style="display:flex;align-items:center;gap:.8rem;margin-top:1rem"><div class="ring" style="--p:${rows.length ? ((ok / rows.length) * 100).toFixed(0) : 100}"><i>${rows.length ? ((ok / rows.length) * 100).toFixed(0) : 100}%</i></div><small>of transactions succeeded in the last ${led.length} ledgers.<br>${fmt(nowH ? nowH.total : 0, 0)} ${esc(n)} in supply${pr && pr.usdPerNative != null ? ' · ' + usd(pr.usdPerNative) + ' each' : ''}.</small></div>`);
+    setHtml('nw_health', LK.donut([{ l: 'Succeeded', v: String(ok), n: ok }, { l: 'Failed', v: String(fails), n: fails }], rows.length ? ((ok / rows.length) * 100).toFixed(0) + '% ok' : ''));
+    setHtml('nw_vol', LK.vbars(led.map(l => ({ x: '#' + l.seq, a: l.txs.reduce((q: number, t: any) => { const x = t.tx_json || t, r = (t.meta || t.metaData || {}).TransactionResult, am = x.DeliverMax ?? x.Amount; return q + (x.TransactionType === 'Payment' && r === 'tesSUCCESS' && typeof am === 'string' ? Number(am) / 1e6 : 0); }, 0) }))));
+    setHtml('nw_fees', LK.area(led.map(l => ({ x: '#' + l.seq, y: l.txs.reduce((q: number, t: any) => q + Number((t.tx_json || t).Fee || 0) / 1e6, 0) })), v => fmt(v, 6)));
+    setHtml('nw_types', LK.hbars(tt.slice(0, 10).map(([k, v]) => ({ l: k, v: v + ' · ' + ((v / tot) * 100).toFixed(0) + '%', n: v }))));
     const top = [...accts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-    setHtml('nw_top', top.map(([a, c]) => `<div class="dxkv"><a href="#" class="who mono" onclick="window.inspectAccount('${esc(a)}');return false">${esc(sh(a))}</a><span>${c} tx <small class="mut">${((c / tot) * 100).toFixed(0)}%</small></span></div>`).join('') || '<div class="mut">No activity.</div>');
+    setHtml('nw_top', top.map(([a, c]) => `<div class="lkh"><div class="row"><a href="#" class="who mono" onclick="window.inspectAccount('${esc(a)}');return false">${esc(sh(a))}</a><b class="mono">${c} tx · ${((c / tot) * 100).toFixed(0)}%</b></div><div class="tr"><i style="width:${((c / top[0][1]) * 100).toFixed(0)}%"></i></div></div>`).join('') || '<div class="mut">No activity.</div>');
     const rev = [...led].reverse();
     setHtml('nw_ledgers', `<table class="dxt"><thead><tr><th>Ledger</th><th>Closed</th><th class="r">Txs</th></tr></thead><tbody>${rev.slice(0, 12).map(l => `<tr><td><a href="#" class="who" onclick="window.inspectLedger(${l.seq});return false">#${l.seq}</a></td><td class="mut">${ago(Date.now() - l.ms)}</td><td class="r">${l.txs.length}</td></tr>`).join('')}</tbody></table>`);
     drawTxs();

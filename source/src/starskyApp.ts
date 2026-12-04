@@ -1953,6 +1953,7 @@ export function renderApp() {
       break;
   }
 
+  const asideTop = root.querySelector('aside')?.scrollTop || 0;
   root.innerHTML = `
     <div class="shell">
       <aside>
@@ -2070,6 +2071,7 @@ export function renderApp() {
     <button class="hamb" aria-label="Menu" onclick="window.toggleNav()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <div class="navbd" onclick="window.toggleNav(false)"></div>
   `;
+  { const a = root.querySelector("aside"); if (a) a.scrollTop = asideTop; }
 
   renderTop();
   renderBanner();

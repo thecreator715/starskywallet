@@ -1660,3 +1660,8 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 @media(max-width:700px){.ms .top>:first-child{flex:1 1 100%}.ms .top h2,.ms .top h1{font-size:1.4rem!important;white-space:normal!important}}
 .lk,.lk :is(button,input,select,textarea,h1,h2,h3,b,small,span,div,p,li){font-family:Sora,system-ui,-apple-system,sans-serif}
 .lk :is(.mono,.big,.v,.num,td,th,.kick,.lkk b,.lkh b,.lr b){font-family:'JetBrains Mono',ui-monospace,monospace}
+/* hero + ring for the Network page */
+.nwpage .vault{position:relative;border-radius:28px;padding:1.4rem 1.5rem;border:1px solid #ffffff40;box-shadow:0 30px 60px #0009,inset 0 1px 0 #ffffff55;overflow:hidden}
+.nwpage .vault .big{font-size:clamp(1.8rem,4vw,2.8rem);font-weight:800;margin:.3rem 0}.nwpage .vault small{opacity:.88}
+.nwpage .ring{--p:0;flex:none;width:74px;height:74px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),#ffffff33 0);display:grid;place-items:center}.nwpage .ring i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#10304a;font-style:normal;font-weight:800}
+.nwpage .hero{display:block}
