@@ -1605,23 +1605,6 @@ export function renderApp() {
               ${n.faucet ? `<button onclick="window.requestFaucet(this)">Get Test ${esc(n.native)}</button>` : ''}
             </div>
           </div>
-          <div class="card c8">
-            <div class="k">Balance History</div>
-            ${st.chart.length > 1 ? '<svg class="spark" id="spark" viewBox="0 0 400 100" preserveAspectRatio="none"></svg>' : '<div class="mut" style="padding:1.6rem 0">Transactions will build your live balance chart automatically.</div>'}
-          </div>
-          <div class="card c4">
-            <div class="k">Wallet Mode & Account</div>
-            <div class="row" style="margin-bottom:.8rem">
-              <button class="sm ${st.walletMode === 'luma' ? 'pri acc' : ''}" onclick="window.setWalletMode('luma')">LUMA Wallet</button>
-              <button class="sm ${st.walletMode === 'xrpl' ? 'pri acc' : ''}" onclick="window.setWalletMode('xrpl')">XRPL Wallet</button>
-            </div>
-            <table>
-              <tr><td class="mut">Spendable</td><td class="r">${fq(spendable())}</td></tr>
-              <tr><td class="mut">Reserve</td><td class="r">${fq(Math.max(0, nativeBal() - spendable()))}</td></tr>
-              <tr><td class="mut">Token Lines</td><td class="r">${st.lines.length}</td></tr>
-              <tr><td class="mut">Open Offers</td><td class="r">${st.openOrders.length}</td></tr>
-            </table>
-          </div>
           ${HC.shell(Pages.moversShell())}
           ${Pages.assetsShell()}
           <div class="c12">${Mg.portfolioShell()}</div>
