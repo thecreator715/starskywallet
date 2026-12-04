@@ -214,3 +214,7 @@ Ideas 8, 19, 26, 28, 29 and 30 now have working screens (Pay later, Streaming, C
 
 ## Update: Planners
 Ideas 39, 46, 50, 54, 55, 56, 58, 61, 74, 81 and 87 (math only) have Labs screens. They plan or compute and never send money. Not built: 31, 35, 40, 41, 45, 47 (servers, legal review or trusted parties), and the wiring of 34, 36, 37, 64, 68, 70.
+
+## DEX Pro (DEX page > Pro tools)
+49 tools from the DEX ideas list: 1-20 orders, 24-37 charts, 42-57 liquidity and safety, 62-73 safety, 76-84 strategy. They plan and check only; none places an order.
+Not built because they need live data, a backend or other people: 21-23, 26, 31, 32, 36, 38-41, 46-48, 50-53, 56, 58-61, 63, 66, 69-72, 74, 75, 79, 81-83, 85.

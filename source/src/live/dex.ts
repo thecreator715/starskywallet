@@ -229,6 +229,7 @@ export function shell() {
       <div class="card" id="dx_tok"></div>
       <div class="card" id="dx_trade"></div>
       <div class="card" id="dx_info"></div>
+      <details class="card" id="dx_pro_w"><summary style="cursor:pointer"><b>Pro tools</b> <span class="mut" style="font-size:.78rem">planners, safety checks, strategies</span></summary><div id="dx_pro" style="margin-top:.6rem"></div></details>
     </div>
   </div>`;
 }
@@ -289,7 +290,10 @@ export function fit() {
   if (DX.cd) renderChart(true);
 }
 let fitBound = false;
+import * as DP from './dexpro.ts';
+function renderPro() { const d = document.getElementById('dx_pro_w') as HTMLDetailsElement | null, h = document.getElementById('dx_pro'); if (!d || !h || !d.open) return; const a = document.activeElement; if (a && h.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; h.innerHTML = DP.proHtml(); }
 export function mount() {
+  (window as any).dxp = DP.proApi(renderPro); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
   clearInterval(DX.timer);
   if (!fitBound) {
     fitBound = true;
