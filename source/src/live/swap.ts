@@ -6,6 +6,7 @@ import * as M from './market.ts';
 import * as PM from './procmodal.ts';
 import { Asset, NATIVE, akey, amtTx, esc, fmt, hexName, isNative, issueOf, short, usd, fromKey } from './util.ts';
 import { info } from './chain.ts';
+import * as SG from './swapguard.ts';
 
 interface Hop { from: Asset; to: Asset; out: number; impact: number; feePct: number; src: string }
 export interface Route { id: string; label: string; hops: Hop[]; out: number; impact: number; feePct: number; via: Asset | null }
@@ -135,6 +136,18 @@ function routeViz(r: Route) {
   const nodes: Asset[] = [r.hops[0].from, ...r.hops.map(h => h.to)];
   return `<div class="swrt">${nodes.map((a, i) => `<div class="swn">${coin(a, 2.2)}<span>${esc(nm(a))}</span></div>${i < r.hops.length ? `<div class="swlk"><i></i><small>${esc(r.hops[i].src)}${r.hops[i].feePct ? ' · ' + r.hops[i].feePct + '%' : ''}</small></div>` : ''}`).join('')}</div>`;
 }
+const routeBest = (): Route => S.routes[0];
+const TOK: Record<string, number | null> = {};
+function guardWarns(r: Route, x: number): string[] {
+  const to = S.to as Asset, w: string[] = [];
+  if (!isNative(to)) {
+    const k = akey(to);
+    if (!(k in TOK)) { TOK[k] = null; ctx.req('account_info', { account: to.i, ledger_index: 'validated' }).then((a: any) => { TOK[k] = a && a.account_data ? a.account_data.Flags >>> 0 : null; paintEst(); }).catch(() => {}); }
+    w.push(...SG.tokenScreen(nm(to), S.rows.map((q: Row) => nm(q.a)), TOK[k]));
+  }
+  const d = SG.dustLeft(balOf(S.from), x, px(S.from)); if (d) w.push(d.replace('this token', nm(S.from)));
+  return w;
+}
 async function paintEst() {
   paintForm();
   const el = $('sw_est'); if (!el) return; const r = best(), x = num(S.amt);
@@ -162,6 +175,7 @@ async function paintEst() {
       ${need ? `<div class="r"><span>Setup</span><b>adds a ${esc(nm(S.to))} trust line first</b></div>` : ''}
     </div>
     ${r.impact > 0.05 ? `<div class="swerr">High price impact. Try a smaller amount.</div>` : ''}
+    ${SG.card({ x, out: r.out, impactPct: r.impact * 100, vsMarketPct: vs, vsNextBestPct: second && S.pick !== 0 ? (r.out / routeBest().out - 1) * 100 : null, hops: r.hops.map(h => h.src), feeUsd: inf && px(NATIVE) != null ? Number(inf.baseFee) * (px(NATIVE) as number) : null, fromSym: nm(S.from), toSym: nm(S.to) }, guardWarns(r, x), SG.receipts())}
     <div style="font-weight:800;margin:1rem 0 .2rem">All routes<span class="swcnt">${S.routes.length} choice${S.routes.length === 1 ? '' : 's'}</span> ${gain != null && gain > 0.01 ? `<span class="swbad">+${gain.toFixed(2)}% vs next best</span>` : ''}</div>
     <div class="swrc">${S.routes.map((q: Route, i: number) => `<button class="swrr ${i === S.pick ? 'on' : ''}" onclick="window.sw.route(${i})"><span><b>${esc(q.label)}</b>${i === 0 ? '<span class="swbad">BEST</span>' : ''}<br><small class="mut">${q.hops.map(h => esc(h.src)).join(' → ')} · impact ${(q.impact * 100).toFixed(2)}%</small></span><span style="text-align:right"><b>${fmt(q.out, 6)}</b><br><small class="mut">${esc(nm(S.to))}</small></span></button>`).join('')}</div>`;
 }
@@ -215,6 +229,7 @@ async function go() {
   S.busy = true; S.msg = ''; paintForm();
   try {
     const fresh = (await findRoutes(S.from, to, x)).find(q => q.id === r.id) || (await findRoutes(S.from, to, x))[0]; if (!fresh) throw new Error('This route is no longer available.');
+    if (SG.quoteMoved(r.out, fresh.out, 0.5)) throw new Error('The price moved more than 0.5% since you saw it. Check the new quote and try again.');
     const m = slip() / 100, min = fresh.out * (1 - m), inf = await info().catch(() => null), nf = inf ? fmt(inf.baseFee, 6) + ' ' + ctx.native() : '–';
     const need = !isNative(to) && !S.lines.some((l: any) => l.currency === to.c && l.account === to.i);
     const warns: string[] = []; if (fresh.impact > 0.05) warns.push(`High price impact of ${(fresh.impact * 100).toFixed(1)}%: you receive noticeably less than the market rate.`); if (isNative(S.from) && S.native - x < 1) warns.push('This leaves very little LUMA for fees and the account reserve.'); if (need) warns.push(`Your wallet has no ${nm(to)} trust line yet. It is added first (it holds a small reserve).`);
@@ -235,7 +250,7 @@ async function go() {
     if (!res.ok) { pg.fail('Rejected by the network: ' + res.msg); throw new Error('Rejected: ' + res.msg); }
     pg.set(i++, 'ok', short(res.hash || '', 10, 8)); pg.set(i, 'ok');
     pg.done(`<div class="pm-r"><span>Swapped</span><b>${fmt(x)} ${esc(nm(S.from))} → ≈ ${fmt(fresh.out, 8)} ${esc(nm(to))}</b></div><div class="pm-r"><span>Transaction</span><b class="mono">${esc(short(res.hash || '', 10, 8))}</b></div>`);
-    ctx.toast('✓ Swap complete'); S.amt = ''; S.routes = []; S.msg = `Done. ${short(res.hash || '', 8, 6)} validated.`; await loadBase();
+    SG.addReceipt({ t: Date.now(), from: nm(S.from), to: nm(to), paid: x, got: fresh.out, hash: res.hash || '', route: fresh.hops.map(h => h.src).join(' then ') }); ctx.toast('✓ Swap complete'); S.amt = ''; S.routes = []; S.msg = `Done. ${short(res.hash || '', 8, 6)} validated.`; await loadBase();
   } catch (e: any) { if (!/^Cancelled/.test(String(e.message))) S.err = String(e.message || e); }
   S.busy = false; paintEst();
 }
@@ -249,4 +264,5 @@ export const api = {
   choose(k: string) { const a = fromKey(k); if (S.picking === 'extra') { if (ALLT().length < 10) S.extra.push(a); ctx.closeModal(); void splitQuote(); paintEst(); return; } if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.extra = S.extra.filter((e: Asset) => !same(e, S.from) && !same(e, S.to)); S.routes = []; paintEst(); rq(); },
   dropX(i: number) { S.extra.splice(i, 1); S.splitQ = []; void splitQuote(); paintEst(); },
   route(i: number) { S.pick = i; paintEst(); }, go, requote,
+  csv() { const b = new Blob([SG.receiptCsv(SG.receipts())], { type: 'text/csv' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'swap-receipts.csv'; a.click(); },
 };

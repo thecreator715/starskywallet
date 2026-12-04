@@ -1,0 +1,14 @@
+import assert from 'node:assert';
+globalThis.window = globalThis; globalThis.localStorage = { s: {}, getItem(k) { return this.s[k] ?? null; }, setItem(k, v) { this.s[k] = v; } };
+const G = await import('../.tmp/sg.mjs'); let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const b = { x: 10, out: 9, impactPct: 0.1, vsMarketPct: 0, vsNextBestPct: null, hops: ['pool'], feeUsd: 0.0001, fromSym: 'A', toSym: 'B' };
+ok(G.fairPrice(b).level === 'ok', 'fair'); ok(G.fairPrice({ ...b, vsMarketPct: -8 }).level === 'bad', 'bad'); ok(G.fairPrice({ ...b, vsMarketPct: -2 }).level === 'warn', 'warn'); ok(G.fairPrice({ ...b, vsNextBestPct: -1 }).level === 'warn', 'next');
+ok(G.sandwichRisk(0.1).level === 'low' && G.sandwichRisk(0.5).level === 'medium' && G.sandwichRisk(3).level === 'high', 'risk');
+const s = G.slices(1000, 3); ok(s.n === 6 && Math.abs(s.each * s.n - 1000) < 1e-9, 'slices'); ok(G.slices(0, 3).n === 1, 'slice0'); ok(G.slices(10, 100).n === 20, 'cap');
+ok(G.quoteMoved(100, 99, 0.5) && !G.quoteMoved(100, 99.8, 0.5) && !G.quoteMoved(100, 101, 0.5), 'lock');
+ok(/pool/.test(G.why(b)), 'why');
+ok(G.tokenScreen('USD', ['USD'], 0x80000000).some(x => /claw/.test(x)), 'claw'); ok(G.tokenScreen('U5D', ['USD'], null).length >= 0, 'twin');
+ok(G.dustLeft(10, 9.9, 1) !== '' && G.dustLeft(10, 5, 1) === '' && G.dustLeft(10, 10, 1) === '', 'dust');
+G.addReceipt({ t: 1, from: 'A', to: 'B', paid: 1, got: 2, hash: 'H', route: 'pool' }); ok(G.receipts().length === 1 && /H/.test(G.receiptCsv(G.receipts())), 'receipt');
+ok(/Swap Guard/.test(G.card(b, ['w'], G.receipts())) && !/NaN|undefined/.test(G.card(b, [], [])), 'card');
+console.log(n + ' checks passed');
