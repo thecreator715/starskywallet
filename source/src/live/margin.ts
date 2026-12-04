@@ -316,9 +316,9 @@ export async function refresh(force = false) {
   if ((MG.loading && Date.now() - (MG.lt || 0) < 30000) || (!force && Date.now() - MG.at < 4000)) return;
   MG.loading = true; MG.lt = Date.now();
   try {
-    const g = await within(genesis(), 15000, 'the genesis wallet');
+    const g = await within(genesis(), 40000, 'the genesis wallet');
     const acc = ctx.account();
-    MG.px = await within(M.snapshot(), 25000, 'prices');
+    MG.px = await within(M.snapshot(), 45000, 'prices');
     MG.tvl = new Map();
     for (const k of MG.px.px.keys()) if (k !== 'native') MG.tvl.set(k, tvlOfAsset(MG.px, k));
     if (g) {
