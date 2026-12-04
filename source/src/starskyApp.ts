@@ -28,6 +28,7 @@ import * as Faucet from './live/faucet.ts';
 import * as Scan from './live/scan.ts';
 import * as Vt from './live/vaults.ts';
 import * as Ls from './live/locksafe.ts';
+import * as Pf from './live/portfolio.ts';
 import * as Sw from './live/swap.ts';
 import * as Social from './live/social.ts';
 import * as Bio from './live/bio.ts';
@@ -320,7 +321,7 @@ export const persistVault = async () => {
 };
 
 export interface AppState {
-  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'faucet' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
+  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'faucet' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'portfolio' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
   scanSubTab: 'pulse' | 'ledgers' | 'activity' | 'pools' | 'accounts' | 'health';
   walletMode: 'luma' | 'xrpl';
   client: xrpl.Client | null;
@@ -913,7 +914,7 @@ export async function refreshAccount(quiet = false) {
     const sig = JSON.stringify([String(bal.drops), bal.owner, lines, st.hist.length, (st.hist[0] as any)?.tx?.hash || (st.hist[0] as any)?.hash || '', st.px, st.nfts.length, st.mpts.length]);
     const changed = sig !== lastSig;
     lastSig = sig;
-    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'faucet', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
+    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'portfolio', 'faucet', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
     else if ((changed || !quiet) && !(quiet && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement as HTMLElement | null)?.tagName || ''))) renderApp();   // never rebuild the page under someone who is typing
     else renderTop();
   } catch (e: any) {
@@ -1190,6 +1191,7 @@ const ICON: Record<string, string> = {
   airdrop: '<path d="M12 3a8 8 0 00-8 8h16a8 8 0 00-8-8z"/><path d="M4 11l8 9 8-9M9 11l3 9 3-9"/>',
   api: '<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
   checks: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10l1.5 1.5L19 9"/>',
+  portfolio: '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
   locksafe: '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/>',
   vaults: '<path d="M4 7h16v12H4zM8 7V5h8v2M12 11v4M9.5 13h5"/>',
   lending: '<path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
@@ -1213,6 +1215,7 @@ export const TABS: Array<[AppState['tab'], string]> = [
   ['lending', 'Lending'],
   ['vaults', 'Vaults'],
   ['locksafe', 'LockSafe'],
+  ['portfolio', 'Portfolio'],
   ['scan', 'LUMA Scan'],
   ['ai', 'AI'],
   ['api', 'Developer API'],
@@ -1707,6 +1710,9 @@ export function renderApp() {
     case 'locksafe':
       body = Ls.shell();
       break;
+    case 'portfolio':
+      body = Pf.shell();
+      break;
 
     case 'scan':
       body = Scan.shell();
@@ -1951,6 +1957,7 @@ export function renderApp() {
         ${renderNavItem('lending', 'Lending')}
         ${renderNavItem('vaults', 'Vaults')}
         ${renderNavItem('locksafe', 'LockSafe')}
+        ${renderNavItem('portfolio', 'Portfolio')}
         ${renderNavItem('scan', 'LUMA Scan')}
         ${renderNavItem('ai', 'AI')}
         ${renderNavItem('airdrop', 'Air Dropper')}
@@ -2078,6 +2085,8 @@ export function renderApp() {
   else Sw.unmount();
   if (st.tab === 'vaults') Vt.mount();
   else Vt.unmount();
+  if (st.tab === 'portfolio') Pf.mount();
+  else Pf.unmount();
   if (st.tab === 'locksafe') {
     const xm = st.walletMode === 'xrpl' || !!getNet().isXrpl, test = /test/.test(CFG.net) || (xm && (CFG.urls[CFG.net] || '').includes('altnet'));
     Ls.mount(xm ? (test ? '#testnet' : '#xrpl') : test ? '#luma-testnet' : '#luma');
@@ -2503,6 +2512,7 @@ export function initWindowBindings() {
   (window as any).sp = Supply.spApi;
   (window as any).nm = Nft.nmApi;
   (window as any).hx = Hist.hxApi;
+  (window as any).pf = Pf.pfApi;
   (window as any).hd = Hold.hdApi;
   (window as any).bt = Bot.btApi;
   (window as any).mg = Mg.mgApi;
