@@ -371,11 +371,11 @@ function vaultUsdNow(): { xUsd: number; lUsd: number; unpriced: boolean } {
   return { xUsd, lUsd, unpriced };
 }
 
-const DECK_CSS = `<style>
+const DECK_CSS = `<style>@media(max-width:700px){.bdk{overflow-x:hidden}.bdk .hero{grid-template-columns:1fr 1fr}.bdk .hero>:first-child{grid-column:1/-1}.bdk>*{min-width:0}.bdk svg{max-width:100%;height:auto}}
 .brpage{--bg:#04080d;--p:#0c141d;--p2:#122030;--l:#1f3347;--t:#eef6ff;--m:#8aa3bd;--a:#22d3ee;--a2:#7ef0ff;--g:#34d399;--r:#ff6b7a;--y:#f5b84b;width:100%;max-width:none;padding:1.1rem clamp(.8rem,3vw,2.2rem) 3rem;color:var(--t);background:radial-gradient(900px 520px at 90% -10%,#22d3ee1c,transparent),radial-gradient(700px 500px at -5% 25%,#2f7bff18,transparent)}
 .brpage .card{border-radius:24px;background:linear-gradient(160deg,var(--p2),var(--p));border:1px solid var(--l);box-shadow:0 18px 40px #0006}
 .brpage .seg{display:flex;gap:.4rem;flex-wrap:wrap}.brpage .seg button{border:0;border-radius:99px;padding:.55rem 1.1rem;background:#ffffff10;color:var(--t);font-weight:700;cursor:pointer}.brpage .seg button.on{background:linear-gradient(90deg,#22d3ee,#2f7bff);color:#031018}
-.bdk .hero{display:grid;grid-template-columns:minmax(300px,1.2fr) repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin:.4rem 0 1rem}
+.bdk .hero{display:grid;grid-template-columns:minmax(min(300px,100%),1.2fr) repeat(auto-fit,minmax(min(170px,100%),1fr));gap:1rem;margin:.4rem 0 1rem}
 .bdk .route{position:relative;border-radius:30px;padding:1.4rem 1.5rem;background:linear-gradient(140deg,#06324a,#0b6f93 50%,#22d3ee);border:1px solid #ffffff40;box-shadow:0 30px 60px #000a,inset 0 1px #fff5;overflow:hidden;color:#031018}
 .bdk .route:after{content:"";position:absolute;right:-50px;top:-50px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#ffffff38,transparent 70%)}
 .bdk .route .big{font-size:clamp(1.8rem,4vw,2.9rem);font-weight:800;margin:.25rem 0}.bdk .route small{opacity:.8}
