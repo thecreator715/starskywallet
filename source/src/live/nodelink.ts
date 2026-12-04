@@ -2,6 +2,7 @@
 // Reads the gateway/panel feed (announcements, maintenance, minimum app version, node directory, ledger and clock), watches every call
 // (latency, failures, rate limits), checks the network ID, warns when the node is behind or slow, and gives a diagnostics report to copy.
 import { ctx } from './ctx.ts';
+import * as LKD from './lkstyle.ts';
 import { esc } from './util.ts';
 import { setScamList, setRegistry, setHealth } from './safety.ts';
 
@@ -123,7 +124,7 @@ async function testAll() { const want = NETID[ctx.netKey()]; await Promise.all(n
 
 /** card for the Network page */
 export function card() {
-  const view = $('view'); if (!view) return; let box = $('xnlcard'); if (!box) { box = document.createElement('div'); box.id = 'xnlcard'; box.className = 'card'; box.style.marginBottom = '.8rem'; view.insertBefore(box, view.firstChild); }
+  const view = $('view'); if (!view) return; let box = $('xnlcard'); if (!box) { box = document.createElement('div'); box.id = 'xnlcard'; box.className = 'card'; box.style.marginBottom = '.8rem'; LKD.dock(view).appendChild(box); }
   const ok = L.filter(r => r.ok), ms = ok.map(r => r.ms).sort((a, b) => a - b), med = ms.length ? ms[Math.floor(ms.length / 2)] : null, g = gw?.gateway, n = gw?.[net()]?.node, dir: any[] = feed?.directory?.nodes || [];
   const cell = (k: string, v: string, c = '') => `<div style="min-width:7rem"><div class="mut" style="font-size:.72rem">${k}</div><div style="font-weight:700;color:${c}">${v}</div></div>`;
   box.innerHTML = `<div class="row" style="justify-content:space-between"><div class="k" style="margin:0">Node link</div><span><button class="sm ghost" onclick="window.xnl.refresh()">Refresh</button> <button class="sm ghost" onclick="window.xnl.copy()">Copy diagnostics</button></span></div>

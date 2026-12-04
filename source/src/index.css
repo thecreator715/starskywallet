@@ -1759,3 +1759,19 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .sc-main,.sc-feed{max-width:none!important}
 .card.hero>.actions{top:1.25rem!important}
 @media(max-width:900px){.card.hero>.actions{top:auto!important}}
+
+/* ===== Network page tools dock (below the explorer), LockSafe look ===== */
+#xnetdock{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:.8rem;margin-top:1rem;background:none!important;font-family:Sora,system-ui,sans-serif}
+#xnetdock>.card{margin:0!important;border-radius:20px;padding:1rem 1.1rem;min-width:0;grid-column:span 12}
+#xnetdock #xhealth{order:1}#xnetdock #xnlcard{order:2;grid-column:span 6}#xnetdock #xsafety{order:3;grid-column:span 6}
+#xnetdock .k{font:600 .68rem 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--m,#8b929e)}
+#xnetdock #xhealth .row{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr));gap:.6rem!important}
+#xnetdock #xhealth .row>*{padding:.55rem .7rem;border:1px solid #ffffff17;border-radius:14px;background:linear-gradient(150deg,#ffffff12,#ffffff05)}
+#xnetdock #xsafety{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.7rem}
+#xnetdock #xsafety>.k:first-child,#xnetdock #xsafety>.mut:last-child{grid-column:1/-1}
+#xnetdock #xsafety>div:not(.k):not(.mut){margin:0!important;padding:.75rem .85rem;border:1px solid #ffffff17;border-radius:14px;background:linear-gradient(150deg,#ffffff0f,#ffffff04);min-width:0}
+#xnetdock .xtk{display:grid;grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.3rem .7rem;max-height:13rem;overflow:auto;margin-top:.4rem;padding-right:.2rem}
+#xnetdock .xtk .row{padding:.25rem .5rem;border-radius:10px;background:#ffffff08;min-width:0}
+#xnetdock .xtk .row .mut{overflow:hidden;text-overflow:ellipsis;max-width:6.5rem}
+#xnetdock input,#xnetdock select{border-radius:12px}
+@media(max-width:1100px){#xnetdock #xnlcard,#xnetdock #xsafety{grid-column:span 12}}

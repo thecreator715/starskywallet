@@ -1,6 +1,7 @@
 // Starsky extras: preferences, send-safety checks, home attention strip + checklist, theme/large text, hide balances,
 // keyboard shortcuts, installable-app manifest, node health card, pending-transfer memory. Everything is local to this browser.
 import * as HH from './hoverhelp.ts';
+import * as LKD from './lkstyle.ts';
 import { ctx } from './ctx.ts';
 import { esc, fmt, short, hexName } from './util.ts';
 import * as M from './market.ts';
@@ -127,7 +128,7 @@ async function nodeHealth() {
   const view = $('view'); if (!view || !$('nwhealthhost') && !view.querySelector('.nwpage, #nw, [id^=nw]')) { /* still mount on top */ }
   if (!view) return;
   let box = $('xhealth');
-  if (!box) { box = document.createElement('div'); box.id = 'xhealth'; box.className = 'card'; box.style.marginBottom = '.8rem'; view.insertBefore(box, view.firstChild); box.innerHTML = '<div class="k">Node health</div><div class="mut">Reading the node…</div>'; }
+  if (!box) { box = document.createElement('div'); box.id = 'xhealth'; box.className = 'card'; box.style.marginBottom = '.8rem'; LKD.dock(view).appendChild(box); box.innerHTML = '<div class="k">Node health</div><div class="mut">Reading the node…</div>'; }
   try {
     const t0 = Date.now(), r: any = await ctx.req('server_info'); const ms = Date.now() - t0, i = r.info || {}, v = i.validated_ledger || {};
     const age = Number(v.age ?? 0), peers = Number(i.peers ?? 0), q = i.validation_quorum, st = String(i.server_state || '');

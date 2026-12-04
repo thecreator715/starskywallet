@@ -2,6 +2,7 @@
 // reserve planner, token risk from the indexer, payment links, watch-only wallets, cost-basis export, accessibility and developer mode.
 // Everything that decides something is a pure function (exported) so it can be tested without a browser.
 import { ctx } from './ctx.ts';
+import * as LKD from './lkstyle.ts';
 import { esc } from './util.ts';
 
 export interface Finding { level: 'block' | 'warn' | 'info'; code: string; msg: string }
@@ -187,7 +188,7 @@ function style() { if (styled) return; styled = true; const s = document.createE
 // ---------- the card (Network tab) ----------
 const $ = (id: string) => document.getElementById(id);
 export async function card() {
-  const view = $('view'); if (!view) return; style(); let box = $('xsafety'); if (!box) { box = document.createElement('div'); box.id = 'xsafety'; box.className = 'card'; box.style.marginBottom = '.8rem'; view.insertBefore(box, view.children[1] || null); }
+  const view = $('view'); if (!view) return; style(); let box = $('xsafety'); if (!box) { box = document.createElement('div'); box.id = 'xsafety'; box.className = 'card'; box.style.marginBottom = '.8rem'; LKD.dock(view).appendChild(box); }
   const a = a11y(), w = watchList(), me = ctx.account() || '';
   let res = '';
   try { const s = await ctx.req('server_info'), v = s.info?.validated_ledger || {}, base = Number(v.reserve_base_xrp ?? 10), inc = Number(v.reserve_inc_xrp ?? 2); const ai = (await ctx.req('account_info', { account: me, ledger_index: 'validated' })).account_data, bal = Number(ai.Balance) / 1e6, own = ai.OwnerCount || 0;
@@ -195,7 +196,7 @@ export async function card() {
   let netBox = ''; try {
     const h = healthNow(), fresh = h && h.at && Date.now() - h.at < 5 * 60e3, reg = registryNow(), col = !fresh ? '#999' : h!.state === 'ok' ? '#00c46f' : h!.state === 'outage' ? '#f85149' : '#d29922', lab = !fresh ? 'Status not available' : h!.state === 'ok' ? 'All systems operational' : (h!.headline || h!.state || '');
     let tk = ''; if (me) { const al = await ctx.req('account_lines', { account: me, ledger_index: 'validated', limit: 100 }).catch(() => null); const ls = (al && (al.lines || al.result?.lines)) || []; tk = ls.length ? ls.map((x: any) => `<div class="row" style="gap:.5rem;font-size:.82rem"><b>${esc(curLabel(x.currency))}</b>${tokenBadge(x.currency, x.account, reg)}<span class="mut" style="margin-left:auto">${esc(x.balance)}</span></div>`).join('') : '<div class="mut" style="font-size:.82rem">No tokens held.</div>'; }
-    netBox = `<div style="margin-top:.8rem"><div class="k" style="font-size:.74rem">Network and your tokens</div><div class="row" style="gap:.5rem;align-items:center;font-size:.84rem"><span style="width:.6rem;height:.6rem;border-radius:50%;background:${col};display:inline-block"></span><b>${esc(lab)}</b>${fresh && h!.detail && h!.detail.length ? '<span class="mut">' + esc(h!.detail.join(' ')) + '</span>' : ''}</div><div style="margin-top:.4rem">${tk}</div><div class="mut" style="font-size:.74rem;margin-top:.3rem">Verified means the issuer proved it controls its domain and the network operator listed it. Not verified does not mean unsafe, only unchecked.</div></div>`;
+    netBox = `<div style="margin-top:.8rem"><div class="k" style="font-size:.74rem">Network and your tokens</div><div class="row" style="gap:.5rem;align-items:center;font-size:.84rem"><span style="width:.6rem;height:.6rem;border-radius:50%;background:${col};display:inline-block"></span><b>${esc(lab)}</b>${fresh && h!.detail && h!.detail.length ? '<span class="mut">' + esc(h!.detail.join(' ')) + '</span>' : ''}</div><div class="xtk">${tk}</div><div class="mut" style="font-size:.74rem;margin-top:.3rem">Verified means the issuer proved it controls its domain and the network operator listed it. Not verified does not mean unsafe, only unchecked.</div></div>`;
   } catch {}
   const wl = await Promise.all(w.map(async x => { let b = '–'; try { b = (Number((await ctx.req('account_info', { account: x.addr, ledger_index: 'validated' })).account_data.Balance) / 1e6).toLocaleString(); } catch {} return `<div class="row" style="gap:.5rem;font-size:.82rem;margin:.2rem 0"><span class="grow">${esc(x.label)} <span class="mut" style="font-family:monospace">${esc(ctx.show(x.addr).slice(0, 8))}…</span></span><b>${esc(b)}</b><button class="sm ghost" onclick="window.xsafe.unwatch('${esc(x.addr)}')">Remove</button></div>`; }));
   box.innerHTML = `<div class="k" style="margin:0">Safety and tools</div><div style="margin-top:.5rem"><div class="k" style="font-size:.74rem">Reserve planner</div>${res}</div>
