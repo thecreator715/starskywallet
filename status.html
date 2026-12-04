@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LUMA network status</title>
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#06080f;color:#e8ecf5;font:16px/1.5 system-ui,sans-serif}main{max-width:46rem;margin:0 auto;padding:1.2rem 16px 3rem}h1{font-size:1.4rem;margin:.2rem 0 1rem}.big{display:flex;align-items:center;gap:1rem;padding:1.1rem;border:1px solid #243049;border-radius:16px;background:#0c111d}.dot{width:.9rem;height:.9rem;border-radius:50%;flex:none}.sc{font-size:2.4rem;font-weight:800}.mut{color:#93a0b8;font-size:.85rem}.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem;margin:1rem 0}.t{border:1px solid #243049;border-radius:12px;padding:.7rem;background:#0c111d}.t b{display:block;font-size:1.3rem}.r{display:flex;align-items:center;gap:.6rem;padding:.55rem .2rem;border-bottom:1px solid #182136}.r span:nth-child(2){flex:1}a{color:#7aa2ff}</style></head><body><main>
+<h1>LUMA network status</h1><div class="big" id="top"><div class="dot" style="background:#93a0b8"></div><div><div>Checking…</div><div class="mut">Reading the public node list.</div></div></div>
+<div class="g" id="kp"></div><h2 style="font-size:1.05rem">Nodes</h2><div id="nl"></div><p class="mut" id="ft"></p><p class="mut"><a href="./">Open the Starsky wallet</a></p></main>
+<script>
+var B='https://node.starsky-luma.org/panel/main/api/public/nodes';
+function g(u){return fetch(B+u).then(function(r){return r.json()})}
+function e(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function ago(ms){var s=Math.max(0,Math.round(ms/1000));return s<60?s+'s':s<3600?Math.round(s/60)+'m':Math.round(s/3600)+'h'}
+function run(){Promise.all([g(''),g('?view=list')]).then(function(a){var o=a[0],d=a[1],n=d.nodes||[],v=n.filter(function(x){return x.tier==='validator'}),p=n.filter(function(x){return x.tier==='partial'});
+var on=function(x){return x.filter(function(y){return y.online}).length},led=n.filter(function(x){return x.online&&x.ledger!=null}).map(function(x){return x.ledger}),top=led.length?Math.max.apply(0,led):0,step=led.length?led.filter(function(l){return top-l<=5}).length/led.length:0;
+var nodesOn=on(v)+on(p),total=v.length+p.length,state=!total?'unknown':nodesOn===0?'down':nodesOn<total*0.6||step<0.6?'degraded':'ok';
+var col={ok:'#00ff8c',degraded:'#ffb020',down:'#ff453a',unknown:'#93a0b8'}[state],txt={ok:'All systems working',degraded:'Some nodes are behind or offline',down:'No nodes are online',unknown:'No nodes reported yet'}[state];
+document.getElementById('top').innerHTML='<div class="dot" style="background:'+col+'"></div><div><div class="sc" style="font-size:1.3rem;color:'+col+'">'+txt+'</div><div class="mut">Updated '+new Date().toLocaleTimeString()+'</div></div>';
+document.getElementById('kp').innerHTML=[['Latest ledger',top?'#'+top.toLocaleString():'–'],['Validators online',on(v)+' / '+v.length],['Partial nodes online',on(p)+' / '+p.length],['Light nodes online',(o.light&&o.light.online)||0],['Nodes in step',led.length?Math.round(step*100)+'%':'–']].map(function(k){return '<div class="t"><span class="mut">'+k[0]+'</span><b>'+e(k[1])+'</b></div>'}).join('');
+document.getElementById('nl').innerHTML=n.length?n.map(function(x){var c=x.online?'#00ff8c':'#ff453a';return '<div class="r"><span class="dot" style="background:'+c+'"></span><span>'+e(x.name)+' <span class="mut">'+e(x.tier)+'</span></span><span class="mut">'+(x.online?(x.ledger!=null?'#'+x.ledger.toLocaleString():'online'):'seen '+(x.lastSeen?ago(Date.now()-x.lastSeen)+' ago':'never'))+'</span></div>'}).join(''):'<div class="mut">No nodes listed.</div>';
+document.getElementById('ft').textContent='Refreshes every 30 seconds.'}).catch(function(){document.getElementById('top').innerHTML='<div class="dot" style="background:#ff453a"></div><div><div style="color:#ff453a">Cannot reach the network panel</div><div class="mut">The node may be restarting. This page retries every 30 seconds.</div></div>'})}
+run();setInterval(run,30000);
+</script></body></html>

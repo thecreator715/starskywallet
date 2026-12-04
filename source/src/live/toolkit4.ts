@@ -1,5 +1,7 @@
 // Toolkit "Labs": paper trading, a DCA / what-if simulator and an income auto-split planner. Nothing here signs or sends; everything is local to this browser.
 import { esc } from './util.ts';
+import { buildLink } from './safety.ts';
+import { ctx } from './ctx.ts';
 const rd = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 const wr = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ } };
 const f = (n: number, d = 2) => (isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: d }) : '–');
@@ -33,6 +35,17 @@ export function splitIncoming(amount: number, rules: Rule[], dp = 6): { parts: {
   return { parts, kept: Math.round((amount - used) * k) / k, err: '' };
 }
 
+/** Trades that bring holdings (value in dollars) to target percentages. Positive = buy, negative = sell. Targets are scaled if they do not add to 100. */
+export function rebalance(hold: Record<string, number>, target: Record<string, number>, minTrade = 1): { total: number; rows: { sym: string; now: number; nowPct: number; goal: number; goalPct: number; trade: number }[]; err: string } {
+  const syms = Array.from(new Set([...Object.keys(hold), ...Object.keys(target)])), total = syms.reduce((a, s) => a + Math.max(0, hold[s] || 0), 0), tsum = syms.reduce((a, s) => a + Math.max(0, target[s] || 0), 0);
+  if (!(total > 0)) return { total: 0, rows: [], err: 'Enter what you hold first.' }; if (!(tsum > 0)) return { total, rows: [], err: 'Enter your target percentages.' };
+  const rows = syms.map(s => { const now = Math.max(0, hold[s] || 0), goalPct = Math.max(0, target[s] || 0) / tsum * 100, goal = total * goalPct / 100, d = goal - now; return { sym: s, now, nowPct: now / total * 100, goal, goalPct, trade: Math.abs(d) < minTrade ? 0 : d }; });
+  return { total, rows, err: '' };
+}
+/** Share a list as a link and read it back. Only well-formed entries come back. */
+export const shareList = (items: string[], base = ''): string => base + '#list=' + encodeURIComponent(items.join(','));
+export const readList = (s: string): string[] => { const m = /#list=([^&]*)/.exec(s); if (!m) return []; try { return decodeURIComponent(m[1]).split(',').map(x => x.trim()).filter(x => /^[A-Za-z0-9_.:\-]{1,60}$/.test(x)).slice(0, 100); } catch { return []; } };
+
 // ---------- screens ----------
 const PK = 'starsky.labs.paper', SK = 'starsky.labs.split';
 let MSG = '', DCA = { per: '100', prices: '1.00, 0.90, 0.80, 0.95, 1.10, 1.20' }, SPL = { amt: '1000' }, MARK: Record<string, string> = {};
@@ -60,8 +73,28 @@ export function splitHtml(): string {
   <div class="row" style="gap:.4rem;margin:.7rem 0;align-items:flex-end"><label>I received<br><input id="sp_x" type="number" value="${esc(SPL.amt)}" style="width:9rem"></label><button class="pri acc" onclick="window.tkt.spRun()">Calculate</button></div>
   ${r.err ? `<div style="color:#ffb020">${esc(r.err)}</div>` : `${r.parts.map(x => `<div class="dxkv" style="display:flex;justify-content:space-between"><span>${esc(x.label)}</span><b>${f(x.amt, 6)}</b></div>`).join('')}<div class="dxkv" style="display:flex;justify-content:space-between"><span class="mut">You keep</span><b>${f(r.kept, 6)}</b></div>${r.parts.some(x => x.addr) ? `<button style="margin-top:.5rem" onclick="window.tkt.spCopy()">Copy as Bulk pay lines</button>` : ''}`}`);
 }
-export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split']];
-export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : splitHtml());
+
+let RB = { hold: 'LUMA 500\nUSD 300\nBTC 200', tgt: 'LUMA 50\nUSD 30\nBTC 20' }, TIP = { name: '', amt: '', memo: '' }, SH = '';
+const parsePairs = (txt: string): Record<string, number> => { const o: Record<string, number> = {}; for (const l of txt.split(/\n/)) { const m = /^\s*([A-Za-z0-9_.-]+)[\s,:=]+([\d.]+)%?\s*$/.exec(l); if (m) o[m[1].toUpperCase()] = Number(m[2]); } return o; };
+export function rebalHtml(): string {
+  const r = rebalance(parsePairs(RB.hold), parsePairs(RB.tgt));
+  return card(`<div class="k">Rebalance planner</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Enter what you hold (symbol and dollar value, one per line) and the percentages you want. It shows what to buy or sell to get there. It only plans; it never trades.</div>
+  <div class="row" style="gap:.6rem;flex-wrap:wrap"><label style="flex:1;min-width:12rem">I hold<br><textarea id="rb_h" rows="5" style="width:100%">${esc(RB.hold)}</textarea></label><label style="flex:1;min-width:12rem">I want (%)<br><textarea id="rb_t" rows="5" style="width:100%">${esc(RB.tgt)}</textarea></label></div><button class="pri acc" style="margin:.5rem 0" onclick="window.tkt.rbRun()">Plan it</button>
+  ${r.err ? `<div style="color:#ffb020">${esc(r.err)}</div>` : `<table style="width:100%;font-size:.86rem"><tr class="mut"><td>Asset</td><td>Now</td><td>Goal</td><td>Do this</td></tr>${r.rows.map(x => `<tr><td>${esc(x.sym)}</td><td>${f(x.now)} (${f(x.nowPct, 1)}%)</td><td>${f(x.goal)} (${f(x.goalPct, 1)}%)</td><td style="color:${x.trade > 0 ? '#00ff8c' : x.trade < 0 ? '#ff453a' : '#9aa3b2'}">${x.trade === 0 ? 'Leave as is' : (x.trade > 0 ? 'Buy ' : 'Sell ') + f(Math.abs(x.trade))}</td></tr>`).join('')}</table>`}`);
+}
+export function tipHtml(): string {
+  const me = ctx.account() || '', link = me ? buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined }, location.origin + location.pathname) : '';
+  return card(`<div class="k">Payment and tip link</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Make a link anyone can open to pay you. Leave the amount empty so they choose, or set one for an invoice or a tip. It opens the payment screen already filled in.</div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="tp_a" type="number" placeholder="Amount (optional)" value="${esc(TIP.amt)}" style="width:10rem"><input id="tp_m" placeholder="Note shown to the payer" value="${esc(TIP.memo)}" style="flex:1;min-width:12rem" maxlength="80"><button class="pri acc" onclick="window.tkt.tipRun()">Make link</button></div>
+  ${link ? `<div style="margin-top:.7rem;word-break:break-all;font-size:.82rem" class="mut">${esc(link)}</div><button style="margin-top:.4rem" onclick="window.tkt.tipCopy()">Copy link</button>${note()}` : '<div class="mut" style="margin-top:.6rem">Open a wallet first, then this makes a link to it.</div>'}`);
+}
+export function shareHtml(): string {
+  return card(`<div class="k">Share a list</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Turn a list of symbols into a link a friend can open, or load a link someone sent you.</div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="sh_i" placeholder="LUMA, BTC, ETH" style="flex:1;min-width:14rem"><button class="pri acc" onclick="window.tkt.shMake()">Make link</button></div>${SH ? `<div style="margin-top:.6rem;word-break:break-all;font-size:.82rem" class="mut">${esc(SH)}</div>` : ''}
+  <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.8rem"><input id="sh_l" placeholder="Paste a shared link" style="flex:1;min-width:14rem"><button onclick="window.tkt.shRead()">Read it</button></div>${note()}`);
+}
+export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split'], ['rebal', 'Rebalance'], ['tip', 'Payment link'], ['share', 'Share a list']];
+export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : v === 'rebal' ? rebalHtml() : v === 'tip' ? tipHtml() : v === 'share' ? shareHtml() : splitHtml());
 const val = (id: string) => ((document.getElementById(id) as HTMLInputElement | null)?.value || '').trim();
 export function makeApi(repaint: () => void) {
   return {
@@ -71,6 +104,11 @@ export function makeApi(repaint: () => void) {
     spAdd() { const l = val('sp_l'), pc = Number(val('sp_p')), a = val('sp_a'); const rules: Rule[] = rd(SK, [{ label: 'Savings', pct: 10 }, { label: 'Giving', pct: 5 }]);
       if (!l || !(pc > 0 && pc <= 100)) MSG = 'Give the rule a name and a percentage between 0 and 100.'; else if (a && !/^(r[1-9A-HJ-NP-Za-km-z]{24,34}|L[1-9A-HJ-NP-Za-km-z]{24,34})$/.test(a)) MSG = 'That address does not look right.'; else if (rules.reduce((s, x) => s + x.pct, 0) + pc > 100) MSG = 'Your rules would add up to more than 100%.'; else { rules.push({ label: l, pct: pc, addr: a || undefined }); wr(SK, rules); MSG = ''; } repaint(); },
     spRm(i: number) { const rules: Rule[] = rd(SK, []); rules.splice(i, 1); wr(SK, rules); repaint(); },
+    rbRun() { RB = { hold: (document.getElementById('rb_h') as HTMLTextAreaElement | null)?.value || '', tgt: (document.getElementById('rb_t') as HTMLTextAreaElement | null)?.value || '' }; repaint(); },
+    tipRun() { TIP = { name: '', amt: val('tp_a'), memo: val('tp_m') }; MSG = ''; repaint(); },
+    tipCopy() { const me = ctx.account() || '', l = buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined }, location.origin + location.pathname); try { void navigator.clipboard.writeText(l); MSG = 'Copied.'; } catch { MSG = 'Select the link above and copy it.'; } repaint(); },
+    shMake() { const items = val('sh_i').split(/[,\s]+/).filter(Boolean); SH = items.length ? shareList(items, location.origin + location.pathname) : ''; repaint(); },
+    shRead() { const l = readList(val('sh_l')); MSG = l.length ? 'Found: ' + l.join(', ') : 'No list found in that link.'; repaint(); },
     spRun() { SPL = { amt: val('sp_x') }; repaint(); },
     spCopy() { const rules: Rule[] = rd(SK, []), r = splitIncoming(Number(SPL.amt), rules); const txt = r.parts.filter(x => x.addr && x.amt > 0).map(x => `${x.addr}, ${x.amt}`).join('\n'); try { void navigator.clipboard.writeText(txt); MSG = 'Copied. Paste it into Bulk pay.'; } catch { MSG = txt; } repaint(); },
   };
