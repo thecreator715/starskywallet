@@ -6,6 +6,7 @@ import { LAND_DOTS, COAST } from './landdata.ts';
 import { ctx } from './ctx.ts';
 import * as RunNode from './runnode.ts';
 import { esc } from './util.ts';
+import * as LKS from './lkstyle.ts';
 import { sign } from 'ripple-keypairs';
 import * as xrpl from 'xrpl';
 import * as NS from './nodescore.ts';
@@ -272,11 +273,29 @@ const CSS = `
 #nh .nhflow i{display:none}#nh .nhflow .st{min-width:100%}
 #nh .nhrow{font-size:.78rem}
 }
+/* LockSafe-style revamp of Run a Node */
+#nh{font-family:Sora,system-ui,sans-serif;background:none!important;padding:0;max-width:100%}
+#nh .nhbig,#nh h2,#nh h3{font-family:Sora,system-ui,sans-serif;letter-spacing:-.02em}
+#nh .nhtitle .nhbig{font-size:clamp(1.3rem,2.4vw,1.9rem);font-weight:700;background:linear-gradient(90deg,#fff,color-mix(in srgb,var(--a) 45%,#fff) 60%,var(--c));-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
+#nh .nhbar{background:linear-gradient(120deg,#ffffff14,color-mix(in srgb,var(--a) 20%,transparent) 45%,color-mix(in srgb,var(--b) 22%,transparent) 75%,color-mix(in srgb,var(--c) 14%,transparent))!important;border:1px solid #ffffff22!important;border-radius:22px!important;box-shadow:0 18px 50px #0006,inset 0 1px #ffffff1c;backdrop-filter:blur(18px) saturate(140%);padding:1rem 1.3rem!important}
+#nh .nhstats>div{padding:.55rem .8rem;border:1px solid #ffffff1c;border-radius:14px;background:linear-gradient(150deg,#ffffff12,#ffffff05)}
+#nh .nhstats .mut{font:600 .62rem 'JetBrains Mono',monospace!important;letter-spacing:.14em!important;text-transform:uppercase}
+#nh .nhstats>div>div:last-child{font:600 1.05rem 'JetBrains Mono',monospace}
+#nh .nhtabs{display:flex;flex-wrap:wrap;gap:.4rem;padding:.3rem;border:1px solid #ffffff1c!important;border-radius:16px!important;background:linear-gradient(150deg,#ffffff0f,#ffffff05)!important;backdrop-filter:blur(14px);width:100%!important;overflow:visible!important}
+#nh .nhtabs button{flex:1 1 7rem;border-radius:12px!important;padding:.6rem .9rem!important;font:600 .85rem Sora,sans-serif;color:var(--m);transition:.15s}
+#nh .nhtabs button:hover{color:#fff;background:#ffffff0d!important}
+#nh .nhtabs button.on{background:linear-gradient(135deg,var(--a),var(--b) 70%)!important;color:#fff!important;box-shadow:0 6px 22px color-mix(in srgb,var(--a) 35%,transparent),inset 0 1px #ffffff44!important}
+#nh .card,#nh .tile{border-radius:18px!important}
+#nh .card>.k,#nh .tile>.k{font:600 .68rem 'JetBrains Mono',monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--m)}
+#nh .big2,#nh .num{font-family:'JetBrains Mono',monospace}
+#nh .nhg{gap:.7rem}
+#nh button.pri,#nh button.acc{background:linear-gradient(135deg,var(--a),var(--b))!important;color:#fff!important;border:0}
+@media(max-width:719px){#nh .nhtabs button{flex:1 1 30%;padding:.5rem .4rem!important;font-size:.78rem}}
 `;
 function ensureCss() { if (!document.getElementById('nh-css')) { const s = document.createElement('style'); s.id = 'nh-css'; s.textContent = CSS; document.head.appendChild(s); } }
 const pill = (txt: string, c: 'ok' | 'warn' | 'crit' | 'mut', live = false) => { const col = c === 'ok' ? '#00ff8c;background:rgba(0,255,140,.14)' : c === 'warn' ? '#ffb020;background:rgba(255,176,32,.14)' : c === 'crit' ? '#ff453a;background:rgba(255,69,58,.14)' : '#9a92b8;background:rgba(255,255,255,.07)'; return `<span class="nhpill${live ? ' live' : ''}" style="color:${col}"><i></i>${esc(txt)}</span>`; };
 
-export function shell() { ensureCss(); return `<div id="nh"></div>`; }
+export function shell() { ensureCss(); return `${LKS.LK_CSS}<div id="nh" class="lk lk-green"></div>`; }
 const KEYS = ['over', 'net', 'light', 'mine', 'run', 'ana'] as const;
 function onKey(e: KeyboardEvent) { if (!mounted || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA|SELECT/.test(t.tagName)) return; const i = '123456'.indexOf(e.key); if (i >= 0) { tab = KEYS[i]; draw(); } else if (e.key === 'c' && tab === 'light') void lrCollect(); else if (e.key === 'm') (window as any).nh.mapFull(); else if (e.key === 'p') (window as any).nh.mapPause(); }
 document.addEventListener('keydown', onKey);
@@ -292,7 +311,7 @@ function draw() {
   const e = $('nh'); if (!e) return; const { s, col } = health(), last = s.last;
   const state = !last ? pill('Connecting…', 'mut', true) : s.score >= 80 ? pill('Network healthy', 'ok', true) : s.score >= 50 ? pill('Degraded', 'warn', true) : pill('Trouble', 'crit', true);
   e.classList.toggle('dense', DENSE); e.innerHTML = `<div class="nhbar"><div id="nh_ring" class="nhmini">${ring(s.score, col, '', 64)}</div>
-    <div class="nhtitle"><div class="nhbig">Node center</div><div class="row" style="gap:.5rem;align-items:center"><span id="nh_state">${state}</span><span class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</span></div></div>
+    <div class="nhtitle"><div class="kick">Run a node · light · partial · validator</div><div class="nhbig">Node center</div><div class="row" style="gap:.5rem;align-items:center"><span id="nh_state">${state}</span><span class="mut" style="font-size:.78rem" id="nh_dev">${L.on ? 'Light node running' : 'Light node off'}</span></div></div>
     <div class="nhdev"><button class="nhsw ${L.on ? 'on' : ''}" aria-label="Light node on this device" onclick="window.nh.toggle()"></button><div><div class="nhdt"><b>This device</b><div class="mut" style="font-size:.72rem">light node</div></div></div><button class="ghost" title="Compact view" onclick="window.nh.dense()">${DENSE ? '▤' : '▦'}</button></div>
     <div id="nh_hero_stats" class="nhstats"></div>
     <div id="nh_hero_rw" class="nhrw"></div></div>
