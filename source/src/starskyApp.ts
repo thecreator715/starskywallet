@@ -1621,6 +1621,7 @@ export function renderApp() {
               <tr><td class="mut">Open Offers</td><td class="r">${st.openOrders.length}</td></tr>
             </table>
           </div>
+          ${Pages.moversShell()}
           ${Pages.assetsShell()}
           <div class="c12">${Mg.portfolioShell()}</div>
         </div>

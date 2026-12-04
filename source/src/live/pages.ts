@@ -457,6 +457,9 @@ export async function loadAssets() {
     paBusy = false;
   }
 }
+export function moversShell() {
+  return `<div class="card c6" id="mv_g">${keep.mvg || ''}</div><div class="card c6" id="mv_l">${keep.mvl || ''}</div>`;
+}
 export function heroShell() {
   return `<div id="hero_x" style="margin-top:.8rem;position:relative;z-index:1">${keep.hero || ''}</div>`;
 }
@@ -484,19 +487,21 @@ function heroPaint(rows: any[], t: any) {
   const pL = cnt && thenL > 0 ? (dL! / thenL) * 100 : null, pU = cnt && thenU > 0 ? (dU! / thenU) * 100 : null;
   const tile = (lab: string, big: string, sub: string, c: string) => `<div style="flex:1;min-width:9rem;padding:.45rem .65rem;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px)"><div style="font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:#d9ccff">${lab}</div><div style="font-size:clamp(.95rem,1.8vw,1.15rem);font-weight:800;color:${c};margin:.1rem 0">${big}</div><div style="font-size:.74rem;color:#cfc6f0">${sub}</div></div>`;
   const totL = chips.reduce((s: number, z: any) => s + z.vL, 0), totU = un != null ? totL * un : null;
-  const movers = chips.filter((z: any) => !isNative(z.x.r.a) && z.pc != null && isFinite(z.pc)).map((z: any) => ({ n: M.labelOf(z.x.r.a), pc: z.pc as number, px: z.x.r.nativePx as number | null, bal: z.x.bal as number, vU: z.vU as number | null, vL: z.vL as number }));
+  const movers = chips.filter((z: any) => !isNative(z.x.r.a) && z.pc != null && isFinite(z.pc)).map((z: any) => ({ n: M.labelOf(z.x.r.a), pc: z.pc as number, k: z.x.r.key as string, px: z.x.r.nativePx as number | null, bal: z.x.bal as number, vU: z.vU as number | null, vL: z.vL as number }));
   const gain = movers.filter(m => m.pc > 0).sort((a, b) => b.pc - a.pc).slice(0, 5), lose = movers.filter(m => m.pc < 0).sort((a, b) => a.pc - b.pc).slice(0, 5);
-  const mv = (t2: string, list: any[], c: string) => `<div class="card" style="flex:1;min-width:20rem;overflow-x:auto"><div class="k">${t2}</div><table class="dxt"><thead><tr><th>Token</th><th class="r">Price</th><th class="r">24h</th><th class="r">You hold</th><th class="r">Value</th></tr></thead><tbody>${list.length ? list.map(m => `<tr><td>${esc(m.n)}</td><td class="r">${m.px == null ? '–' : un != null ? usd(m.px * un) : fmt(m.px, 6) + ' ' + esc(nat)}</td><td class="r" style="color:${c};font-weight:700">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</td><td class="r">${fmt(m.bal, 2)}</td><td class="r">${m.vU != null ? usd(m.vU) : fmt(m.vL, 2) + ' ' + esc(nat)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">None in the last 24h.</td></tr>'}</tbody></table></div>`;
+  const NK = akey(NATIVE as any);
+  const mv = (t2: string, list: any[], c: string) => `<div class="k">${t2}</div><div style="overflow-x:auto"><table class="dxt"><thead><tr><th>Token</th><th class="r">Price</th><th class="r">24h</th><th class="r">You hold</th><th class="r">Value</th></tr></thead><tbody>${list.length ? list.map(m => `<tr style="cursor:pointer" title="Open ${esc(m.n)} / ${esc(nat)} on the DEX" onclick="window.mk.trade('${esc(m.k)}','${esc(NK)}')"><td>${esc(m.n)}</td><td class="r">${m.px == null ? '–' : un != null ? usd(m.px * un) : fmt(m.px, 6) + ' ' + esc(nat)}</td><td class="r" style="color:${c};font-weight:700">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</td><td class="r">${fmt(m.bal, 2)}</td><td class="r">${m.vU != null ? usd(m.vU) : fmt(m.vL, 2) + ' ' + esc(nat)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">None in the last 24h.</td></tr>'}</tbody></table></div>`;
   const html = `<div style="display:flex;gap:.6rem;flex-wrap:wrap">
     ${tile('Portfolio value', totU != null ? usd(totU) : '–', fmt(totL, 2) + ' ' + esc(nat), '#fff')}
     ${tile('Day P&L · ' + esc(nat), sg(dL, n => fmt(n, 2)) + ' ' + esc(nat), pL == null ? 'since 24h ago' : sg(pL, n => n.toFixed(2)) + '% vs 24h ago' + (dL != null && un != null ? ' · ≈ ' + sg(dL * un, n => usd(n)) : ''), col(dL))}
     ${tile('Day P&L · USD', dU == null ? '–' : sg(dU, n => usd(n)), pU == null ? 'since 24h ago' : sg(pU, n => n.toFixed(2)) + '% vs 24h ago', col(dU))}
     <div id="hero_vol" style="display:contents">${keep.vol || tile('Daily wallet vol', '…', 'transactions in + out, 24h', '#fff')}</div>
   </div>
-  <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.6rem">${mv('Top 5 gainers · 24h %', gain, '#3dffa0')}${mv('Top 5 losers · 24h %', lose, '#ff6b6b')}</div>
 `;
   el.innerHTML = html;
   keep.hero = html;
+  keep.mvg = mv('Top 5 Gainers · 24h %', gain, '#3dffa0'); keep.mvl = mv('Top 5 Losers · 24h %', lose, '#ff6b6b');
+  { const g = $('mv_g'), l = $('mv_l'); if (g) g.innerHTML = keep.mvg; if (l) l.innerHTML = keep.mvl; }
   void volPaint(t, tile);
 }
 let volBusy = false;
