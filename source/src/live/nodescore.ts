@@ -1,6 +1,6 @@
 // Network scoring for the Node center: an overall health score, a reliability score for every node, a leaderboard and the answer-time spread of light nodes.
 // All pure functions of the public node list, so they are tested without a browser.
-export interface SNode { id: string; name: string; tier: string; online: boolean; ledger: number | null; peers: number | null; uptime24: number | null; day?: number[]; earnedDrops: string; txs: number }
+export interface SNode { badge?: string; streakDays?: number; id: string; name: string; tier: string; online: boolean; ledger: number | null; peers: number | null; uptime24: number | null; day?: number[]; earnedDrops: string; txs: number }
 export interface SLight { lat: number | null; bad: number; led: number }
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 
