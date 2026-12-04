@@ -1,0 +1,15 @@
+import { build } from 'esbuild'; import fs from 'node:fs'; import assert from 'node:assert';
+fs.rmSync('.tmp', { recursive: true, force: true });
+await build({ entryPoints: ['src/live/tokenctl.ts'], bundle: true, format: 'cjs', outfile: '.tmp/tc.cjs', platform: 'node', external: ['xrpl', 'ripple-keypairs'] });
+globalThis.window = globalThis; globalThis.location = { hash: '' }; globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} }; globalThis.document = { getElementById() { return null; }, addEventListener() {} };
+const T = (await import('../.tmp/tc.cjs')).default ?? await import('../.tmp/tc.cjs'); let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+ok(T.mintCheck(100, 10, null, false, false) === '', 'ok mint'); ok(T.mintCheck(100, 10, null, true, false).includes('capped'), 'locked'); ok(T.mintCheck(100, 10, null, false, true).includes('frozen'), 'frozen');
+ok(T.mintCheck(100, 0, null, false, false).includes('above zero'), 'zero'); ok(T.mintCheck(100, 50, 120, false, false).includes('Room left: 20'), 'ceiling'); ok(T.mintCheck(100, 20, 120, false, false) === '', 'at ceiling');
+ok(T.ceilingCheck(100, 90).includes('below'), 'ceil low'); ok(T.ceilingCheck(100, 100) === '', 'ceil eq'); ok(T.ceilingCheck(100, 0) !== '', 'ceil 0');
+ok(T.feeToRate(1) === 1010000000 && T.feeToRate(0) === 1e9 && T.feeToRate(6) === null && T.feeToRate(-1) === null, 'rate'); ok(T.rateToFee(1010000000) === 1 && T.rateToFee(undefined) === 0 && T.rateToFee(1e9) === 0, 'fee');
+const I = 'rIss', tx = (a, d, v, h) => ({ tx: { TransactionType: 'Payment', Account: a, Destination: d, Amount: { currency: 'TST', issuer: I, value: v }, date: 100, hash: h }, meta: { TransactionResult: 'tesSUCCESS', delivered_amount: { currency: 'TST', issuer: I, value: v } } });
+const L = T.ledger([tx(I, 'rA', '50', 'a'), tx('rA', I, '20', 'b'), { tx: { TransactionType: 'Payment', Account: I, Destination: 'rB', Amount: '5', date: 1 }, meta: { TransactionResult: 'tesSUCCESS' } }, { ...tx(I, 'rA', '9', 'c'), meta: { TransactionResult: 'tecPATH_DRY' } }], I, 'TST');
+ok(L.length === 2 && L[0].kind === 'mint' && L[1].kind === 'burn', 'ledger'); const t = T.totals(L); ok(t.minted === 50 && t.burned === 20, 'totals');
+const s = T.safety({ locked: true, noFreeze: true, frozen: false, fee: 0.5, ceiling: null, supply: 1, topShare: 20, pools: 1 }); ok(s.score === 100, 'score ' + s.score);
+const s2 = T.safety({ locked: false, noFreeze: false, frozen: false, fee: 3, ceiling: null, supply: 1, topShare: null, pools: 0 }); ok(s2.score === 0 && s2.checks.some(c => c.ok === null), 'score low');
+fs.rmSync('.tmp', { recursive: true, force: true }); console.log('tokenctl ok', n); process.exit(0);

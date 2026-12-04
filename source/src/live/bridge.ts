@@ -256,7 +256,7 @@ const UIK = BK + 'ui.';
 const loadUi = () => { try { const j = JSON.parse(localStorage.getItem(UIK + ctx.netKey()) || '{}'); if (j.dir === 'in' || j.dir === 'out') ST.dir = j.dir; if (j.lane && lanes().some(l => l.id === j.lane)) ST.lane = j.lane; if (j.tab) ST.tab = j.tab; } catch {} };
 const saveUi = () => { try { localStorage.setItem(UIK + ctx.netKey(), JSON.stringify({ dir: ST.dir, lane: ST.lane, tab: ST.tab })); } catch {} };
 export function bridgeShell() {
-  return `<div id="br" class="brpage" style="position:relative"><div id="br_head"></div><div id="br_pend"></div>
+  return `<div id="br" class="brpage" style="position:relative"><div id="br_head"></div><div id="br_deck"></div><div id="br_pend"></div>
   <div class="card" id="br_xfer" style="margin-top:.6rem"></div>
   <div id="br_tabs" class="seg" style="margin:1rem 0 .6rem;flex-wrap:wrap"></div>
   <div id="brp_activity" class="brpane"><div class="card"><div class="row" style="justify-content:space-between"><div class="k" style="margin:0">Your bridge activity (read from both ledgers)</div><button class="sm ghost" onclick="window.br.refresh()">Refresh</button></div><div id="br_hist" style="overflow:auto">${(() => { try { return localStorage.getItem('starsky.br.hist.' + ctx.netKey() + '.' + ctx.account()) || ''; } catch { return ''; } })() || '<div class="mut" style="padding:1rem">Reading…</div>'}</div></div></div>
@@ -303,7 +303,7 @@ function paintHead() {
     else { dot = 'dn'; txt = 'Relayer silent: transfers wait until it is back'; }
   } else if (OP.err) { txt = 'Operator not reachable: set it up in Settings'; dot = 'dn'; }
   setHtml('br_head', `<div class="row" style="justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap"><span class="${dot}" style="font-weight:700">● ${esc(txt)}</span><span class="mut" style="font-size:.78rem">${esc(more)} <button class="sm ghost" onclick="window.br.refresh()" title="Refresh">↻</button></span></div>`);
-  paintVal(); paintTabs(); paintPending();
+  paintVal(); paintTabs(); paintPending(); paintDeck();
 }
 function paintSetup() {
   const c = bcfg();
@@ -362,16 +362,54 @@ function paintBW() {
 
 /* ---------------------------------- analytics: everything public, derived from the bridge's own ledger ---------------------------------- */
 const fN = (n: any, d = 2) => n == null || isNaN(+n) ? '–' : (+n).toLocaleString(undefined, { maximumFractionDigits: d });
+function vaultUsdNow(): { xUsd: number; lUsd: number; unpriced: boolean } {
+  const o = OP.snap, V = ST.bal.V || {};
+  let xUsd = 0, lUsd = 0, unpriced = false;
+  const addV = (asset: string, n: number, side: 'x' | 'l') => { if (!(n > 0)) return; const v = usdOf(asset, n); if (v == null) { unpriced = true; return; } if (side === 'x') xUsd += v; else lUsd += v; };
+  if (V.X && V.X.ok) { addV('XRP', V.X.xrp, 'x'); for (const l of lanes()) { if (l.id === 'xrp' || (l.id === 'luma' && !showLumax())) continue; const iss = xIss(l, bcfg()); addV(l.asset, V.X.lines.filter((z: any) => sameCur(z.currency, l.xrpl) && (!iss || z.account === iss)).reduce((a: number, z: any) => a + Number(z.balance), 0), 'x'); } }
+  if (V.L && V.L.ok) { addV('LUMA', V.L.native, 'l'); const seen = new Set<string>(); for (const l of lanes()) { if (l.id === 'luma' || seen.has(l.luma)) continue; seen.add(l.luma); addV(l.asset, V.L.lines.filter((z: any) => hexName(z.currency) === l.luma).reduce((a: number, z: any) => a + Number(z.balance), 0), 'l'); } }
+  return { xUsd, lUsd, unpriced };
+}
+
+const DECK_CSS = `<style>
+.brpage{--bg:#04080d;--p:#0c141d;--p2:#122030;--l:#1f3347;--t:#eef6ff;--m:#8aa3bd;--a:#22d3ee;--a2:#7ef0ff;--g:#34d399;--r:#ff6b7a;--y:#f5b84b;width:100%;max-width:none;padding:1.1rem clamp(.8rem,3vw,2.2rem) 3rem;color:var(--t);background:radial-gradient(900px 520px at 90% -10%,#22d3ee1c,transparent),radial-gradient(700px 500px at -5% 25%,#2f7bff18,transparent)}
+.brpage .card{border-radius:24px;background:linear-gradient(160deg,var(--p2),var(--p));border:1px solid var(--l);box-shadow:0 18px 40px #0006}
+.brpage .seg{display:flex;gap:.4rem;flex-wrap:wrap}.brpage .seg button{border:0;border-radius:99px;padding:.55rem 1.1rem;background:#ffffff10;color:var(--t);font-weight:700;cursor:pointer}.brpage .seg button.on{background:linear-gradient(90deg,#22d3ee,#2f7bff);color:#031018}
+.bdk .hero{display:grid;grid-template-columns:minmax(300px,1.2fr) repeat(auto-fit,minmax(170px,1fr));gap:1rem;margin:.4rem 0 1rem}
+.bdk .route{position:relative;border-radius:30px;padding:1.4rem 1.5rem;background:linear-gradient(140deg,#06324a,#0b6f93 50%,#22d3ee);border:1px solid #ffffff40;box-shadow:0 30px 60px #000a,inset 0 1px #fff5;overflow:hidden;color:#031018}
+.bdk .route:after{content:"";position:absolute;right:-50px;top:-50px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#ffffff38,transparent 70%)}
+.bdk .route .big{font-size:clamp(1.8rem,4vw,2.9rem);font-weight:800;margin:.25rem 0}.bdk .route small{opacity:.8}
+.bdk .pipe{display:flex;align-items:center;gap:.5rem;margin-top:.9rem;font-weight:700;font-size:.85rem}.bdk .pipe i{flex:1;height:3px;border-radius:9px;background:repeating-linear-gradient(90deg,#031018 0 8px,transparent 8px 14px)}
+.bdk .pipe.live i{animation:bdk 1.2s linear infinite}@keyframes bdk{to{background-position:28px 0}}@media (prefers-reduced-motion:reduce){.bdk .pipe.live i{animation:none}}
+.bdk .t{border-radius:22px;padding:1rem 1.1rem;background:linear-gradient(160deg,var(--p2),var(--p));border:1px solid var(--l)}.bdk .t .k{color:var(--m);font-size:.78rem}.bdk .t .v{font-size:1.4rem;font-weight:800;margin-top:.2rem}.bdk .t .s{color:var(--m);font-size:.74rem;margin-top:.15rem}
+.bdk .two{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:1rem;margin-top:1rem}@media(max-width:900px){.bdk .two{grid-template-columns:1fr}}
+.bdk .lane{display:grid;grid-template-columns:90px 1fr auto;gap:.7rem;align-items:center;padding:.6rem 0;border-top:1px solid #ffffff10;font-size:.86rem}.bdk .lane:first-child{border-top:0}
+.bdk .bar{height:8px;border-radius:9px;background:#ffffff14;overflow:hidden}.bdk .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--a),var(--g))}.bdk .bar.warn i{background:linear-gradient(90deg,var(--y),var(--r))}
+</style>`;
+
+function paintDeck() {
+  const e = $('br_deck'); if (!e) return;
+  const o = OP.snap; if (!o || !o.set || !o.stats) { e.innerHTML = ''; return; }
+  const S = o.stats, W = S.windows, V = vaultUsdNow(), alive = o.alive && !o.paused && o.enabled, ok = alive && o.backed !== false, nat = ctx.native();
+  const days = (S.daily || []).slice(-14), maxV = Math.max(1, ...days.map((d: any) => d.volumeUsd)), pts = days.map((d: any, i: number) => `${(i / Math.max(1, days.length - 1) * 560).toFixed(1)},${(90 - (d.volumeUsd / maxV) * 80).toFixed(1)}`).join(' ');
+  const area = days.length > 1 ? `<svg viewBox="0 0 560 100" style="width:100%;height:130px" role="img" aria-label="Volume per day"><defs><linearGradient id="bdkg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#22d3ee" stop-opacity=".5"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></linearGradient></defs><polygon points="0,100 ${pts} 560,100" fill="url(#bdkg)"/><polyline points="${pts}" fill="none" stroke="#22d3ee" stroke-width="2.5" stroke-linejoin="round"/></svg>` : '<div class="mut" style="padding:1rem">Not enough days yet.</div>';
+  const total = V.xUsd + V.lUsd, xPct = total > 0 ? (V.xUsd / total) * 100 : 50, skew = Math.abs(xPct - 50);
+  const lanesHtml = (S.assets || []).slice().sort((a: any, b: any) => b.volumeUsd - a.volumeUsd).map((a: any) => { const lim = o.assets && o.assets[a.asset] ? Number(o.assets[a.asset].daily || 0) : 0, used = Number((o.used || {})[a.asset] || 0), pct = lim > 0 ? Math.min(100, (used / lim) * 100) : 0, on = !(o.assets && o.assets[a.asset] && o.assets[a.asset].on === false); return `<div class="lane"><b>${esc(a.asset === 'XRP' ? 'XRP' : a.asset)}${on ? '' : ' <span class="dn">off</span>'}</b><div><div class="bar ${pct > 80 ? 'warn' : ''}"><i style="width:${lim > 0 ? pct : Math.min(100, a.done * 5)}%"></i></div><div class="mut" style="font-size:.72rem;margin-top:.2rem">${lim > 0 ? `daily limit used ${fmt(used, 2)} of ${fmt(lim, 0)}` : `${a.done} done`} · in ${fmt(a.volumeIn, 2)} · out ${fmt(a.volumeOut, 2)}</div></div><span style="text-align:right">${a.usdPrice != null ? fUsd(a.volumeUsd) : ''}</span></div>`; }).join('');
+  const st = S.states || {}, done = Number(st.done || 0), all = Object.values(st).reduce((a: number, b: any) => a + Number(b), 0), rate = all > 0 ? (done / all) * 100 : null;
+  const t = (k: string, v: string, s = '') => `<div class="t"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  e.innerHTML = `${DECK_CSS}<div class="bdk"><div class="hero"><div class="route"><small>Bridge liquidity, both vaults</small><div class="big">${fUsd(total)}</div><small>${ok ? 'Online and backed' : alive ? 'Online, backing needs attention' : 'Not running'}${V.unpriced ? ' · some assets have no price' : ''}</small>
+    <div class="pipe ${alive ? 'live' : ''}"><span>XRPL ${fUsd(V.xUsd)}</span><i></i><span>${esc(nat)} ${fUsd(V.lUsd)}</span></div></div>
+    ${t('Last 24 hours', fUsd(W.h24.volumeUsd), W.h24.count + ' transfers')}${t('Last 7 days', fUsd(W.d7.volumeUsd), W.d7.count + ' transfers')}${t('All time', fUsd(W.all.volumeUsd), W.all.count + ' transfers')}${t('Fees kept', fUsd(W.all.feesUsd), S.feePct != null ? S.feePct + '% of volume' : '')}${t('Success rate', rate == null ? '–' : fmt(rate, 1) + '%', all + ' transfers seen')}${t('Vault balance', skew < 15 ? 'Balanced' : skew < 35 ? 'Leaning' : 'Lopsided', fmt(xPct, 0) + '% XRPL / ' + fmt(100 - xPct, 0) + '% ' + esc(nat))}</div>
+    <div class="two"><div class="card" style="padding:1.1rem 1.2rem"><div class="k" style="margin:0">Volume per day, last ${days.length} days</div>${area}<div class="mut" style="font-size:.74rem">Peak day ${fUsd(maxV)}. Full table under Analytics.</div></div>
+    <div class="card" style="padding:1.1rem 1.2rem"><div class="k" style="margin:0">Lanes and daily limits</div><div style="margin-top:.4rem">${lanesHtml || '<div class="mut">No transfers yet.</div>'}</div></div></div></div>`;
+}
 function paintStats() {
   const e = $('br_stats'); if (!e) return;
   const o = OP.snap, S = o && o.stats, V = ST.bal.V || {};
   if (!o || !o.set) { e.innerHTML = '<div class="mut" style="padding:.8rem">Link the operator in Settings to see live bridge statistics.</div>'; return; }
   if (!S) { e.innerHTML = '<div class="mut" style="padding:.8rem">The operator has not published statistics yet (it needs the latest control panel).</div>'; return; }
   // reserves in dollars, both vaults, at today's prices
-  let xUsd = 0, lUsd = 0, unpriced = false;
-  const addV = (asset: string, n: number, side: 'x' | 'l') => { if (!(n > 0)) return; const v = usdOf(asset, n); if (v == null) { unpriced = true; return; } if (side === 'x') xUsd += v; else lUsd += v; };
-  if (V.X && V.X.ok) { addV('XRP', V.X.xrp, 'x'); for (const l of lanes()) { if (l.id === 'xrp' || (l.id === 'luma' && !showLumax())) continue; const iss = xIss(l, bcfg()); addV(l.asset, V.X.lines.filter((z: any) => sameCur(z.currency, l.xrpl) && (!iss || z.account === iss)).reduce((a: number, z: any) => a + Number(z.balance), 0), 'x'); } }
-  if (V.L && V.L.ok) { addV('LUMA', V.L.native, 'l'); const seen = new Set<string>(); for (const l of lanes()) { if (l.id === 'luma' || seen.has(l.luma)) continue; seen.add(l.luma); addV(l.asset, V.L.lines.filter((z: any) => hexName(z.currency) === l.luma).reduce((a: number, z: any) => a + Number(z.balance), 0), 'l'); } }
+  const { xUsd, lUsd, unpriced } = vaultUsdNow();
   const W = S.windows, px = o.prices || {}, nat = ctx.native();
   const stat = (k: string, v: string, sub = '') => `<div class="card" style="flex:1 1 9rem;min-width:9rem;padding:.6rem .8rem"><div class="mut" style="font-size:.74rem">${k}</div><div style="font-size:1.25rem;font-weight:700">${v}</div>${sub ? `<div class="mut" style="font-size:.72rem">${sub}</div>` : ''}</div>`;
   const max = Math.max(1, ...S.daily.map((d: any) => d.volumeUsd));

@@ -7,6 +7,7 @@ import { chartSvg } from './dexchart.ts';
 import * as Mg from './margin.ts';
 import * as PM from './procmodal.ts';
 import { iconOf as TKicon, registry as TKreg } from './tokens.ts';
+import * as IXD from './indexdata.ts';
 
 type Side = 'buy' | 'sell';
 export const DX: any = {
@@ -957,8 +958,9 @@ function renderInfo() {
      <div class="dxratio"><span class="up">${tot ? Math.round((bs / tot) * 100) : 0}%</span><div class="dxrb"><i style="width:${tot ? (bs / tot) * 100 : 50}%"></i></div><span class="dn">${tot ? Math.round((ss / tot) * 100) : 0}%</span></div>
      ${kv('Buys', `<small class="mut">${buys.length} txns</small> ${fmt(bs)} ${esc(q)}`)}${kv('Sells', `<small class="mut">${sells.length} txns</small> ${fmt(ss)} ${esc(q)}`)}${kv('Trades', String(buys.length + sells.length))}${kv('Unique traders', String(who.size))}
      <div class="dxsec">LIQUIDITY</div>${kv('Deposits', `<small class="mut">${adds.length} txns</small> ${fmt(sum(adds))} ${esc(q)}`)}${kv('Withdrawals', `<small class="mut">${rems.length} txns</small> ${fmt(sum(rems))} ${esc(q)}`)}
-     <div class="mut" style="font-size:.72rem;margin-top:.5rem">Read from the pool account’s own ledger history${DX.tr && DX.tr.length >= 200 ? ' (latest 200 entries)' : ''}.</div>`
+     <div class="mut" style="font-size:.72rem;margin-top:.5rem">Read from the pool account’s own ledger history${DX.tr && DX.tr.length >= 200 ? ' (latest 200 entries)' : ''}.</div><div id="dx_ix"></div>`
   );
+  void IXD.fill(akey(m.base), 'dx_ix');
 }
 const modeBar = () => `<div class="dxmode"><button class="${DX.mode === 'spot' ? 'on' : ''}" onclick="window.dx.setMode('spot')">Spot</button><button class="${DX.mode === 'margin' ? 'on' : ''}" onclick="window.dx.setMode('margin')">Leverage 1–100x</button></div>`;
 function renderTrade(soft = false) {

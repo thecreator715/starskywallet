@@ -5,6 +5,8 @@ import { ctx } from './ctx.ts';
 import * as M from './market.ts';
 import { Asset, NATIVE, akey, amtTx, esc, fmt, hexName, nameToCur, short, usd, isNative } from './util.ts';
 import * as PC from './poolcreate.ts';
+import * as IXM from './indexmath.ts';
+import * as STM from './stablemath.ts';
 import { cached, clearCache, info, tryReq } from './chain.ts';
 
 export const FEE_LUMA = 10; // legacy fee (v1 tokens)
@@ -13,7 +15,11 @@ const FEE_SLACK = 1.02; // pay 2% extra so a small price move before confirmatio
 const FEE_MIN_USD = 95; // the registry accepts a v2 fee worth at least this much at the price recorded in the payment
 const T_FEE = 'luma-token-fee',
   T_INFO = 'luma-token-info',
-  T_ICON = 'luma-token-icon';
+  T_ICON = 'luma-token-icon',
+  T_INDEX = 'luma-index-def',
+  T_STABLE = 'luma-stable-def';
+// The Index and Stablecoin tabs (tokentabs.ts) plug into this page through these hooks.
+export const H: { tab: 'token' | 'index' | 'stable'; panel?: () => string; init?: () => Promise<void>; check?: (supply: number) => Promise<void>; steps?: (supply: number) => string[]; run?: (a: { issuer: any; cur: string; supply: number; acc: string; run: (fn: () => Promise<{ ok: boolean; msg?: string }>) => Promise<void> }) => Promise<void> } = { tab: 'token' };
 export interface TokenMeta {
   key: string;
   a: Asset;
@@ -29,8 +35,10 @@ export interface TokenMeta {
   ms: number;
   hash: string;
   supply0: number;
+  ix?: IXM.Def;
+  st?: STM.SDef;
 }
-const hexOf = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+export const hexOf = (s: string) => Array.from(new TextEncoder().encode(s)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 const bytesOf = (h: string) => new Uint8Array((h.match(/../g) || []).map(x => parseInt(x, 16)));
 const textOf = (h: string) => new TextDecoder().decode(bytesOf(h));
 const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
@@ -106,6 +114,8 @@ export async function registry(): Promise<TokenMeta[]> {
                 if (/^ipfs:\/\/[A-Za-z0-9]{20,100}$/.test(j.i || '')) m.img = 'https://ipfs.io/ipfs/' + String(j.i).slice(7);
               } catch {}
             }
+            if (mm.type === T_INDEX && !m.ix) { const d = IXM.decodeDef(textOf(mm.data)); if (d) m.ix = d; }
+            if (mm.type === T_STABLE && !m.st) { const d = STM.decodeDef(textOf(mm.data)); if (d) m.st = d; }
             if (mm.type === T_ICON && !m.icon && /^image\/(webp|png|jpeg)$/.test(mm.fmt)) m.icon = `data:${mm.fmt};base64,${b64(bytesOf(mm.data))}`;
           }
         }
@@ -211,7 +221,9 @@ export async function openCreate() {
   }
   OPTS = await feeOptions(ctx.account() as string, g || cand, reserve).catch(() => []);
   if (!OPTS.some(o => o.key === F.pay && o.ok)) F.pay = (OPTS.find(o => o.ok) || OPTS[0] || { key: 'native' }).key;
+  if (H.init) await H.init().catch(() => {});
   ctx.page(`<h2>Create a token</h2>
+    <div class="row" style="gap:.4rem;margin:.4rem 0">${([['token', 'Token'], ['index', 'Index token'], ['stable', 'Stablecoin']] as const).map(([id, nm]) => `<button class="sm grow ${H.tab === id ? 'pri acc' : ''}" onclick="window.tk.tab('${id}')">${nm}</button>`).join('')}</div>
     <p class="mut" style="margin:.2rem 0 .6rem;font-size:.85rem">Creates a new issuer wallet for your token, issues the supply to <b>this wallet</b>, and records the token on the network so it appears under Others with trading and pools.</p>
     <div class="lpcard" style="margin:.5rem 0"><div class="k">Network for this token</div><div class="row" style="gap:.4rem;margin:.4rem 0">${[['main', 'LUMA Mainnet'], ['test', 'LUMA Testnet']].map(([id, nm]) => `<button class="sm grow ${ctx.netKey() === id ? 'pri acc' : ''}" onclick="window.tk.net('${id}')">${nm}</button>`).join('')}</div><div class="mut" style="font-size:.74rem">The token is created on the network selected here, ${ctx.netKey() === 'test' ? 'the Testnet (practice coins, no real value)' : 'the Mainnet (real LUMA)'}. A token exists only on the network it was made on.</div></div>
     <div class="fgrid">
@@ -220,10 +232,11 @@ export async function openCreate() {
       <input id="tk_sup" placeholder="Total supply to issue" inputmode="decimal" value="${esc(F.supply)}">
       <input id="tk_web" placeholder="Website (optional, https://…)" value="${esc(F.site)}">
     </div>
+    ${H.tab !== 'token' && H.panel ? H.panel() : ''}
     <input id="tk_desc" style="width:100%;margin-top:.5rem" placeholder="Short description (optional)" maxlength="200" value="${esc(F.desc)}">
     <div class="row" style="margin-top:.6rem;gap:.8rem;align-items:center"><div id="tk_prev" class="tkicon">${ICON ? `<img src="${ICON.url}">` : '<span class="mut">icon</span>'}</div>
       <div><input id="tk_file" type="file" accept="image/png,image/jpeg,image/webp" onchange="window.tk.icon(this)"><div id="tk_ist" class="mut" style="font-size:.75rem">Uploaded to the network picture storage (IPFS) like Social pictures, plus a tiny copy stored on the ledger so the icon shows everywhere, even if storage is offline.</div></div></div>
-    <label class="mut" style="display:block;margin:.6rem 0;font-size:.82rem"><input id="tk_lock" type="checkbox" ${F.lock ? 'checked' : ''}> Lock the supply forever (disables the issuer key so nobody can ever issue more. Cannot be undone.)</label>
+    <label class="mut" style="display:block;margin:.6rem 0;font-size:.82rem"><input id="tk_lock" type="checkbox" ${F.lock && H.tab === 'token' ? 'checked' : ''} ${H.tab === 'token' ? '' : 'disabled'}> Lock the supply forever (disables the issuer key so nobody can ever issue more. Cannot be undone.)</label>
     ${g ? '' : `<div class="lpcard" style="margin:.5rem 0"><div class="k">Genesis wallet (receives the creation fee)</div><input id="tk_gen" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%" placeholder="Genesis address (L… / T…)" value="${esc(F.gen || (cand ? ctx.showL(cand) : ''))}" oninput="window.tk.gen(this.value)"><div class="mut" style="font-size:.74rem">${cand ? 'Filled with the largest holder of the native coin, which is normally the genesis wallet. Check it, it is saved for this network.' : 'Paste the genesis address from the control panel.'}</div></div>`}
     <div class="lpcard" style="margin-top:.6rem"><div class="k">More options</div>
       <div class="fgrid" style="margin-top:.4rem">
@@ -317,6 +330,7 @@ export async function create(btn: HTMLButtonElement) {
       if (po2 && poolP > po2.have) throw new Error(`You need ${fmt(poolP)} ${poolSym} for the pool but hold ${fmt(po2.have)}.`);
       if (F.lock && poolT < supply && false) throw new Error('');
     }
+    if (H.tab !== 'token') { F.lock = false; if (H.check) await H.check(supply); }
     const i = await info();
     const fund = i.reserveBase + 2 * i.reserveInc + 1;
     // re-price the fee right now so it is worth $100 when it lands
@@ -328,7 +342,7 @@ export async function create(btn: HTMLButtonElement) {
     btn.disabled = true;
     const steps: [string, string][] = [];
     const draw = () => ctx.modal(`<h2>Creating ${esc(F.name)}</h2><div class="steps">${steps.map(([s, st]) => `<div class="step ${st}"><i>${st === 'ok' ? '✓' : st === 'run' ? '…' : st === 'bad' ? '✕' : '•'}</i>${esc(s)}</div>`).join('')}</div>${steps.some(x => x[1] === 'bad') ? '<button class="grow" onclick="window.closeModal()">Close</button>' : ''}`);
-    const names = ['Create the issuer wallet and keep its key in your vault', `Pay the $${FEE_USD} creation fee (${fmt(po.need)} ${po.sym}) to the genesis wallet`, 'Fund the issuer wallet', 'Set up the issuer (rippling for pools and trading) and record the token details', ...(ICON && ICON.bytes.length ? ['Store the icon on the ledger'] : []), 'Open your trust line to the new token', `Issue ${fmt(supply)} ${F.sym} to your wallet`, ...(F.pool ? [`Create the AMM pool: ${fmt(poolT)} ${F.sym} + ${fmt(poolP)} ${poolSym} (fee ${poolFee}%)`] : []), ...(F.nf ? ['Give up the freeze right'] : []), ...(F.lock ? ['Lock the supply forever'] : [])];
+    const names = ['Create the issuer wallet and keep its key in your vault', `Pay the $${FEE_USD} creation fee (${fmt(po.need)} ${po.sym}) to the genesis wallet`, 'Fund the issuer wallet', 'Set up the issuer (rippling for pools and trading) and record the token details', ...(ICON && ICON.bytes.length ? ['Store the icon on the ledger'] : []), 'Open your trust line to the new token', `Issue ${fmt(supply)} ${F.sym} to your wallet`, ...(H.tab !== 'token' && H.steps ? H.steps(supply) : []), ...(F.pool ? [`Create the AMM pool: ${fmt(poolT)} ${F.sym} + ${fmt(poolP)} ${poolSym} (fee ${poolFee}%)`] : []), ...(F.nf ? ['Give up the freeze right'] : []), ...(F.lock ? ['Lock the supply forever'] : [])];
     names.forEach(n => steps.push([n, 'todo']));
     let k = 0;
     const run = async (fn: () => Promise<{ ok: boolean; msg?: string }>) => {
@@ -361,6 +375,7 @@ export async function create(btn: HTMLButtonElement) {
     }
     await run(() => ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }));
     await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }));
+    if (H.tab !== 'token' && H.run) await H.run({ issuer, cur, supply, acc, run });
     if (F.pool) await run(() => ctx.submit({ TransactionType: 'AMMCreate', Account: acc, Amount: amtTx({ c: cur, i: issuer.classicAddress }, poolT), Amount2: amtTx(poolAsset2, poolP), TradingFee: Math.round(poolFee * 1000) }));
     if (F.nf) await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'AccountSet', Account: issuer.classicAddress, SetFlag: 6 }));
     if (F.lock) {
@@ -408,7 +423,7 @@ async function pest() {
   const balP = o ? Math.max(0, o.have - feeNeed - (key === 'native' ? fund + (i ? i.reserveInc * 2 : 0) : 0)) : 0;
   box.innerHTML = PC.estimate({ tName: val('tk_sym') || 'TOKEN', pName: o ? o.sym : ctx.native(), T, P, fee, pUsd: PC.usdOf(pa), supply: sup, balP });
 }
-export const tkApi: any = { pool: () => { const on = !!$('tk_pool')?.checked, b = document.getElementById('tk_poolbox'); if (b) b.style.display = on ? 'block' : 'none'; void pest(); }, pest: () => { void pest(); }, pct: (p: number) => { const sup = parseFloat(val('tk_sup')) || 0, e = $('tk_pt'); if (e) e.value = String(Number(((sup * p) / 100).toPrecision(10))); void pest(); }, openCreate, create, icon: pickIcon, openPool, gen: (v: string) => { F.gen = v; }, net: (id: string) => { keepForm(); F.gen = ''; (window as any).switchNet?.(id); setTimeout(() => { void openCreate(); }, 1500); } };
+export const tkApi: any = { tab: (id: 'token' | 'index' | 'stable') => { keepForm(); H.tab = id; void openCreate(); }, pool: () => { const on = !!$('tk_pool')?.checked, b = document.getElementById('tk_poolbox'); if (b) b.style.display = on ? 'block' : 'none'; void pest(); }, pest: () => { void pest(); }, pct: (p: number) => { const sup = parseFloat(val('tk_sup')) || 0, e = $('tk_pt'); if (e) e.value = String(Number(((sup * p) / 100).toPrecision(10))); void pest(); }, openCreate, create, icon: pickIcon, openPool, gen: (v: string) => { F.gen = v; }, net: (id: string) => { keepForm(); F.gen = ''; (window as any).switchNet?.(id); setTimeout(() => { void openCreate(); }, 1500); } };
 
 // ---------- manage supply: mint more, burn, cap (lock) ----------
 interface Mg { wallet: string; issuer: string; seed: string; label: string; cur: string; name: string; supply: number; mine: number; locked: boolean }
