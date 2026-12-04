@@ -8,6 +8,7 @@ import { esc } from './util.ts';
 import { sign } from 'ripple-keypairs';
 import * as xrpl from 'xrpl';
 import * as NS from './nodescore.ts';
+import { featOn } from './features.ts';
 
 const $ = (id: string) => document.getElementById(id) as any;
 const fm = (n: any, d = 0) => (n == null || !isFinite(Number(n)) ? '–' : Number(n).toLocaleString('en-US', { maximumFractionDigits: d }));
@@ -314,7 +315,7 @@ function overTab() {
   <div class="nhg"><div class="card s4"><div class="k">Devices running light nodes</div><div class="big2" id="nh_ln">–</div><div id="nh_lc"></div><div class="mut" style="font-size:.76rem" id="nh_lk"></div></div>
   <div class="card s4"><div class="k">Node network</div><div id="nh_nn"></div></div>
   <div class="card s4"><div class="k">Your light node</div><div id="nh_me"></div></div></div>
-  <div class="nhg"><div class="card s6"><div class="k">Network health</div><div id="nh_hs"></div></div><div class="card s6"><div class="k">How fast light nodes get answers</div><div id="nh_lat"></div></div></div>`;
+  ${featOn('health') || featOn('latency') ? `<div class="nhg">${featOn('health') ? '<div class="card s6"><div class="k">Network health</div><div id="nh_hs"></div></div>' : ''}${featOn('latency') ? '<div class="card s6"><div class="k">How fast light nodes get answers</div><div id="nh_lat"></div></div>' : ''}</div>` : ''}`;
 }
 function paintLive() {
   if (!mounted) return; const { s, col } = health(), last = s.last;
@@ -395,7 +396,7 @@ function netTab() {
   return `${mapCard()}<div class="nhg" id="nh_nsum"></div>
   <div class="card s12" style="grid-column:span 12"><div class="row" style="gap:.6rem;flex-wrap:wrap;align-items:center;justify-content:space-between"><div class="row" style="gap:.4rem;flex-wrap:wrap" id="nh_nchips"></div><div class="row" style="gap:.5rem;flex-wrap:wrap;align-items:center"><input id="nh_nq" placeholder="Search nodes" style="width:11rem" oninput="window.nh.nfilter('q',this.value)"><select id="nh_ns" style="width:auto" onchange="window.nh.nfilter('sort',this.value)"><option value="online">Online first</option><option value="ledger">Newest ledger</option><option value="peers">Most peers</option><option value="uptime">Best uptime</option><option value="earned">Most earned</option><option value="name">Name</option></select><div class="nhseg"><button id="nh_vg" onclick="window.nh.nview('grid')" aria-label="Grid view">▦ Grid</button><button id="nh_vl" onclick="window.nh.nview('list')" aria-label="List view">☰ List</button></div></div></div>
   <div id="nh_nbody" style="margin-top:.9rem"></div></div>
-  <div class="nhg"><div class="card s12"><div class="k">Leaderboard · most LUMA earned</div><div id="nh_lb" style="margin-top:.4rem"></div></div></div>`;
+  ${featOn('board') ? '<div class="nhg"><div class="card s12"><div class="k">Leaderboard · most LUMA earned</div><div id="nh_lb" style="margin-top:.4rem"></div></div></div>' : ''}`;
 }
 function ndSort(a: DNode, b: DNode) { const k = NF.sort; const n = (x: number | null) => (x == null ? -1 : x); return k === 'name' ? a.name.localeCompare(b.name) : k === 'ledger' ? n(b.ledger) - n(a.ledger) : k === 'peers' ? n(b.peers) - n(a.peers) : k === 'uptime' ? n(b.uptime24) - n(a.uptime24) : k === 'earned' ? Number(b.earnedDrops) - Number(a.earnedDrops) : (Number(b.online) - Number(a.online)) || a.name.localeCompare(b.name); }
 function drawNet() {

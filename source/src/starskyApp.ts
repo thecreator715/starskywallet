@@ -48,6 +48,7 @@ import * as NL from './live/nodelink.ts';
 import * as SF from './live/safety.ts';
 import * as More from './live/more.ts';
 import * as Xs from './live/xsend.ts';
+import * as Ft from './live/features.ts';
 
 // Types
 export interface NetworkDef {
@@ -1866,6 +1867,7 @@ export function renderApp() {
               <button onclick="window.importAcct()">Import</button>
             </div>
           </div>
+          ${Ft.featuresHtml()}
           <div class="card c6">
             <div class="k">Starsky desktop app</div>
             <p class="mut" style="font-size:.85rem;margin-bottom:.6rem">Install Starsky as a normal app on your computer. It opens the same wallet, always up to date, and keeps working from a saved copy if you are offline.</p>
@@ -3314,6 +3316,8 @@ export function initWindowBindings() {
     toast('✓ Wallet imported');
   };
 
+  (window as any).ftSet = (g: string, on: boolean) => { Ft.featSet(g, on); (window as any).goTab('more'); };
+  (window as any).ftReset = () => { Ft.featReset(); (window as any).goTab('more'); };
   (window as any).importAcct = async () => {
     const seed = (document.getElementById('i_s') as HTMLInputElement)?.value.trim();
     if (!seed) {

@@ -10,6 +10,7 @@ import { buildLink } from './safety.ts';
 import * as T2 from './toolkit2.ts';
 import * as T3 from './toolkit3.ts';
 import * as T4 from './toolkit4.ts';
+import { featOn } from './features.ts';
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 const net = () => (ctx.netKey() === 'test' ? 'test' : 'main');
@@ -20,7 +21,7 @@ const chip = (t: string, c: string) => `<span style="display:inline-block;paddin
 const tile = (k: string, v: string, sub = '') => `<div class="tile" style="min-width:9rem;flex:1"><div class="mut" style="font-size:.8rem">${esc(k)}</div><div style="font-size:1.2rem;font-weight:800;margin:.1rem 0">${v}</div><div class="mut" style="font-size:.78rem">${sub}</div></div>`;
 type VW = 'bulk' | 'orders' | 'protect' | 'pay' | 'clean' | 'watch' | 'journal' | 'contacts' | 'safety' | 'digest' | 'earn' | 'badges' | 'paper' | 'dca' | 'split' | 'rebal' | 'tip' | 'share' | 'tax' | 'widget' | 'books' | 'personas';
 let VIEW = 'bulk' as VW;
-const TABS: [VW, string][] = [['bulk', 'Bulk pay & split bill'], ['orders', 'Auto orders'], ['protect', 'Protect & co-sign'], ['pay', 'Get paid & gifts'], ['clean', 'Cleanup & health'], ['watch', 'Watchlist & alerts'], ['journal', 'Journal'], ...(T2.tabs as [VW, string][]), ...(T3.tabs as [VW, string][]), ...(T4.tabs as [VW, string][])];
+const TABS: [VW, string][] = ([['bulk', 'Bulk pay & split bill'], ['orders', 'Auto orders'], ['protect', 'Protect & co-sign'], ['pay', 'Get paid & gifts'], ['clean', 'Cleanup & health'], ['watch', 'Watchlist & alerts'], ['journal', 'Journal'], ...(T2.tabs as [VW, string][]), ...(T3.tabs as [VW, string][]), ...(T4.tabs as [VW, string][])] as [VW, string][]).filter(([k]) => featOn(({ paper: 'paper', dca: 'dca', split: 'split', rebal: 'rebal', tip: 'tip', share: 'share', tax: 'tax', widget: 'widget', books: 'books', personas: 'personas' } as Record<string, string>)[k] || '_'));
 
 // ---------- pure helpers (tested) ----------
 export function parsePay(txt: string): { rows: { addr: string; amt?: number }[]; bad: string[] } {
