@@ -4,6 +4,7 @@ import { esc } from './util.ts';
 export const THEMES: Record<string, [string, string, string]> = { blue: ['#3fa2ff', '#5b5cf0', '#52e5d6'], aqua: ['#2dd4bf', '#3fa2ff', '#9df5e8'], orange: ['#ff8a3d', '#e8523a', '#ffc08a'], violet: ['#a78bfa', '#6d5cf0', '#f0b6ff'], green: ['#34d399', '#10b981', '#a7f3d0'], gold: ['#f5b84b', '#d9822b', '#ffe0a1'] };
 const th = (n: string) => { const [a, b, c] = THEMES[n]; return `.lk.lk-${n}{--a:${a};--b:${b};--c:${c}}`; };
 export const LK_CSS = `<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
 ${Object.keys(THEMES).map(th).join('')}
 .lk{--t:#f4f7fb;--m:#8b929e;--l:#ffffff17;color:var(--t);font-family:Sora,system-ui,sans-serif;isolation:isolate;
  background:radial-gradient(1100px 700px at 92% -8%,color-mix(in srgb,var(--a) 30%,transparent),transparent 70%),radial-gradient(900px 700px at -8% 34%,color-mix(in srgb,var(--b) 24%,transparent),transparent 70%),radial-gradient(1000px 700px at 55% 112%,color-mix(in srgb,var(--c) 18%,transparent),transparent 70%),linear-gradient(180deg,#0a0e18,#07090f 50%,#0a0c13)!important}

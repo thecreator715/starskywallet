@@ -1650,3 +1650,13 @@ main :is(.card,.tile){min-width:0;overflow-wrap:anywhere}
 html:not([data-theme="light"]) .lk,html:not([data-theme="light"]) .lk.fullpg{background:transparent!important}
 html:not([data-theme="light"]) .lk::before,html:not([data-theme="light"]) .lk::after{background:none!important}
 @media(min-width:921px){.fullpg{top:var(--hdr,0px)}}
+/* header spacing: room above and below the controls, clear of the line */
+html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:.8rem!important;row-gap:.55rem!important;margin-bottom:.9rem!important}
+.top .acrow,.top .sw,.top .topc{gap:.5rem}
+@media(min-width:921px){.fullpg{top:calc(var(--hdr,0px) + .5rem)}}
+.lk:not(.fullpg) h2:first-child,.fullpg>.kick:first-child{margin-top:.4rem}
+.ms .top{display:flex!important;flex-wrap:wrap!important;padding:0!important;margin:0 0 .9rem!important;overflow:visible!important;row-gap:.7rem!important}
+.ms .top>*{min-width:0}
+@media(max-width:700px){.ms .top>:first-child{flex:1 1 100%}.ms .top h2,.ms .top h1{font-size:1.4rem!important;white-space:normal!important}}
+.lk,.lk :is(button,input,select,textarea,h1,h2,h3,b,small,span,div,p,li){font-family:Sora,system-ui,-apple-system,sans-serif}
+.lk :is(.mono,.big,.v,.num,td,th,.kick,.lkk b,.lkh b,.lr b){font-family:'JetBrains Mono',ui-monospace,monospace}
