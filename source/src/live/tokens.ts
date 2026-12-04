@@ -207,10 +207,13 @@ const usdPxOf = (s: any, k: string): number | null => (s.usdPerNative == null ? 
 let ICON: { bytes: Uint8Array; mime: string; url: string; ipfs?: string } | null = null;
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 const val = (id: string) => ($(id)?.value || '').trim();
+let openedAt = 0, openedFor = '', reserve = 3;
 export async function openCreate() {
   if (!ctx.account()) return ctx.toast('Select a wallet first', true);
+  const warm = OPTS.length > 0 && Date.now() - openedAt < 120000 && openedFor === ctx.account() + ctx.netKey();   // switching tabs reuses what was just read, so it is instant on a slow phone connection
+  if (warm) { openForm(genesisAddr(), ''); return; }
   const i = await info().catch(() => null);
-  const reserve = i ? i.reserveBase + 2 * i.reserveInc + 1 : 3;
+  reserve = i ? i.reserveBase + 2 * i.reserveInc + 1 : 3;
   let g = genesisAddr();
   let cand = '';
   if (!g) {
@@ -222,6 +225,10 @@ export async function openCreate() {
   OPTS = await feeOptions(ctx.account() as string, g || cand, reserve).catch(() => []);
   if (!OPTS.some(o => o.key === F.pay && o.ok)) F.pay = (OPTS.find(o => o.ok) || OPTS[0] || { key: 'native' }).key;
   if (H.init) await H.init().catch(() => {});
+  openedAt = Date.now(); openedFor = ctx.account() + ctx.netKey();
+  openForm(g, cand);
+}
+function openForm(g: string, cand: string) {
   ctx.page(`<h2>Create a token</h2>
     <div class="row" style="gap:.4rem;margin:.4rem 0">${([['token', 'Token'], ['index', 'Index token'], ['stable', 'Stablecoin']] as const).map(([id, nm]) => `<button class="sm grow ${H.tab === id ? 'pri acc' : ''}" onclick="window.tk.tab('${id}')">${nm}</button>`).join('')}</div>
     <p class="mut" style="margin:.2rem 0 .6rem;font-size:.85rem">Creates a new issuer wallet for your token, issues the supply to <b>this wallet</b>, and records the token on the network so it appears under Others with trading and pools.</p>
