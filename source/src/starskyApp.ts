@@ -1601,7 +1601,9 @@ export function renderApp() {
               <button class="pri" onclick="window.goTab('send')">Send</button>
               <button onclick="window.goTab('receive')">Receive</button>
               <button class="pri acc" onclick="window.goTab('dex')">DEX</button>
+              <button onclick="window.goTab('swap')">Swap</button>
               <button onclick="window.goTab('bridge')">Bridge</button>
+              <button onclick="window.goTab('nfts')">My NFTs</button>
               <button onclick="window.goTab('rewards')">Rewards</button>
               <button onclick="window.goTab('locksafe')">LockSafe</button>
               ${n.faucet ? `<button onclick="window.requestFaucet(this)">Get Test ${esc(n.native)}</button>` : ''}
