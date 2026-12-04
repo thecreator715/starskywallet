@@ -1634,3 +1634,15 @@ html:not([data-theme="light"]) .lk{--lka:var(--pa)}
 /* no corner arc / top line on the new LockSafe-style pages */
 html:not([data-theme="light"]) .lk :is(.card,.tile,.lpcard,.pn,.lkp,.hero,.st,.t,.kp,.pc,.gc)::before,html:not([data-theme="light"]) .lk :is(.hero,.pn,.lkp)::after{display:none!important}
 html:not([data-theme="light"]) .lk.fullpg::before{display:none!important}
+/* clean header: no dark box behind the page label / controls */
+html:not([data-theme="light"]) .top{background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;border:0!important}
+html:not([data-theme="light"]) .top h1{background:none!important;box-shadow:none!important}
+html[data-tab="home"]{--pa:#2fe39a;--pb:#5b5cf0;--pc:#52e5d6}
+html:not([data-theme="light"]) body:has(.nav.on) .sw button.on,html:not([data-theme="light"]) .modesw .on{background:linear-gradient(135deg,var(--pa),var(--pc))!important;color:#04121a!important}
+/* every left-nav page uses the full width and fits the screen */
+main{max-width:none!important;width:100%;box-sizing:border-box}
+main>*{max-width:100%;box-sizing:border-box}
+main :is(img,svg,canvas,video){max-width:100%}
+main :is(.grid,.g2,.g3,.g4,.row){min-width:0}
+main :is(.card,.tile){min-width:0;overflow-wrap:anywhere}
+@media(max-width:920px){main{padding-left:.7rem!important;padding-right:.7rem!important}main :is([style*="grid-template-columns"]):not(.fgrid){grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important}}
