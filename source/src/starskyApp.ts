@@ -2016,6 +2016,10 @@ export function renderApp() {
 
         <div style="flex:1"></div>
         ${renderNavItem('more', 'Settings')}
+        <div class="socl">
+          <a href="https://discord.gg/kd3WGhqSzv" target="_blank" rel="noopener noreferrer" title="Join our Discord" aria-label="Discord"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.2.5a18.3 18.3 0 0 0-6.4 0L8.6 3a19.8 19.8 0 0 0-4.9 1.4C.6 9 0 13.5.3 18a19.9 19.9 0 0 0 6 3l.9-1.4c-.5-.2-1-.4-1.4-.7l.3-.3a14.2 14.2 0 0 0 12 0l.3.3c-.5.3-.9.5-1.4.7l.9 1.4a19.9 19.9 0 0 0 6-3c.4-5.200-.7-9.700-3.400-13.600zM8.500 15.300c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.100 1.100 2.100 2.400-.9 2.400-2.100 2.400zm7 0c-1.200 0-2.100-1.100-2.100-2.400s.9-2.400 2.100-2.400 2.100 1.100 2.100 2.400-.9 2.400-2.100 2.400z"/></svg><span>Discord</span></a>
+          <a href="https://x.com/BonsaiXRPL" target="_blank" rel="noopener noreferrer" title="Follow @BonsaiXRPL on X" aria-label="X"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M18.200 2.300h3.300l-7.200 8.300 8.500 11.200h-6.700l-5.200-6.800-6 6.800H1.600l7.700-8.800L1.200 2.300H8l4.700 6.200 5.500-6.200zm-1.200 17.500h1.800L7.100 4.200H5.100L17 19.800z"/></svg><span>X</span></a>
+        </div>
       </aside>
 
       <main>
