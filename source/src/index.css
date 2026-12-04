@@ -1863,3 +1863,4 @@ tr.nwnew td{animation:nwr 1.6s ease-out}
 aside .socl{display:flex;gap:.5rem;margin:.8rem .4rem .4rem;padding-top:.8rem;border-top:1px solid #ffffff14}
 aside .socl a{flex:1;display:flex;align-items:center;justify-content:center;gap:.45rem;padding:.5rem .6rem;border-radius:12px;border:1px solid #ffffff1c;background:#ffffff08;color:inherit;text-decoration:none;font:600 .78rem Sora,sans-serif;opacity:.85;transition:.15s}
 aside .socl a:hover{opacity:1;transform:translateY(-1px);background:#ffffff14;border-color:#ffffff40}
+.paone{overflow-x:auto}.paone #pa_tabs{flex:1 1 auto;min-width:0;overflow-x:auto;white-space:nowrap;flex-wrap:nowrap}.paone>*{flex-shrink:0}.paone #pa_tabs{flex-shrink:1}.paone button{white-space:nowrap}
