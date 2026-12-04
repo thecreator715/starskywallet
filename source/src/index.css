@@ -1594,3 +1594,14 @@ body.panelmode .fullpg{left:0}
   input:hover,select:hover,textarea:hover{border-color:#7fb0ff66!important}
   input:focus,select:focus,textarea:focus{box-shadow:0 0 0 3px #7fb0ff33;outline:0}
 }
+/* ---- one look for every page: the LockSafe glass style (dark theme) ---- */
+html:not([data-theme="light"]) body{background-image:radial-gradient(1100px 700px at 92% -8%,#2b56d93d,transparent 70%),radial-gradient(900px 700px at -8% 34%,#6b3fd92e,transparent 70%),radial-gradient(1000px 700px at 55% 112%,#12a5a526,transparent 70%)}
+html:not([data-theme="light"]) :is(.card,.tile,.lpcard){position:relative;background:linear-gradient(150deg,#ffffff12,#ffffff05 45%,#3f6fd914);border:1px solid #ffffff17;box-shadow:0 18px 50px #0005,inset 0 1px #ffffff14;backdrop-filter:blur(18px) saturate(140%)}
+html:not([data-theme="light"]) :is(.card,.tile,.lpcard):not(.fullpg)::before{content:'';position:absolute;left:14px;right:14px;top:0;height:1px;background:linear-gradient(90deg,transparent,#7fb0ffaa,#b59bff88,transparent);pointer-events:none}
+html:not([data-theme="light"]) .top{background:linear-gradient(105deg,#1b2440b8,#10131fb3 45%,#17213cb8);backdrop-filter:blur(22px) saturate(160%);box-shadow:0 10px 40px #0007,inset 0 -1px #ffffff12;position:relative}
+html:not([data-theme="light"]) .top::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,#8b7bff88,#3fa2ff,#52e5d688,transparent);pointer-events:none}
+html:not([data-theme="light"]) aside{background:linear-gradient(180deg,#141a30e6,#0a0d18f2 60%,#101a2ae6)}
+html:not([data-theme="light"]) main>h2,html:not([data-theme="light"]) .page>h2{background:linear-gradient(90deg,#fff,#a9c8ff 60%,#b59bff);-webkit-background-clip:text;background-clip:text;color:transparent;width:fit-content}
+html:not([data-theme="light"]) main>h2::after,html:not([data-theme="light"]) .page>h2::after{content:'';display:block;height:2px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,#52e5d6,#5b5cf0,transparent)}
+html:not([data-theme="light"]) :is(table,.mono){font-family:'JetBrains Mono',ui-monospace,monospace}
+html:not([data-theme="light"]) :is(input,select,textarea){background:linear-gradient(135deg,#ffffff0d,#ffffff05)}
