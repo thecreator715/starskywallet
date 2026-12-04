@@ -291,6 +291,7 @@ export function fit() {
 }
 let fitBound = false;
 import * as DP from './dexpro.ts';
+import * as LT from './livetabs.ts';
 function renderPro() { const d = document.getElementById('dx_pro_w') as HTMLDetailsElement | null, h = document.getElementById('dx_pro'); if (!d || !h || !d.open) return; const a = document.activeElement; if (a && h.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; h.innerHTML = DP.proHtml(); }
 export function mount() {
   (window as any).dxp = DP.proApi(renderPro); DP.setLive(() => { const m = (DX.markets || []).find((x: any) => x.id === DX.mid); return { label: m ? m.label : 'this market', asks: (DX.bookd && DX.bookd.asks) || [], bids: (DX.bookd && DX.bookd.bids) || [], trades: DX.tr || [], price: DX.pc && DX.pc.now != null ? DX.pc.now : null }; }); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
@@ -454,7 +455,7 @@ export async function load(keepSelection = true) {
       M.book(m, 40).then(b => {
         if (stale(g)) return;
         DX.bookd = b; DP.snapBook(DP.getLive());
-        if (DX.tab === 'book') renderTable();
+        if (DX.tab === 'book' || LT.isLive(DX.tab)) renderTable();
         renderInfo();
       }),
       loadOrders().then(() => !stale(g) && DX.tab === 'orders' && renderTable()),
@@ -518,7 +519,7 @@ export async function tick() {
       DX.tr = t;
       DX.bookd = b; DP.snapBook(DP.getLive());
       await loadOrders();
-      if (DX.tab === 'trades' || DX.tab === 'book' || DX.tab === 'orders') renderTable();
+      if (DX.tab === 'trades' || DX.tab === 'book' || DX.tab === 'orders' || LT.isLive(DX.tab)) renderTable();
       renderInfo();
     }
     renderHead();
@@ -684,6 +685,7 @@ function renderTabs() {
     ['book', 'Order book'],
     ['orders', 'Orders'],
     ['positions', 'Leverage'],
+    ...LT.TABS,
   ];
   setHtml('dx_tabs', T.map(([k, l]) => `<button class="${DX.tab === k ? 'on' : ''}" onclick="window.dx.setTab('${k}')">${l}</button>`).join(''));
 }
@@ -746,6 +748,8 @@ function renderTable() {
     );
   } else if (DX.tab === 'book') {
     renderBook(m);
+  } else if (LT.isLive(DX.tab)) {
+    setHtml('dx_table', LT.html(DX.tab, DP.getLive()));
   } else if (DX.tab === 'positions') {
     setHtml('dx_table', '<div id="dx_pos" style="padding:.4rem .2rem"></div>');
     Mg.refresh(false);
