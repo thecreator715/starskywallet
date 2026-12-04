@@ -2515,6 +2515,7 @@ export function initWindowBindings() {
   (window as any).dv = Dv.api;
   (window as any).ad = Ad.api;
   (window as any).tkt = Tk.api;
+  (window as any).tkp = Tk.tkpApi;
   (window as any).hd = Hd.api;
   (window as any).sendHeld = async () => { const tx = st.pendingTx; if (!tx) return; st.pendingTx = Hd.heldTx(tx); const btn = document.getElementById('cfsend') as HTMLButtonElement | null; const r = await runTx(st.pendingTx, 'Held for the receiver. They can claim it once they add the trust line.', btn); if (r.ok) { closeModal(); (window as any).goTab('checks'); } };
   Ad.startAuto();

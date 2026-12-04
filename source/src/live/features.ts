@@ -2,7 +2,7 @@
 // A feature that has its own screen can be switched off; everything else shows as built or planned. Switches are local to this browser.
 export type FStatus = 'built' | 'planned';
 export const FEATURES: [number, string, string, FStatus, string, string][] = [
-  [8, "Wallet", "Human-readable names (chri.luma)", "planned", "A name registry as an XRPL account with signed domain entries (AccountSet Domain plus a memo-indexed claim). Names are first come, first served, renewable yearly for a small burn. Resolution reads the registry through the panel with a cached local copy. Risk: squatting, so reserve a protected list and add a dispute path.", ""],
+  [8, "Wallet", "Human-readable names (chri.luma)", "built", "Name checks, reserved list, first-come resolution and claim payment built. Switched off until you turn it on. Needs a registry account address to be set.", "names"],
   [9, "Wallet", "Private contact book that syncs between devices", "built", "Contacts exist locally. Sync is the planned part: encrypt with a key derived from the wallet password, store the blob in an account memo or the panel, and decrypt on the other device.", ""],
   [10, "Wallet", "Auto-split incoming payments", "built", "Planner built under Labs. Execution is the planned part: detect an incoming payment while the wallet is open and offer a one-tap batch using Bulk pay. Never runs unattended.", "split"],
   [11, "Wallet", "Wallet personas", "built", "Built as local labels, colours, notes and limits. Binding a persona to its own account and enforcing its limit is planned.", "personas"],
@@ -13,18 +13,18 @@ export const FEATURES: [number, string, string, FStatus, string, string][] = [
   [16, "Payments", "Tap-to-pay with NFC or QR", "planned", "QR already works through payment links. NFC needs the Web NFC API (Android Chrome only) or a native app wrapper. Design: the payer scans a link, the app shows the pre-send check, then signs.", ""],
   [17, "Payments", "Pay-by-link", "built", "Payment links and a link maker exist. Expiry is planned: add an exp field the receiving wallet refuses after.", ""],
   [18, "Payments", "Recurring subscriptions with pause", "built", "Recurring sends exist while the wallet is open. Planned: a payee-side subscription object so the payer can see and pause every plan in one list.", ""],
-  [19, "Payments", "Streaming payments per second", "planned", "Use payment channels (PayChannel) with signed claims off-ledger and settle on close. Needs channel creation UI, a claim-signing loop and a receiver that redeems. Test on testnet first.", ""],
+  [19, "Payments", "Streaming payments per second", "built", "Payment channels: open, signed claims, close. Built and switched off until you turn it on. Run on testnet first.", "stream"],
   [20, "Payments", "Group bill splitting with reminders", "built", "Split bill exists. Planned: shareable request links per person and a reminder list.", ""],
   [21, "Payments", "Expiring payment requests", "built", "Built: payment links can carry an expiry (1 hour, 1 day or 7 days) and wallets refuse an expired link. A requester dashboard is planned.", ""],
   [22, "Payments", "Merchant checkout widget", "built", "Checkout button generator built. Planned: a webhook-style confirmation page that watches the merchant account for the matching tag.", "widget"],
   [23, "Payments", "Gift cards as redeemable links", "built", "Gifts exist under Get paid. Planned: branded designs.", ""],
   [24, "Payments", "Payroll runs", "built", "Payroll tools exist. Planned: saved rosters and a signed run report.", ""],
   [25, "Payments", "Invoice builder", "built", "Invoices with tag matching exist. Planned: PDF export.", ""],
-  [26, "Payments", "Cash-back rewards in LUMA", "planned", "Merchant-funded: the merchant sets a percentage and the wallet sends it with each payment as a second output of the same batch. Needs a merchant account policy and anti-abuse caps.", ""],
+  [26, "Payments", "Cash-back rewards in LUMA", "built", "Merchant cash-back with a percentage (up to 10), per-payment and per-customer daily caps. Switched off until you turn it on.", "cash"],
   [27, "Payments", "Pay a phone number or email", "planned", "Held transfers exist for missing trust lines. Extend: send to an escrow keyed by a claim code delivered by email or SMS, claimed into any wallet, auto-returned after 30 days. Needs an email or SMS provider.", ""],
-  [28, "Payments", "Offline signed payments", "planned", "Sign a payment blob while offline, store it, and submit when online. Sequence and LastLedgerSequence must be chosen carefully so a stale blob fails safely.", ""],
-  [29, "Payments", "Tip jar pages", "built", "Payment link maker built. Planned: a public creator page with a custom look.", "tip"],
-  [30, "Payments", "Escrow for freelancers with milestones", "planned", "Use XRPL Escrow with conditions per milestone, released by the payer or by a third-party arbiter signature. Needs an arbiter flow and dispute window.", ""],
+  [28, "Payments", "Offline signed payments", "built", "A pay-later queue of prepared payments that expire. Each signs only when you are online and confirm, so a stale one cannot go out. Switched off until you turn it on.", "offline"],
+  [29, "Payments", "Tip jar pages", "built", "Payment link maker and a downloadable creator page with tip buttons built.", "creator"],
+  [30, "Payments", "Escrow for freelancers with milestones", "built", "One escrow per milestone, released with a release code you hold, returning to you after the dispute window. Switched off until you turn it on. No arbiter yet.", "mile"],
   [31, "Network", "Light nodes that serve real proofs", "planned", "Light nodes already rebuild transaction proofs. Next: serve ledger data to other wallets peer to peer through WebRTC with the panel as signalling. Needs abuse limits.", ""],
   [32, "Network", "Node leaderboard with badges", "built", "Leaderboard with uptime badges built.", "board"],
   [33, "Network", "Region bonus rewards", "built", "Built on the panel: nodes in regions under 5 percent of light nodes earn extra, inside the daily caps.", ""],
@@ -98,8 +98,10 @@ export const FEATURES: [number, string, string, FStatus, string, string][] = [
 const KEY = 'starsky.features';
 const read = (): Record<string, boolean> => { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { return {}; } };
 /** Is this switchable feature on? Everything is on until the user turns it off. */
-export const featOn = (gate: string): boolean => read()[gate] !== false;
-export function featSet(gate: string, on: boolean) { const o = read(); if (on) delete o[gate]; else o[gate] = false; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* blocked */ } }
+/** Features that move money are off until the user turns them on. */
+export const OPTIN = ['offline', 'stream', 'mile', 'cash', 'names'];
+export const featOn = (gate: string): boolean => (OPTIN.includes(gate) ? read()[gate] === true : read()[gate] !== false);
+export function featSet(gate: string, on: boolean) { const o = read(); if (OPTIN.includes(gate)) { if (on) o[gate] = true; else delete o[gate]; } else if (on) delete o[gate]; else o[gate] = false; try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* blocked */ } }
 export function featReset() { try { localStorage.removeItem(KEY); } catch { /* blocked */ } }
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
 export function featuresHtml(): string {

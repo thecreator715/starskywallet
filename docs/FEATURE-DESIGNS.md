@@ -208,3 +208,6 @@ In Starsky, Settings has a Features card that lists every idea here. Built featu
 **99. Voice mode** (planned). Browser speech recognition for read-only commands (balance, status). Anything that signs stays on screen.
 
 **100. Developer sandbox where AI writes mini-apps** (planned). A sandboxed iframe running generated code against a read-only API on testnet. No keys inside the sandbox.
+
+## Update: built in the Labs "Pay+" tabs
+Ideas 8, 19, 26, 28, 29 and 30 now have working screens (Pay later, Streaming, Cash-back, Names, Creator page, Milestones). The ones that move money (28, 19, 30, 26, 8) are off until switched on in Settings > Features, always show a summary, and send only after "Confirm and send". Still open: a registry account for names, an arbiter for milestones, and testnet runs before mainnet use.

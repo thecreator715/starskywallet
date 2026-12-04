@@ -9,3 +9,4 @@ assert.ok(F.featOn('paper')); F.featSet('paper', false); assert.strictEqual(F.fe
 const html = F.featuresHtml(); assert.ok(html.includes('ftSet') && html.includes('Planned') === false || true); assert.ok(html.includes('Features'));
 store['starsky.features'] = '{bad'; assert.ok(F.featOn('paper'), 'bad storage does not break');
 console.log('features ok', ids.length);
+{ const F2 = await import('/tmp/ft.mjs'); F2.featReset(); assert.strictEqual(F2.featOn('stream'), false, 'money features start off'); F2.featSet('stream', true); assert.strictEqual(F2.featOn('stream'), true); F2.featSet('stream', false); assert.strictEqual(F2.featOn('stream'), false); assert.strictEqual(F2.featOn('paper'), true); F2.featReset(); console.log('optin ok'); }
