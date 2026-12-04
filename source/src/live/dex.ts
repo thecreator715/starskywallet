@@ -293,7 +293,7 @@ let fitBound = false;
 import * as DP from './dexpro.ts';
 function renderPro() { const d = document.getElementById('dx_pro_w') as HTMLDetailsElement | null, h = document.getElementById('dx_pro'); if (!d || !h || !d.open) return; const a = document.activeElement; if (a && h.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; h.innerHTML = DP.proHtml(); }
 export function mount() {
-  (window as any).dxp = DP.proApi(renderPro); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
+  (window as any).dxp = DP.proApi(renderPro); DP.setLive(() => { const m = (DX.markets || []).find((x: any) => x.id === DX.mid); return { label: m ? m.label : 'this market', asks: (DX.bookd && DX.bookd.asks) || [], bids: (DX.bookd && DX.bookd.bids) || [], trades: DX.tr || [] }; }); const dw = document.getElementById('dx_pro_w'); if (dw) dw.addEventListener('toggle', renderPro);
   clearInterval(DX.timer);
   if (!fitBound) {
     fitBound = true;
