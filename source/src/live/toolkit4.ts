@@ -61,6 +61,16 @@ export function checkoutSnippet(to: string, amount: string, label: string, base:
   return `<a href="${a(link)}" target="_blank" rel="noopener" style="display:inline-block;padding:.7rem 1.2rem;border-radius:10px;background:#00c070;color:#04110a;font:600 16px system-ui,sans-serif;text-decoration:none">${a(label || 'Pay with LUMA')}</a>`;
 }
 
+/** Sort transactions into categories by keyword rules. Lines: "date, description, amount" (negative = money out). First matching rule wins. */
+export const DEFAULT_CATS: { cat: string; words: string[] }[] = [{ cat: 'Food', words: ['cafe', 'coffee', 'pizza', 'restaurant', 'grocery', 'food'] }, { cat: 'Bills', words: ['rent', 'electric', 'internet', 'phone', 'insurance'] }, { cat: 'Travel', words: ['uber', 'lyft', 'flight', 'hotel', 'gas'] }, { cat: 'Income', words: ['salary', 'invoice', 'payment from', 'refund'] }];
+export function categorize(txt: string, cats = DEFAULT_CATS): { rows: { date: string; desc: string; amt: number; cat: string }[]; totals: { cat: string; total: number; n: number }[]; bad: string[] } {
+  const rows: { date: string; desc: string; amt: number; cat: string }[] = [], bad: string[] = [], by: Record<string, { total: number; n: number }> = {};
+  for (const l of txt.split(/\n/).map(x => x.trim()).filter(Boolean)) { const m = /^([^,;]+)[,;]\s*(.+?)[,;]\s*(-?[\d.]+)$/.exec(l); if (!m || !isFinite(Number(m[3]))) { bad.push(l); continue; } const d = m[2].toLowerCase(), c = cats.find(x => x.words.some(w => d.includes(w)))?.cat || (Number(m[3]) >= 0 ? 'Other income' : 'Other spending'); rows.push({ date: m[1].trim(), desc: m[2].trim(), amt: Number(m[3]), cat: c }); const o = by[c] || (by[c] = { total: 0, n: 0 }); o.total += Number(m[3]); o.n++; }
+  return { rows, totals: Object.entries(by).map(([cat, v]) => ({ cat, total: Math.round(v.total * 1e6) / 1e6, n: v.n })).sort((a, b) => a.total - b.total), bad };
+}
+export interface Persona { name: string; color: string; limit: number; note: string }
+export function personaOk(list: Persona[], p: Persona): string { const n = p.name.trim(); if (!n) return 'Give the persona a name.'; if (list.some(x => x.name.toLowerCase() === n.toLowerCase())) return 'You already have a persona with that name.'; if (!/^#[0-9a-fA-F]{6}$/.test(p.color)) return 'Pick a colour.'; if (!(p.limit >= 0)) return 'The daily limit cannot be negative.'; if (list.length >= 12) return 'Twelve personas is the most.'; return ''; }
+
 // ---------- screens ----------
 const PK = 'starsky.labs.paper', SK = 'starsky.labs.split';
 let MSG = '', DCA = { per: '100', prices: '1.00, 0.90, 0.80, 0.95, 1.10, 1.20' }, SPL = { amt: '1000' }, MARK: Record<string, string> = {};
@@ -123,8 +133,21 @@ export function widgetHtml(): string {
   <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="wg_l" value="${esc(WG.label)}" placeholder="Button text" style="width:12rem" maxlength="80"><input id="wg_a" type="number" value="${esc(WG.amt)}" placeholder="Fixed amount (optional)" style="width:11rem"><button class="pri acc" onclick="window.tkt.wgRun()">Make button</button></div>
   ${code ? `<div style="margin:.7rem 0">${code}</div><textarea readonly rows="4" style="width:100%;font-size:.78rem">${esc(code)}</textarea><button style="margin-top:.4rem" onclick="window.tkt.wgCopy()">Copy code</button>${note()}` : '<div class="mut" style="margin-top:.6rem">Open a wallet first.</div>'}`);
 }
-export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split'], ['rebal', 'Rebalance'], ['tip', 'Payment link'], ['share', 'Share a list'], ['tax', 'Tax summary'], ['widget', 'Checkout button']];
-export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : v === 'rebal' ? rebalHtml() : v === 'tip' ? tipHtml() : v === 'share' ? shareHtml() : v === 'tax' ? taxHtml() : v === 'widget' ? widgetHtml() : splitHtml());
+
+let BK = '2026-12-01, Coffee shop, -4.5\n2026-12-02, Invoice 1042, 250\n2026-12-03, Rent, -900\n2026-12-03, Gift to Sam, -20', PK2 = 'starsky.labs.personas';
+export function booksHtml(): string {
+  const r = categorize(BK);
+  return card(`<div class="k">Bookkeeping labels</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Paste lines of date, description, amount (negative for money out). It sorts them into Food, Bills, Travel, Income or Other and totals each group.</div><textarea id="bk_t" rows="6" style="width:100%">${esc(BK)}</textarea><button class="pri acc" style="margin:.5rem 0" onclick="window.tkt.bkRun()">Sort them</button>
+  ${r.bad.length ? `<div style="color:#ffb020;font-size:.82rem">Skipped ${r.bad.length} line(s) I could not read.</div>` : ''}${r.totals.map(x => `<div class="dxkv" style="display:flex;justify-content:space-between"><span>${esc(x.cat)} <span class="mut">(${x.n})</span></span><b style="color:${x.total >= 0 ? '#00ff8c' : '#ff453a'}">${x.total >= 0 ? '+' : ''}${f(x.total)}</b></div>`).join('') || '<div class="mut">Nothing to sort yet.</div>'}`);
+}
+export function personasHtml(): string {
+  const l: Persona[] = rd(PK2, []);
+  return card(`<div class="k">Personas</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Name the different ways you use money (Work, Personal, Trading), each with a colour, a note and a daily limit you want to stay under. This is a reminder list in this browser; it does not change what the wallet allows.</div>
+  ${l.map((x, i) => `<div class="row" style="gap:.5rem;align-items:center;margin-bottom:.3rem"><i style="width:.8rem;height:.8rem;border-radius:50%;background:${esc(x.color)}"></i><b style="width:8rem">${esc(x.name)}</b><span class="mut" style="flex:1;font-size:.8rem">${x.limit ? 'limit ' + f(x.limit) + ' a day · ' : ''}${esc(x.note)}</span><button class="sm" onclick="window.tkt.psRm(${i})">Remove</button></div>`).join('') || '<div class="mut">No personas yet.</div>'}
+  <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.6rem"><input id="ps_n" placeholder="Name" style="width:9rem" maxlength="30"><input id="ps_c" type="color" value="#4f7cff"><input id="ps_l" type="number" placeholder="Daily limit" style="width:8rem"><input id="ps_o" placeholder="Note" style="flex:1;min-width:10rem" maxlength="80"><button onclick="window.tkt.psAdd()">Add</button></div>${note()}`);
+}
+export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split'], ['rebal', 'Rebalance'], ['tip', 'Payment link'], ['share', 'Share a list'], ['tax', 'Tax summary'], ['widget', 'Checkout button'], ['books', 'Bookkeeping'], ['personas', 'Personas']];
+export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : v === 'rebal' ? rebalHtml() : v === 'tip' ? tipHtml() : v === 'share' ? shareHtml() : v === 'books' ? booksHtml() : v === 'personas' ? personasHtml() : v === 'tax' ? taxHtml() : v === 'widget' ? widgetHtml() : splitHtml());
 const val = (id: string) => ((document.getElementById(id) as HTMLInputElement | null)?.value || '').trim();
 export function makeApi(repaint: () => void) {
   return {
@@ -143,6 +166,9 @@ export function makeApi(repaint: () => void) {
     taxCsv() { try { void navigator.clipboard.writeText(taxYears(TAX).csv); MSG = 'CSV copied.'; } catch { MSG = 'Could not copy.'; } repaint(); },
     wgRun() { WG = { amt: val('wg_a'), label: val('wg_l') || 'Pay with LUMA' }; MSG = ''; repaint(); },
     wgCopy() { try { void navigator.clipboard.writeText(checkoutSnippet(ctx.account() || '', WG.amt, WG.label, location.origin + location.pathname)); MSG = 'Copied.'; } catch { MSG = 'Select the code and copy it.'; } repaint(); },
+    bkRun() { BK = (document.getElementById('bk_t') as HTMLTextAreaElement | null)?.value || ''; repaint(); },
+    psAdd() { const l: Persona[] = rd(PK2, []), p: Persona = { name: val('ps_n'), color: val('ps_c') || '#4f7cff', limit: Number(val('ps_l') || 0), note: val('ps_o') }; MSG = personaOk(l, p); if (!MSG) { l.push({ ...p, name: p.name.trim() }); wr(PK2, l); } repaint(); },
+    psRm(i: number) { const l: Persona[] = rd(PK2, []); l.splice(i, 1); wr(PK2, l); repaint(); },
     spRun() { SPL = { amt: val('sp_x') }; repaint(); },
     spCopy() { const rules: Rule[] = rd(SK, []), r = splitIncoming(Number(SPL.amt), rules); const txt = r.parts.filter(x => x.addr && x.amt > 0).map(x => `${x.addr}, ${x.amt}`).join('\n'); try { void navigator.clipboard.writeText(txt); MSG = 'Copied. Paste it into Bulk pay.'; } catch { MSG = txt; } repaint(); },
   };
