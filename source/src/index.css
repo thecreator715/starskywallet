@@ -1688,3 +1688,4 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .lk .vault>small:first-child{font-family:'JetBrains Mono',ui-monospace,monospace!important;text-transform:uppercase;letter-spacing:.28em;font-size:.72rem;font-weight:600;opacity:.75}
 .lk .vault>small:not(:first-child){font-family:'Sora',system-ui,sans-serif!important;font-size:1.02rem;font-weight:500;opacity:.95}
 @media(max-width:700px){.lk .vault .big{font-size:clamp(1.8rem,9vw,2.6rem)}.lk .vault>small:first-child{letter-spacing:.18em}}
+#tk_gen[readonly]{opacity:.85;cursor:not-allowed;user-select:none;-webkit-user-select:none;pointer-events:none;caret-color:transparent}
