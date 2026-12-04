@@ -349,10 +349,10 @@ export async function refresh(force = false) {
         if (gg) MG.mine = await derive(sv.evs, gg);
       }
     } catch {}
-    if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 10) {
+    if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 60) {
       // a dropped or still-opening link is not an error worth showing: keep the saved data and try again until it is back
-      retryN++; MG.err = retryN > 3 ? 'Reconnecting to the node… showing the last saved data.' : '';
-      setTimeout(() => { MG.loading = false; MG.at = 0; refresh(true).catch(() => {}); }, 2500);
+      retryN++; MG.err = retryN > 3 ? 'The node is slow or restarting. Showing the last saved data and retrying' + (retryN > 8 ? ' (try Recall positions from chain once it is back)' : '') + '…' : '';
+      setTimeout(() => { MG.loading = false; MG.at = 0; refresh(true).catch(() => {}); }, Math.min(20000, 2500 + retryN * 1500));
     } else MG.err = 'Node API error: ' + msg + '. Showing the last saved data.';
   }
   if (!MG.err || !/Reconnecting/.test(MG.err)) { /* keep */ }
