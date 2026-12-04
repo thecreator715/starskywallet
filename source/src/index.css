@@ -1746,3 +1746,14 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .card.hero>.actions{position:absolute;top:.8rem;right:1.1rem;margin:0;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;max-width:62%;z-index:3}
 .card.hero>.actions button{padding:.5rem .95rem;font-size:.86rem;border-radius:14px}
 @media(max-width:900px){.card.hero>.actions{position:static;max-width:none;justify-content:flex-start;margin-top:.8rem}}
+
+/* Social: full width */
+.sc{grid-template-columns:248px minmax(0,1fr) 330px!important;max-width:none!important;width:100%!important;justify-content:stretch!important}
+.sc-acts{max-width:none!important;justify-content:space-between}
+.sc-editpg{max-width:none!important}
+@media(max-width:1120px){.sc{grid-template-columns:72px minmax(0,1fr)!important}}
+@media(max-width:700px){.sc{grid-template-columns:minmax(0,1fr)!important}}
+.sc{grid-template-columns:210px minmax(0,1fr) 290px!important;gap:18px!important}
+@media(max-width:1120px){.sc{grid-template-columns:72px minmax(0,1fr)!important}}
+@media(max-width:700px){.sc{grid-template-columns:minmax(0,1fr)!important}}
+.sc-main,.sc-feed{max-width:none!important}
