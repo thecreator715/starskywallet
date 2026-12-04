@@ -457,8 +457,13 @@ export async function loadAssets() {
     paBusy = false;
   }
 }
+const MVK = () => 'starsky.mv.' + String(ctx.account() || '') + '.' + ctx.netKey();
+const mvLoad = (): any => { try { return JSON.parse(localStorage.getItem(MVK()) || '{}') || {}; } catch { return {}; } };
+const mvSave = () => { try { localStorage.setItem(MVK(), JSON.stringify({ g: keep.mvg, l: keep.mvl, v: keep.vol })); } catch { /* storage full or blocked */ } };
 export function moversShell() {
-  return `<div class="card c3 hc" id="mv_g">${keep.mvg || ''}</div><div class="card c3 hc" id="mv_l">${keep.mvl || ''}</div>`;
+  const c = mvLoad(), wait = '<div class="k">Loading 24h movers…</div><div class="mut" style="font-size:.8rem;padding:.6rem 0">Showing the last reading as soon as the node answers.</div>';
+  if (!keep.mvg && c.g) keep.mvg = c.g; if (!keep.mvl && c.l) keep.mvl = c.l; if (!keep.vol && c.v) keep.vol = c.v;
+  return `<div class="card c3 hc" id="mv_g">${keep.mvg || wait}</div><div class="card c3 hc" id="mv_l">${keep.mvl || wait}</div>`;
 }
 export function heroShell() {
   return `<div id="hero_x" style="margin-top:.8rem;position:relative;z-index:1">${keep.hero || ''}</div>`;
@@ -501,7 +506,7 @@ function heroPaint(rows: any[], t: any) {
   el.innerHTML = html;
   keep.hero = html;
   keep.mvg = mv('Top 5 Gainers · 24h %', gain, '#3dffa0'); keep.mvl = mv('Top 5 Losers · 24h %', lose, '#ff6b6b');
-  { const g = $('mv_g'), l = $('mv_l'); if (g) g.innerHTML = keep.mvg; if (l) l.innerHTML = keep.mvl; }
+  { const g = $('mv_g'), l = $('mv_l'); if (g) g.innerHTML = keep.mvg; if (l) l.innerHTML = keep.mvl; mvSave(); }
   void volPaint(t, tile);
 }
 let volBusy = false;
@@ -527,7 +532,7 @@ async function volPaint(t: any, tile: any) {
       if (v > 0) { vol += v; n++; }
     }
     const h = tile('Daily wallet vol', un != null ? usd(vol * un) : fmt(vol, 2) + ' ' + esc(ctx.native()), n + ' transaction' + (n === 1 ? '' : 's') + ' · in + out, 24h', '#fff');
-    keep.vol = h; const el = $('hero_vol'); if (el) el.innerHTML = h;
+    keep.vol = h; mvSave(); const el = $('hero_vol'); if (el) el.innerHTML = h;
   } catch {} finally { volBusy = false; }
 }
 function renderAssets() {
