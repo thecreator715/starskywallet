@@ -11,6 +11,7 @@ import * as T2 from './toolkit2.ts';
 import * as T3 from './toolkit3.ts';
 import * as T4 from './toolkit4.ts';
 import * as T5 from './toolkit5.ts';
+import * as T6 from './toolkit6.ts';
 import { featOn } from './features.ts';
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement | null;
@@ -20,9 +21,9 @@ const wr = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify
 const GREEN = '#3ddc84', RED = '#ff5b5b', AMB = '#f5b84b';
 const chip = (t: string, c: string) => `<span style="display:inline-block;padding:.08rem .5rem;border-radius:99px;font-size:.78rem;background:${c}22;color:${c}">${esc(t)}</span>`;
 const tile = (k: string, v: string, sub = '') => `<div class="tile" style="min-width:9rem;flex:1"><div class="mut" style="font-size:.8rem">${esc(k)}</div><div style="font-size:1.2rem;font-weight:800;margin:.1rem 0">${v}</div><div class="mut" style="font-size:.78rem">${sub}</div></div>`;
-type VW = 'bulk' | 'orders' | 'protect' | 'pay' | 'clean' | 'watch' | 'journal' | 'contacts' | 'safety' | 'digest' | 'earn' | 'badges' | 'paper' | 'dca' | 'split' | 'rebal' | 'tip' | 'share' | 'tax' | 'widget' | 'books' | 'personas' | 'offline' | 'stream' | 'mile' | 'cash' | 'names' | 'creator';
+type VW = 'bulk' | 'orders' | 'protect' | 'pay' | 'clean' | 'watch' | 'journal' | 'contacts' | 'safety' | 'digest' | 'earn' | 'badges' | 'paper' | 'dca' | 'split' | 'rebal' | 'tip' | 'share' | 'tax' | 'widget' | 'books' | 'personas' | 'offline' | 'stream' | 'mile' | 'cash' | 'names' | 'creator' | 'route' | 'ladder' | 'slip' | 'comp' | 'fail' | 'valid' | 'dog' | 'note' | 'gate' | 'share6';
 let VIEW = 'bulk' as VW;
-const TABS: [VW, string][] = ([['bulk', 'Bulk pay & split bill'], ['orders', 'Auto orders'], ['protect', 'Protect & co-sign'], ['pay', 'Get paid & gifts'], ['clean', 'Cleanup & health'], ['watch', 'Watchlist & alerts'], ['journal', 'Journal'], ...(T2.tabs as [VW, string][]), ...(T3.tabs as [VW, string][]), ...(T4.tabs as [VW, string][]), ...(T5.tabs as [VW, string][])] as [VW, string][]).filter(([k]) => featOn(({ paper: 'paper', dca: 'dca', split: 'split', rebal: 'rebal', tip: 'tip', share: 'share', tax: 'tax', widget: 'widget', books: 'books', personas: 'personas', offline: 'offline', stream: 'stream', mile: 'mile', cash: 'cash', names: 'names', creator: 'creator' } as Record<string, string>)[k] || '_'));
+const TABS: [VW, string][] = ([['bulk', 'Bulk pay & split bill'], ['orders', 'Auto orders'], ['protect', 'Protect & co-sign'], ['pay', 'Get paid & gifts'], ['clean', 'Cleanup & health'], ['watch', 'Watchlist & alerts'], ['journal', 'Journal'], ...(T2.tabs as [VW, string][]), ...(T3.tabs as [VW, string][]), ...(T4.tabs as [VW, string][]), ...(T5.tabs as [VW, string][]), ...(T6.tabs.map(([k, l]) => [k === 'share' ? 'share6' : k, l]) as [VW, string][])] as [VW, string][]).filter(([k]) => featOn(({ paper: 'paper', dca: 'dca', split: 'split', rebal: 'rebal', tip: 'tip', share: 'share', tax: 'tax', widget: 'widget', books: 'books', personas: 'personas', offline: 'offline', stream: 'stream', mile: 'mile', cash: 'cash', names: 'names', creator: 'creator', route: 'route', ladder: 'ladder', slip: 'slip', comp: 'comp', fail: 'fail', valid: 'valid', dog: 'dog', note: 'note', gate: 'gate', share6: 'share6' } as Record<string, string>)[k] || '_'));
 
 // ---------- pure helpers (tested) ----------
 export function parsePay(txt: string): { rows: { addr: string; amt?: number }[]; bad: string[] } {
@@ -342,13 +343,14 @@ function paint() {
   const t = document.getElementById('tk_tabs'), b = document.getElementById('tk_body'); if (!t || !b) return;
   t.innerHTML = TABS.map(([k, l]) => `<button class="sm ${VIEW === k ? 'pri' : ''}" onclick="window.tkt.view('${k}')">${l}</button>`).join('');
   const a = document.activeElement; if (a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) && b.contains(a)) return;
-  b.innerHTML = VIEW === 'bulk' ? bulkHtml() : VIEW === 'orders' ? ordersHtml() : VIEW === 'protect' ? protectHtml() : VIEW === 'pay' ? payHtml() : VIEW === 'clean' ? cleanHtml() : VIEW === 'watch' ? watchHtml() : VIEW === 'journal' ? journalHtml() : VIEW === 'earn' || VIEW === 'badges' ? T3.html(VIEW) : VIEW === 'paper' || VIEW === 'dca' || VIEW === 'split' || VIEW === 'rebal' || VIEW === 'tip' || VIEW === 'share' || VIEW === 'tax' || VIEW === 'widget' || VIEW === 'books' || VIEW === 'personas' ? T4.html(VIEW) : VIEW === 'offline' || VIEW === 'stream' || VIEW === 'mile' || VIEW === 'cash' || VIEW === 'names' || VIEW === 'creator' ? T5.html(VIEW) : T2.html(VIEW);
+  b.innerHTML = VIEW === 'bulk' ? bulkHtml() : VIEW === 'orders' ? ordersHtml() : VIEW === 'protect' ? protectHtml() : VIEW === 'pay' ? payHtml() : VIEW === 'clean' ? cleanHtml() : VIEW === 'watch' ? watchHtml() : VIEW === 'journal' ? journalHtml() : VIEW === 'earn' || VIEW === 'badges' ? T3.html(VIEW) : VIEW === 'paper' || VIEW === 'dca' || VIEW === 'split' || VIEW === 'rebal' || VIEW === 'tip' || VIEW === 'share' || VIEW === 'tax' || VIEW === 'widget' || VIEW === 'books' || VIEW === 'personas' ? T4.html(VIEW) : VIEW === 'offline' || VIEW === 'stream' || VIEW === 'mile' || VIEW === 'cash' || VIEW === 'names' || VIEW === 'creator' ? T5.html(VIEW) : ['route', 'ladder', 'slip', 'comp', 'fail', 'valid', 'dog', 'note', 'gate', 'share6'].includes(VIEW) ? T6.html(VIEW === 'share6' ? 'share' : VIEW) : T2.html(VIEW);
 }
 async function refresh() { if (busy) return; busy = true; try { await readWallet(); if (VIEW === 'journal') await journalLoad(); if (VIEW === 'earn' || VIEW === 'badges') await T3.load(VIEW); if (VIEW === 'watch') await watchTick(); if (VIEW === 'orders') await ordersTick(); if (VIEW === 'protect') { await readSigners(); await delayedTick(); } if (VIEW === 'pay') { await recurTick(); await scanInvoices(); } } finally { busy = false; paint(); } }
 export function view(v: VW) { VIEW = v; MSG = ''; paint(); void refresh(); }
 export function mount() { paint(); void refresh(); }
 export function start() { clearInterval(tmr); tmr = setInterval(() => { void watchTick(); void ordersTick(); void delayedTick(); void recurTick(); void scanInvoices(); void T3.tick(); }, 30000); }
 export const tkpApi = T5.makeApi(() => paint());
+export const tk6Api = T6.makeApi(() => paint());
 export const api = {
   ...T3.makeApi(() => paint()),
   ...T4.makeApi(() => paint()),

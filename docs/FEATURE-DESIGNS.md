@@ -211,3 +211,6 @@ In Starsky, Settings has a Features card that lists every idea here. Built featu
 
 ## Update: built in the Labs "Pay+" tabs
 Ideas 8, 19, 26, 28, 29 and 30 now have working screens (Pay later, Streaming, Cash-back, Names, Creator page, Milestones). The ones that move money (28, 19, 30, 26, 8) are off until switched on in Settings > Features, always show a summary, and send only after "Confirm and send". Still open: a registry account for names, an arbiter for milestones, and testnet runs before mainnet use.
+
+## Update: Planners
+Ideas 39, 46, 50, 54, 55, 56, 58, 61, 74, 81 and 87 (math only) have Labs screens. They plan or compute and never send money. Not built: 31, 35, 40, 41, 45, 47 (servers, legal review or trusted parties), and the wiring of 34, 36, 37, 64, 68, 70.
