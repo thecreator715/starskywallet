@@ -61,8 +61,14 @@ const dt = () => Math.max(0, (Date.now() - S.at) / 1000);
 const earnTok = (r: any) => (r.earnedTok || 0) + (r.perDayTok || 0) / 86400 * dt();
 const canNow = (r: any, c: any) => !!c.open && earnTok(r) > 0;
 const AK = () => 'rw.auto.' + (myAddr() || '-');
-const autoGet = (): { on: boolean; last: number } => { try { const j = JSON.parse(localStorage.getItem(AK()) || 'null'); return j && typeof j === 'object' ? { on: !!j.on, last: +j.last || 0 } : { on: false, last: 0 }; } catch { return { on: false, last: 0 }; } };
-const autoSet = (v: { on: boolean; last: number }) => { try { localStorage.setItem(AK(), JSON.stringify(v)); } catch {} };
+const AP = 'rw.auto.pref';
+const autoGet = (): { on: boolean; last: number } => {
+  let on: boolean | null = null, last = 0;
+  try { const j = JSON.parse(localStorage.getItem(AK()) || 'null'); if (j && typeof j === 'object') { on = !!j.on; last = +j.last || 0; } } catch {}
+  if (on === null) { try { on = localStorage.getItem(AP) === '1'; } catch { on = false; } }
+  return { on: !!on, last };
+};
+const autoSet = (v: { on: boolean; last: number }) => { try { localStorage.setItem(AK(), JSON.stringify(v)); localStorage.setItem(AP, v.on ? '1' : '0'); } catch {} };
 const DAY = 86400e3;
 let autoBusy = false;
 async function autoTick() {
