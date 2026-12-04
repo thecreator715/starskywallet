@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-globalThis.window = globalThis; globalThis.localStorage = { s: {}, getItem(k) { return this.s[k] ?? null; }, setItem(k, v) { this.s[k] = v; } };
+globalThis.window = globalThis; globalThis.localStorage = { s: {}, getItem(k) { return this.s[k] ?? null; }, setItem(k, v) { this.s[k] = v; }, removeItem(k) { delete this.s[k]; } };
 const G = await import('../.tmp/sg.mjs'); let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 const b = { x: 10, out: 9, impactPct: 0.1, vsMarketPct: 0, vsNextBestPct: null, hops: ['pool'], feeUsd: 0.0001, fromSym: 'A', toSym: 'B' };
 ok(G.fairPrice(b).level === 'ok', 'fair'); ok(G.fairPrice({ ...b, vsMarketPct: -8 }).level === 'bad', 'bad'); ok(G.fairPrice({ ...b, vsMarketPct: -2 }).level === 'warn', 'warn'); ok(G.fairPrice({ ...b, vsNextBestPct: -1 }).level === 'warn', 'next');
@@ -12,3 +12,12 @@ ok(G.dustLeft(10, 9.9, 1) !== '' && G.dustLeft(10, 5, 1) === '' && G.dustLeft(10
 G.addReceipt({ t: 1, from: 'A', to: 'B', paid: 1, got: 2, hash: 'H', route: 'pool' }); ok(G.receipts().length === 1 && /H/.test(G.receiptCsv(G.receipts())), 'receipt');
 ok(/Swap Guard/.test(G.card(b, ['w'], G.receipts())) && !/NaN|undefined/.test(G.card(b, [], [])), 'card');
 console.log(n + ' checks passed');
+const R = (out, h) => ({ out, hops: [h] });
+ok(/AMM pool pays/.test(G.venueGap([R(103, 'AMM pool'), R(100, 'Order book')])) && G.venueGap([R(100.1, 'A'), R(100, 'B')]) === '' && G.venueGap([R(5, 'A')]) === '', 'venue');
+ok(/\+10/.test(G.sinceLast({ paid: 10, got: 10 }, 1.1, 'B', 'A')) && G.sinceLast(undefined, 1, 'B', 'A') === '', 'since');
+const t = G.sizeTable(100, 99, 1); ok(t.length === 4 && t[3].impact === 4 && t[3].get / t[3].amt < t[0].get / t[0].amt, 'sizes'); ok(G.sizeTable(0, 1, 1).length === 0, 'sizes0');
+const rs = [{ t: Date.now(), usd: 80 }, { t: Date.now() - 2 * 864e5, usd: 500 }];
+ok(G.spentToday(rs) === 80 && G.limitCheck(rs, 30, 100) !== '' && G.limitCheck(rs, 10, 100) === '' && G.limitCheck(rs, 500, 0) === '', 'limit');
+G.setDailyLimit(250); ok(G.dailyLimit() === 250, 'limit saved'); G.setDailyLimit(0); ok(G.dailyLimit() === 0, 'limit off');
+ok(!/NaN|undefined/.test(G.card({ x: 10, out: 9, impactPct: 2, vsMarketPct: -1, vsNextBestPct: null, hops: ['AMM pool'], feeUsd: null, fromSym: 'A', toSym: 'B' }, [], [], { venue: 'v', since: 's', limitUsd: 5 })), 'card2');
+console.log(n + ' checks passed (total)');

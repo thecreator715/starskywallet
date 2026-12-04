@@ -40,15 +40,41 @@ export function tokenScreen(name: string, known: string[], issuerFlags: number |
 /** 10. Warn about a leftover too small to use. */
 export const dustLeft = (balance: number, x: number, usdPerUnit: number | null, minUsd = 1): string => { const left = balance - x; return left > 0 && usdPerUnit != null && left * usdPerUnit < minUsd ? `This leaves about $${f(left * usdPerUnit, 2)} of ${'this token'} behind, too small to use. Consider swapping all of it.` : ''; };
 
+/** 16. When a single-venue route is clearly better than another single-venue route, say which venue and by how much. */
+export function venueGap(routes: { out: number; hops: string[] }[]): string {
+  const one = routes.filter(r => r.hops.length === 1 && r.out > 0), best = one.slice().sort((a, b) => b.out - a.out)[0], worst = one.slice().sort((a, b) => a.out - b.out)[0];
+  if (!best || !worst || best === worst || best.hops[0] === worst.hops[0]) return '';
+  const g = (best.out / worst.out - 1) * 100; return g >= 0.3 ? `${best.hops[0]} pays ${f(g, 2)}% more than ${worst.hops[0]} right now. The two venues disagree, so waiting a few seconds may change the best route.` : '';
+}
+/** 49. What changed since your last swap in this pair. */
+export function sinceLast(last: { paid: number; got: number } | undefined, nowRate: number, toSym: string, fromSym: string): string {
+  if (!last || !(last.paid > 0) || !(nowRate > 0)) return '';
+  const was = last.got / last.paid, ch = (nowRate / was - 1) * 100;
+  return `Last time you got ${f(was, 6)} ${toSym} per ${fromSym}. Now it is ${f(nowRate, 6)} (${ch >= 0 ? '+' : ''}${f(ch, 2)}%).`;
+}
+/** 46. Rough result at other sizes, assuming price impact grows in line with size. Marked approximate on screen. */
+export function sizeTable(x: number, out: number, impactPct: number): { mult: number; amt: number; get: number; impact: number }[] {
+  if (!(x > 0 && out > 0)) return [];
+  const rate0 = out / x / (1 - impactPct / 100 || 1); // rate with no impact
+  return [0.5, 1, 2, 4].map(m => { const imp = impactPct * m; return { mult: m, amt: x * m, impact: imp, get: x * m * rate0 * (1 - Math.min(99, imp) / 100) }; });
+}
+/** 38. Daily spending limit across swaps made on this device. */
+export const spentToday = (rs: { t: number; usd?: number }[], now = Date.now()) => rs.filter(r => now - r.t < 864e5).reduce((a, r) => a + (r.usd || 0), 0);
+export const LIMIT_KEY = 'luma.swap.dailyLimitUsd';
+export const dailyLimit = (): number => { try { const n = Number(localStorage.getItem(LIMIT_KEY)); return n > 0 ? n : 0; } catch { return 0; } };
+export const setDailyLimit = (n: number) => { try { n > 0 ? localStorage.setItem(LIMIT_KEY, String(n)) : localStorage.removeItem(LIMIT_KEY); } catch { /* storage unavailable */ } };
+export const limitCheck = (rs: { t: number; usd?: number }[], usd: number, limit: number): string => (limit > 0 && usd > 0 && spentToday(rs) + usd > limit ? `This would take you over your daily swap limit of $${f(limit, 0)} (already swapped about $${f(spentToday(rs), 0)} today). Raise the limit in Swap Guard if this is intended.` : '');
+
 // 8. Receipts, kept on this device.
-export interface Receipt { t: number; from: string; to: string; paid: number; got: number; hash: string; route: string }
+export interface Receipt { usd?: number; t: number; from: string; to: string; paid: number; got: number; hash: string; route: string }
 const KEY = 'luma.swap.receipts';
 export const receipts = (): Receipt[] => { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 export function addReceipt(r: Receipt) { try { localStorage.setItem(KEY, JSON.stringify([r, ...receipts()].slice(0, 200))); } catch { /* storage unavailable */ } }
 export const receiptCsv = (rs: Receipt[]) => DP.csv(['time', 'paid_token', 'paid', 'received_token', 'received', 'route', 'transaction'], rs.map(r => [new Date(r.t).toISOString(), r.from, r.paid, r.to, r.got, r.route, r.hash]));
 
 const col = (l: string) => (l === 'ok' || l === 'low' ? 'up' : l === 'warn' || l === 'medium' ? '' : 'dn');
-export function card(i: In, warns: string[], recent: Receipt[]): string {
+export interface Extra { venue: string; since: string; limitUsd: number }
+export function card(i: In, warns: string[], recent: Receipt[], ex: Extra = { venue: '', since: '', limitUsd: 0 }): string {
   const fp = fairPrice(i), sr = sandwichRisk(i.impactPct), sl = slices(i.x, i.impactPct);
   const row = (k: string, v: string, c = '') => `<div class="r"><span>${k}</span><b class="${c}">${v}</b></div>`;
   return `<details class="swguard" style="margin:.8rem 0" open><summary style="font-weight:800;cursor:pointer">Swap Guard</summary>
@@ -56,6 +82,9 @@ export function card(i: In, warns: string[], recent: Receipt[]): string {
     ${row('Trade-ahead risk', sr.level, col(sr.level))}<div class="mut" style="font-size:.78rem;margin:-.2rem 0 .4rem">${sr.text}</div>
     ${sl.n > 1 ? row('Suggested slices', `${sl.n} swaps of about ${f(sl.each, 4)} ${i.fromSym}`) + `<div class="mut" style="font-size:.78rem;margin:-.2rem 0 .4rem">Each would move the price about ${f(sl.eachImpact, 2)}%. Do them a few minutes apart.</div>` : ''}
     ${warns.map(w => `<div class="swerr">${w}</div>`).join('')}
+    ${ex.venue ? `<div class="mut" style="font-size:.78rem;margin:.3rem 0"><b>Venues:</b> ${ex.venue}</div>` : ''}${ex.since ? `<div class="mut" style="font-size:.78rem;margin:.3rem 0"><b>Since your last swap:</b> ${ex.since}</div>` : ''}
+    <div class="mut" style="font-size:.78rem;margin:.3rem 0"><b>At other sizes (approximate):</b> ${sizeTable(i.x, i.out, i.impactPct).map(r => `${f(r.amt, 4)} → ${f(r.get, 4)} ${i.toSym} (${f(r.impact, 2)}% impact)`).join(' · ')}</div>
+    <div class="mut" style="font-size:.78rem;margin:.3rem 0">Daily swap limit: <input id="sg_lim" type="number" min="0" placeholder="none" value="${ex.limitUsd || ''}" style="width:6rem" onchange="window.sw.limit(this.value)"> USD <span>(set 0 or empty to turn off; spent today is counted on this device)</span></div>
     <div class="mut" style="font-size:.8rem;margin:.4rem 0"><b>Why this price:</b> ${why(i)}</div>
     ${recent.length ? `<div class="mut" style="font-size:.78rem"><b>Your last swaps</b><br>${recent.slice(0, 3).map(r => `${new Date(r.t).toLocaleString()}: ${f(r.paid, 4)} ${r.from} → ${f(r.got, 4)} ${r.to}`).join('<br>')}<br><button class="sm ghost" onclick="window.sw.csv()">Download all as CSV</button></div>` : ''}</div></details>`;
 }
