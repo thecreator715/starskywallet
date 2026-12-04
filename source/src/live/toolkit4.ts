@@ -1,6 +1,6 @@
 // Toolkit "Labs": paper trading, a DCA / what-if simulator and an income auto-split planner. Nothing here signs or sends; everything is local to this browser.
 import { esc } from './util.ts';
-import { buildLink } from './safety.ts';
+import { buildLink, costBasis, toCsv } from './safety.ts';
 import { ctx } from './ctx.ts';
 const rd = (k: string, d: any) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch { return d; } };
 const wr = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ } };
@@ -45,6 +45,21 @@ export function rebalance(hold: Record<string, number>, target: Record<string, n
 /** Share a list as a link and read it back. Only well-formed entries come back. */
 export const shareList = (items: string[], base = ''): string => base + '#list=' + encodeURIComponent(items.join(','));
 export const readList = (s: string): string[] => { const m = /#list=([^&]*)/.exec(s); if (!m) return []; try { return decodeURIComponent(m[1]).split(',').map(x => x.trim()).filter(x => /^[A-Za-z0-9_.:\-]{1,60}$/.test(x)).slice(0, 100); } catch { return []; } };
+
+/** Realized gains by calendar year from lines "YYYY-MM-DD, qty, price" (negative qty = sell), using average cost. */
+export function taxYears(txt: string): { years: { year: number; gain: number; sells: number }[]; csv: string; bad: string[]; left: number } {
+  const fills: { t: number; qty: number; price: number }[] = [], bad: string[] = [];
+  for (const l of txt.split(/\n/).map(x => x.trim()).filter(Boolean)) { const m = /^(\d{4}-\d{2}-\d{2})[\s,;]+(-?[\d.]+)[\s,;]+([\d.]+)$/.exec(l), t0 = m ? Date.parse(m[1] + 'T00:00:00Z') : NaN; if (!m || !isFinite(t0) || !(Number(m[2]) !== 0) || !(Number(m[3]) >= 0)) { bad.push(l); continue; } fills.push({ t: t0, qty: Number(m[2]), price: Number(m[3]) }); }
+  const cb = costBasis(fills), by: Record<number, { gain: number; sells: number }> = {};
+  for (const r of cb.rows) if (r.qty < 0) { const y = new Date(r.t).getUTCFullYear(), o = by[y] || (by[y] = { gain: 0, sells: 0 }); o.gain += r.gain; o.sells++; }
+  const years = Object.keys(by).map(Number).sort().map(y => ({ year: y, gain: by[y].gain, sells: by[y].sells }));
+  return { years, csv: toCsv([['date', 'quantity', 'price', 'realized gain'], ...cb.rows.map(r => [new Date(r.t).toISOString().slice(0, 10), r.qty, r.price, r.qty < 0 ? Math.round(r.gain * 100) / 100 : ''])]), bad, left: cb.qty };
+}
+/** An HTML button a website can paste in to take a LUMA payment. Everything is escaped; the link only carries what the buyer will see. */
+export function checkoutSnippet(to: string, amount: string, label: string, base: string): string {
+  const link = buildLink({ to, amount: amount || undefined, memo: label.slice(0, 80) || undefined }, base), a = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  return `<a href="${a(link)}" target="_blank" rel="noopener" style="display:inline-block;padding:.7rem 1.2rem;border-radius:10px;background:#00c070;color:#04110a;font:600 16px system-ui,sans-serif;text-decoration:none">${a(label || 'Pay with LUMA')}</a>`;
+}
 
 // ---------- screens ----------
 const PK = 'starsky.labs.paper', SK = 'starsky.labs.split';
@@ -93,8 +108,23 @@ export function shareHtml(): string {
   <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="sh_i" placeholder="LUMA, BTC, ETH" style="flex:1;min-width:14rem"><button class="pri acc" onclick="window.tkt.shMake()">Make link</button></div>${SH ? `<div style="margin-top:.6rem;word-break:break-all;font-size:.82rem" class="mut">${esc(SH)}</div>` : ''}
   <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.8rem"><input id="sh_l" placeholder="Paste a shared link" style="flex:1;min-width:14rem"><button onclick="window.tkt.shRead()">Read it</button></div>${note()}`);
 }
-export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split'], ['rebal', 'Rebalance'], ['tip', 'Payment link'], ['share', 'Share a list']];
-export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : v === 'rebal' ? rebalHtml() : v === 'tip' ? tipHtml() : v === 'share' ? shareHtml() : splitHtml());
+
+let TAX = '2025-01-10, 100, 1.00\n2025-06-01, -40, 1.50\n2026-02-01, -30, 2.00', WG = { amt: '', label: 'Pay with LUMA' };
+export function taxHtml(): string {
+  const r = taxYears(TAX);
+  return card(`<div class="k">Tax summary</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Paste your buys and sells for one asset: date, quantity (negative for a sell) and price. It uses average cost and shows realized gains per year. It is a helper for your records, not tax advice.</div>
+  <textarea id="tx_t" rows="6" style="width:100%">${esc(TAX)}</textarea><div class="row" style="gap:.4rem;margin:.5rem 0"><button class="pri acc" onclick="window.tkt.taxRun()">Calculate</button>${r.years.length ? '<button onclick="window.tkt.taxCsv()">Copy CSV</button>' : ''}</div>
+  ${r.bad.length ? `<div style="color:#ffb020;font-size:.82rem">Skipped ${r.bad.length} line(s) I could not read: ${esc(r.bad.slice(0, 2).join(' | '))}</div>` : ''}${note()}
+  ${r.years.length ? r.years.map(y => `<div class="dxkv" style="display:flex;justify-content:space-between"><span>${y.year} · ${y.sells} sale${y.sells === 1 ? '' : 's'}</span><b style="color:${y.gain >= 0 ? '#00ff8c' : '#ff453a'}">${y.gain >= 0 ? '+' : ''}${f(y.gain)}</b></div>`).join('') + `<div class="mut" style="font-size:.8rem;margin-top:.4rem">Still holding ${f(r.left, 6)} units.</div>` : '<div class="mut">No sales yet, so no realized gains.</div>'}`);
+}
+export function widgetHtml(): string {
+  const me = ctx.account() || '', code = me ? checkoutSnippet(me, WG.amt, WG.label, location.origin + location.pathname) : '';
+  return card(`<div class="k">Checkout button for your website</div><div class="mut" style="font-size:.84rem;margin:.2rem 0 .6rem">Paste one line of HTML into any site and customers can pay you in LUMA. It opens Starsky with the payment filled in.</div>
+  <div class="row" style="gap:.4rem;flex-wrap:wrap"><input id="wg_l" value="${esc(WG.label)}" placeholder="Button text" style="width:12rem" maxlength="80"><input id="wg_a" type="number" value="${esc(WG.amt)}" placeholder="Fixed amount (optional)" style="width:11rem"><button class="pri acc" onclick="window.tkt.wgRun()">Make button</button></div>
+  ${code ? `<div style="margin:.7rem 0">${code}</div><textarea readonly rows="4" style="width:100%;font-size:.78rem">${esc(code)}</textarea><button style="margin-top:.4rem" onclick="window.tkt.wgCopy()">Copy code</button>${note()}` : '<div class="mut" style="margin-top:.6rem">Open a wallet first.</div>'}`);
+}
+export const tabs: [string, string][] = [['paper', 'Paper trading'], ['dca', 'DCA & what-if'], ['split', 'Income split'], ['rebal', 'Rebalance'], ['tip', 'Payment link'], ['share', 'Share a list'], ['tax', 'Tax summary'], ['widget', 'Checkout button']];
+export const html = (v: string) => (v === 'paper' ? paperHtml() : v === 'dca' ? dcaHtml() : v === 'rebal' ? rebalHtml() : v === 'tip' ? tipHtml() : v === 'share' ? shareHtml() : v === 'tax' ? taxHtml() : v === 'widget' ? widgetHtml() : splitHtml());
 const val = (id: string) => ((document.getElementById(id) as HTMLInputElement | null)?.value || '').trim();
 export function makeApi(repaint: () => void) {
   return {
@@ -109,6 +139,10 @@ export function makeApi(repaint: () => void) {
     tipCopy() { const me = ctx.account() || '', l = buildLink({ to: me, amount: TIP.amt || undefined, memo: TIP.memo || undefined }, location.origin + location.pathname); try { void navigator.clipboard.writeText(l); MSG = 'Copied.'; } catch { MSG = 'Select the link above and copy it.'; } repaint(); },
     shMake() { const items = val('sh_i').split(/[,\s]+/).filter(Boolean); SH = items.length ? shareList(items, location.origin + location.pathname) : ''; repaint(); },
     shRead() { const l = readList(val('sh_l')); MSG = l.length ? 'Found: ' + l.join(', ') : 'No list found in that link.'; repaint(); },
+    taxRun() { TAX = (document.getElementById('tx_t') as HTMLTextAreaElement | null)?.value || ''; MSG = ''; repaint(); },
+    taxCsv() { try { void navigator.clipboard.writeText(taxYears(TAX).csv); MSG = 'CSV copied.'; } catch { MSG = 'Could not copy.'; } repaint(); },
+    wgRun() { WG = { amt: val('wg_a'), label: val('wg_l') || 'Pay with LUMA' }; MSG = ''; repaint(); },
+    wgCopy() { try { void navigator.clipboard.writeText(checkoutSnippet(ctx.account() || '', WG.amt, WG.label, location.origin + location.pathname)); MSG = 'Copied.'; } catch { MSG = 'Select the code and copy it.'; } repaint(); },
     spRun() { SPL = { amt: val('sp_x') }; repaint(); },
     spCopy() { const rules: Rule[] = rd(SK, []), r = splitIncoming(Number(SPL.amt), rules); const txt = r.parts.filter(x => x.addr && x.amt > 0).map(x => `${x.addr}, ${x.amt}`).join('\n'); try { void navigator.clipboard.writeText(txt); MSG = 'Copied. Paste it into Bulk pay.'; } catch { MSG = txt; } repaint(); },
   };

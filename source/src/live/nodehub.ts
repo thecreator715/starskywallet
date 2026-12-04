@@ -355,7 +355,8 @@ function drawMe() {
 
 // ----- Analytics tab -----
 function anaTab() {
-  return `<div class="nhg"><div class="card s6"><div class="k">What is happening on the network</div><div id="nh_a1" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.5rem"></div></div>
+  return `<div class="nhg"><div class="card s12"><div class="k">Look up any ledger</div><div class="row" style="gap:.4rem;margin:.5rem 0;flex-wrap:wrap"><input id="nh_lq" type="number" placeholder="Ledger number" style="width:12rem"><button class="nhchip on" onclick="window.nh.lookup()">Look up</button><button class="nhchip" onclick="window.nh.lookup(-1)">Latest</button></div><div id="nh_lr" class="mut" style="font-size:.85rem">See what happened in any past ledger: when it closed, how many transactions it held and which kinds.</div></div></div>
+  <div class="nhg"><div class="card s6"><div class="k">What is happening on the network</div><div id="nh_a1" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin-top:.5rem"></div></div>
   <div class="card s6"><div class="k">Success rate</div><div id="nh_a2"></div><div class="k" style="margin-top:.9rem">Your connection: answer time (ms)</div><div id="nh_a3"></div></div></div>
   <div class="nhg"><div class="card s6"><div class="k">Your earnings</div><div id="nh_a8" style="margin-top:.3rem"></div></div>
   <div class="card s6"><div class="k">Transaction types per ledger (last 40)</div><div id="nh_a7"></div></div></div>
@@ -766,6 +767,11 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   mapZoomIn() { MAP.zoom = Math.min(3, MAP.zoom * 1.25); },
   mapZoomOut() { MAP.zoom = Math.max(0.5, MAP.zoom / 1.25); },
   mapReset() { MAP.zoom = 1; MAP.yaw = 0.6; MAP.pitch = 0.5; MAP.sel = ''; },
+  async lookup(d?: number) { const out = $('nh_lr'); if (!out) return; const q = d === -1 ? 'validated' : Number(($('nh_lq') as HTMLInputElement | null)?.value || 0); if (q !== 'validated' && !(q > 0)) { out.textContent = 'Type a ledger number first.'; return; } out.textContent = 'Looking…';
+    try { const l = await fetchLedger(q as any), txs: any[] = Array.isArray(l.transactions) ? l.transactions : [], types = new Map<string, number>(); for (const x of txs) { const ty = String((x && x.TransactionType) || 'other'); types.set(ty, (types.get(ty) || 0) + 1); }
+      const when = l.close_time != null ? new Date((Number(l.close_time) + 946684800) * 1000).toLocaleString() : '–';
+      out.innerHTML = `<div class="dxkv"><span class="mut">Ledger</span><b>#${fm(l.ledger_index)}</b></div><div class="dxkv"><span class="mut">Closed</span><b>${esc(when)}</b></div><div class="dxkv"><span class="mut">Transactions</span><b>${fm(txs.length || l.transaction_count || 0)}</b></div><div class="dxkv"><span class="mut">Hash</span><b style="font-size:.7rem;word-break:break-all">${esc(String(l.ledger_hash || '–'))}</b></div>` + [...types].sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="dxkv"><span class="mut">${esc(k)}</span><b>${v}</b></div>`).join('');
+    } catch (e: any) { out.textContent = 'Could not read that ledger: ' + String(e?.message || e); } },
   mapOpen(id: string) { const n = MAP.nodes.find(x => x.id === id); if (n) openMapNode(n); else openNode(id); },
   mapPause() { MAP.paused = !MAP.paused; drawMapBar(); },
   mapLabels() { MAP.labels = !MAP.labels; drawMapBar(); },
