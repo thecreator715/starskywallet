@@ -1717,3 +1717,9 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 /* home cards: round post avatars (Social's own styles are not loaded here) */
 .hc .sc-av{position:relative;display:inline-grid;place-items:center;flex:none;border-radius:50%!important;overflow:hidden;color:#fff;font-weight:700;line-height:1}
 .hc .sc-av img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover;border-radius:50%}
+
+/* movers fill their card: rows share the full height */
+#mv_g,#mv_l{display:flex;flex-direction:column}
+#mv_g>div:last-child,#mv_l>div:last-child{flex:1;display:flex}
+#mv_g .dxt,#mv_l .dxt{height:100%;align-self:stretch}
+#mv_g .dxt tbody tr,#mv_l .dxt tbody tr{height:calc((100% - 2.4rem)/5)}
