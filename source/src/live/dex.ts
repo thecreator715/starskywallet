@@ -292,6 +292,7 @@ export function fit() {
 }
 let fitBound = false;
 import * as DP from './dexpro.ts';
+import * as DXA from './dexplus.ts';
 import * as LT from './livetabs.ts';
 function renderPro() { const d = document.getElementById('dx_pro_w') as HTMLDetailsElement | null, h = document.getElementById('dx_pro'); if (!d || !h || !d.open) return; const a = document.activeElement; if (a && h.contains(a) && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return; h.innerHTML = DP.proHtml(); }
 export function mount() {
@@ -998,6 +999,7 @@ function renderTrade(soft = false) {
      <div class="dxbox"><div class="k">YOU RECEIVE</div><div class="dxin"><span class="dxchip">${tkLetters(nm(get))}</span><b>${esc(nm(get))}</b><span class="dxout mono" id="dx_out">0.00</span></div><div class="mut" id="dx_rate" style="font-size:.78rem;margin-top:.3rem">&nbsp;</div></div>
      <div class="dxgrid3"><div class="dxs"><div class="k">IMPACT</div><div id="dx_imp">–</div></div><div class="dxs"><div class="k">FEE</div><div id="dx_fee">${m.pool ? (m.pool as any).fee + '%' : '–'}</div></div><div class="dxs"><div class="k">SLIPPAGE</div><div><a href="#" onclick="window.dx.slip();return false" title="Click to change">${DX.slip}%</a></div></div></div>
      <div class="dxest" id="dx_est"></div>
+     <div class="dxadv" id="dx_adv"></div>
      ${DX.type === 'limit' ? `<label class="mut" style="font-size:.78rem;display:block;margin:.4rem 0"><input type="checkbox" ${DX.post ? 'checked' : ''} onchange="window.dx.setPost(this.checked)"> Post only (never take liquidity)</label>` : ''}
      <button class="pri ${buy ? 'acc' : ''} dxgo ${buy ? '' : 'sellgo'}" id="dx_go" onclick="window.dx.go(this)" ${!ctx.online() ? 'disabled' : ''}>${esc(lbl)}</button>
      <div class="mut" id="dx_msg" style="font-size:.78rem;margin-top:.4rem;color:${DX.msgBad ? 'var(--crit)' : 'var(--ok)'}">${esc(DX.msg)}</div>`
@@ -1010,6 +1012,12 @@ function refreshBal() {
   const pay = DX.side === 'buy' ? m.quote : m.base;
   const e = $('dx_bal');
   if (e) e.innerHTML = `Balance ${ctx.account() ? fmt(balOf(pay)) : '–'} <a href="#" onclick="window.dx.max();return false">MAX</a>`;
+}
+function advPaint() {
+  const m = mkt();
+  if (!m || DX.mode === 'margin') return;
+  const buy = DX.side === 'buy', pay = buy ? m.quote : m.base, get = buy ? m.base : m.quote;
+  void DXA.paint({ m, buy, type: DX.type, x: parseFloat(DX.amt) || 0, price: parseFloat(DX.price) || 0, q: DX.quote || null, slip: DX.slip, bal: ctx.account() ? balOf(pay) : 0, lp: livePrice(), uq: usdOfQuote(), nmPay: nm(pay), nmGet: nm(get), nmBase: nm(m.base), nmQuote: nm(m.quote), payNative: isNative(pay) }, () => quoteNow());
 }
 let qTimer: any = null;
 export function quoteNow() {
@@ -1028,6 +1036,7 @@ export function quoteNow() {
       setHtml('dx_imp', '–');
       setHtml('dx_est', '');
       DX.quote = null;
+      advPaint();
       return;
     }
     if (DX.type === 'limit') {
@@ -1036,6 +1045,7 @@ export function quoteNow() {
       out.textContent = rec > 0 ? fmt(rec, 8) : '0.00';
       setHtml('dx_rate', p > 0 ? `Order rests on the book at ${fmt(p)} ${esc(nm(m.quote))} per ${esc(nm(m.base))}` : 'Enter a limit price');
       setHtml('dx_imp', '–');
+      advPaint();
       return;
     }
     const q = await M.quote(m, DX.side, x);
@@ -1044,6 +1054,7 @@ export function quoteNow() {
       out.textContent = '0.00';
       setHtml('dx_rate', '<span class="dn">No liquidity for this size.</span>');
       setHtml('dx_imp', '–');
+      advPaint();
       return;
     }
     out.textContent = fmt(q.out, 8);
@@ -1058,6 +1069,7 @@ export function quoteNow() {
       setHtml('dx_est', line('You pay', `${fmt(x)} ${esc(nm(pay2))}${u(vu(pay2, x))}`) + line('You receive (est.)', `${fmt(q.out, 8)} ${esc(nm(get))}${u(vu(get, q.out))}`) + line('Minimum received', `${fmt(min, 8)} ${esc(nm(get))}${u(vu(get, min))}`)
         + line('Execution price', `${fmt(exec, 8)} ${esc(nm(m.quote))}${vs != null ? ` <small class="${vs > 0 === buy ? 'dn' : 'up'}">${vs >= 0 ? '+' : ''}${vs.toFixed(2)}% vs market</small>` : ''}`) + (feeAmt ? line('Pool fee paid', `${fmt(feeAmt, 6)} ${esc(nm(pay2))}${u(vu(pay2, feeAmt))}`) : '') + line('Route', esc(q.src)));
     }
+    advPaint();
   }, 200);
 }
 
@@ -1091,6 +1103,24 @@ Mg.mgApi.rerender = (redraw: boolean) => {
 Mg.setOnChange(() => {
   if ($('dx_chart') && !DX.dragging) renderChart(true);
 });
+(window as any).dxa = {
+  ...DXA.api,
+  pct(p: number) {
+    const m = mkt(); if (!m) return;
+    const pay = DX.side === 'buy' ? m.quote : m.base;
+    const b = balOf(pay) * (isNative(pay) ? 0.98 : 1);
+    DX.amt = String(Math.max(0, +((b * p) / 100).toPrecision(12)));
+    const e = $('dx_amt') as HTMLInputElement | null; if (e) e.value = DX.amt;
+    quoteNow();
+  },
+  slip(v: any) { const n = parseFloat(v); if (n > 0 && n <= 50) { DX.slip = n; renderTrade(); quoteNow(); } },
+  lim(d: number) {
+    const lp = livePrice(); if (!(lp && lp > 0)) return;
+    DX.price = String(+(lp * (1 + d / 100)).toPrecision(8));
+    const e = $('dx_px') as HTMLInputElement | null; if (e) e.value = DX.price;
+    quoteNow();
+  },
+};
 export const api: any = {
   setMode(k: string) {
     DX.mode = k;

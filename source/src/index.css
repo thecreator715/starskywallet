@@ -1823,3 +1823,16 @@ tr.nwnew td{animation:nwr 1.6s ease-out}
   .hc table th:nth-child(2),.hc table td:nth-child(2){width:38%;text-align:right}
   .hc table th:last-child,.hc table td:last-child{width:30%;text-align:right}
 }
+
+/* DEX trade desk */
+.dxadv{margin-top:.6rem}.dxadv>details{border:1px solid #ffffff1c;border-radius:16px;background:linear-gradient(150deg,#ffffff0d,#ffffff04);padding:.15rem .8rem .7rem}
+.dxadv summary{cursor:pointer;padding:.6rem 0;list-style:none}.dxadv summary::-webkit-details-marker{display:none}
+.dxadv .dxah{font:700 .68rem 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;opacity:.6;margin:.9rem 0 .25rem}
+.dxadv .dxarow{display:flex;align-items:center;gap:.35rem;flex-wrap:wrap;margin:.35rem 0}
+.dxadv .dxachip{border:1px solid #ffffff22;background:#ffffff0a;color:inherit;border-radius:10px;padding:.25rem .6rem;font:600 .74rem Sora,sans-serif;cursor:pointer}
+.dxadv .dxachip.on{background:var(--grad,#7c5cff);border-color:transparent;color:#fff}
+.dxadv .dxain{width:6.5rem;background:#ffffff0a;border:1px solid #ffffff22;border-radius:10px;padding:.25rem .5rem;color:inherit;font-size:.78rem}
+.dxadv .dxawarn{margin:.5rem 0;padding:.5rem .7rem;border-radius:12px;font-size:.78rem;border:1px solid #ffb02066;background:#ffb02012}
+.dxadv .dxawarn.dnb{border-color:#ff453a77;background:#ff453a14}
+.dxadv .dxat{width:100%;font-size:.78rem;border-collapse:collapse}.dxadv .dxat th,.dxadv .dxat td{padding:.25rem .3rem;border-bottom:1px solid #ffffff10;text-align:left}.dxadv .dxat .r{text-align:right}
+.dxadv .warn{color:#ffb020}
