@@ -1,0 +1,21 @@
+import assert from 'node:assert';
+globalThis.window = globalThis; globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} }; globalThis.document = { getElementById() { return null; } };
+const L = await import('../.tmp/lp.mjs'); let n = 0; const ok = (c, m) => { assert(c, m); n++; };
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+const E = (ledger, native, tok, o = {}) => ({ ms: ledger * 864e5, ledger, hash: 'h' + ledger, ok: true, native, fee: 0, tok, type: 'AMMDeposit', ...o });
+const LP = 'LP|amm', A = 'native', B = 'TKN|iss';
+// deposit 10 LUMA + 10 TKN for 10 LP; later withdraw half the LP
+let b = L.basis([E(1, -10, { [B]: -10, [LP]: 10 })], LP, A, B); ok(near(b.a0, 10) && near(b.b0, 10) && b.deposits === 1, 'deposit');
+b = L.basis([E(1, -10, { [B]: -10, [LP]: 10 }), E(2, 6, { [B]: 4, [LP]: -5 })], LP, A, B); ok(near(b.a0, 5) && near(b.b0, 5) && b.withdrawals === 1, 'half out');
+b = L.basis([E(1, 0, { [LP]: 3 })], LP, A, B); ok(b.unknownMoves === 1 && b.a0 === 0, 'received LP');
+b = L.basis([E(1, -10, { [B]: -10, [LP]: 10 }, { ok: false })], LP, A, B); ok(b.deposits === 0, 'failed ignored');
+const pos = { amm: 'amm', keyA: A, keyB: B, nameA: 'L', nameB: 'T', rA: 500, rB: 2000, lp: 10, lpTotal: 1000, fee: 0.3, a0: 10, b0: 10, firstMs: Date.now() - 864e5 * 10, deposits: 1, withdrawals: 0, unknownMoves: 0 };
+let c = L.calc(pos, 4, 1); ok(near(c.xA, 5) && near(c.xB, 20) && near(c.poolValue, 40) && near(c.holdValue, 50) && near(c.diff, -10) && near(c.fees, 0) && near(c.priceLoss, -10) && near(c.driftPct, 300), 'impermanent loss: ' + JSON.stringify(c));
+c = L.calc({ ...pos, rA: 550, rB: 2200 }, 4, 1); ok(near(c.fees, 4) && near(c.diff, -6) && near(c.priceLoss, -10) && near(c.feePerDay, 0.4, 0.05), 'fees: ' + JSON.stringify(c));
+c = L.calc({ ...pos, rA: 1000, rB: 1000 }, 1, 1); ok(near(c.diff, 0) && near(c.fees, 0) && near(c.driftPct, 0), 'unchanged');
+ok(L.calc({ ...pos, a0: 0, b0: 0 }, 1, 1).known === false && L.calc(pos, null, null).poolValue === null, 'unknown');
+let a = L.alerts(L.calc({ ...pos, rA: 1000, rB: 1000 }, 1, 1), 100, 100); ok(a.level === 'ok', 'ok');
+a = L.alerts(L.calc(pos, 4, 1), 100, 100); ok(a.level === 'act' && a.msgs.length >= 2, 'drift act');
+a = L.alerts(L.calc({ ...pos, rA: 1000, rB: 1000 }, 1, 1), 50, 100); ok(a.level === 'act' && /lost 50%/.test(a.msgs.join()), 'tvl drop');
+a = L.alerts(L.calc({ ...pos, a0: 0, b0: 0 }, 1, 1), null, null); ok(a.level === 'watch', 'no basis');
+console.log(n + ' checks passed');

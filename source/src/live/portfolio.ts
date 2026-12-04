@@ -160,3 +160,6 @@ let timer: any = 0;
 export function mount() { clearInterval(timer); paint(); if (PF.acct !== ctx.account() || !PF.evs.length) void loadMore(); else void prices().then(paint); timer = setInterval(() => { if (!$('pf')) { clearInterval(timer); return; } void prices().then(paint); }, 30000); }
 export function unmount() { clearInterval(timer); }
 void NATIVE; void fromKey; void akey; void short;
+/** Shared with the pool dashboard: the same ledger history and styling, so it is read once. */
+export const PF_CSS = CSS;
+export const hist = { evs: (): Ev[] => PF.evs, done: (): boolean => PF.done, busy: (): boolean => PF.busy, load: loadMore, usdPerNative: (): number | null => PF.usdPerNative, acct: (): string => PF.acct };
