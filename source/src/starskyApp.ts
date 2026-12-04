@@ -1873,7 +1873,7 @@ export function renderApp() {
               <a href="https://github.com/thecreator715/starskywallet/releases/download/desktop-latest/Starsky-Wallet-mac-arm64.dmg" rel="noopener" style="text-decoration:none"><button class="pri acc" type="button">Download for Mac (Apple silicon)</button></a>
               <a href="https://github.com/thecreator715/starskywallet/releases/download/desktop-latest/Starsky-Wallet-win-x64.exe" rel="noopener" style="text-decoration:none"><button class="pri acc" type="button">Download for Windows</button></a>
             </div>
-            <p class="mut" style="font-size:.76rem;margin-top:.6rem">Mac: open the .dmg, drag Starsky Wallet to Applications, then right-click it and choose Open the first time. Windows: run the installer; if SmartScreen warns, choose More info, then Run anyway. The apps are not code-signed yet.</p>
+            <p class="mut" style="font-size:.76rem;margin-top:.6rem">Mac: open the .dmg, drag Starsky Wallet to Applications, then right-click it and choose Open the first time. If macOS says the app is damaged, open Terminal and run: xattr -cr "/Applications/Starsky Wallet.app" Windows: run the installer; if SmartScreen warns, choose More info, then Run anyway. The apps are not code-signed yet.</p>
           </div>
           <div class="card c6">
             <div class="k">WSS Node Settings</div>
