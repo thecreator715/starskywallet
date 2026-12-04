@@ -9,7 +9,8 @@ let T = 0;
 export function shell(middle: string) {
   return `<div class="card c3 hc" id="hc_rw"></div>${middle}<div class="card c3 hc" id="hc_yp"></div>`;
 }
-const post = (p: any, ago: (t: number) => string) => `<div onclick="window.goTab('social')" style="cursor:pointer;padding:.4rem 0;border-bottom:1px solid #ffffff12"><div class="mut" style="font-size:.74rem">${esc(short(String(ctx.show(p.a)), 6, 4))} · ${ago(p.t)} ago</div><div style="font-size:.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(String(p.x || '').slice(0, 220)) || '<span class="mut">(picture)</span>'}</div></div>`;
+(window as any).hcPost = (id: string) => SC.openPost(id);
+const post = (p: any, ago: (t: number) => string, av: (a: string) => string) => `<div onclick="window.hcPost('${esc(p.id)}')" title="Open this post" style="cursor:pointer;display:flex;gap:.55rem;align-items:flex-start;padding:.4rem .2rem;border-bottom:1px solid #ffffff12;border-radius:8px">${av(p.a)}<div style="min-width:0"><div class="mut" style="font-size:.7rem">${ago(p.t)} ago</div><div style="font-size:.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere">${esc(String(p.x || '').slice(0, 160)) || '<span class="mut">(picture)</span>'}</div></div></div>`;
 export function paint() {
   const rw = $('hc_rw'); if (!rw) { clearInterval(T); T = 0; return; }
   const nat = ctx.native(), r = NH.homeRewards();
@@ -20,7 +21,7 @@ export function paint() {
     <button class="pri acc" style="width:100%" ${r.loaded && r.ready >= r.min && !r.busy ? '' : 'disabled'} onclick="window.nh.collect()">${r.ready >= r.min || !r.loaded ? 'Collect rewards' : 'Collect at ' + fmt(r.min, 2) + ' ' + esc(nat)}</button>`;
   const me = String(ctx.account() || ''), s = SC.homeSnapshot(me);
   const yp = $('hc_yp');
-  if (yp) yp.innerHTML = `<div class="k">Your posts</div>${s.mine.length ? s.mine.map(p => post(p, s.ago)).join('') : `<div class="mut" style="padding:1rem 0;font-size:.85rem">You have not posted yet.</div>`}<button class="sm" style="margin-top:.5rem" onclick="window.goTab('social')">Write a post</button>`;
+  if (yp) yp.innerHTML = `<div class="k">Your posts</div>${s.mine.length ? s.mine.map(p => post(p, s.ago, s.av)).join('') : `<div class="mut" style="padding:1rem 0;font-size:.85rem">You have not posted yet.</div>`}<button class="sm" style="margin-top:.5rem" onclick="window.goTab('social')">Write a post</button>`;
 }
 export function mount() {
   paint(); void NH.homeRewardsLoad().then(paint).catch(() => {});

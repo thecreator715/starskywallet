@@ -1623,5 +1623,8 @@ export function homeSnapshot(me: string) {
   if (!EV.length) { try { loadCache(); } catch { /* nothing cached yet */ } }
   const all = IX.order.map(id => IX.posts.get(id)).filter((p): p is Post => !!p && !p.del && !p.r);
   const byT = (a: Post, b: Post) => b.t - a.t;
-  return { n: EV.length, latest: all.slice().sort(byT).slice(0, 5), mine: all.filter(p => p.a === me).sort(byT).slice(0, 5), ago };
+  return { n: EV.length, latest: all.slice().sort(byT).slice(0, 3), mine: all.filter(p => p.a === me).sort(byT).slice(0, 3), ago, av: (a: string) => avatar(a, 34) };
+}
+export function openPost(id: string) { S.view = { k: 'thread', id }; (window as any).goTab('social'); }
+export function openProfile(a: string) { S.view = { k: 'profile', a }; (window as any).goTab('social'); 
 }
