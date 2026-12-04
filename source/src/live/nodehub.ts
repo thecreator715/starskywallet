@@ -375,7 +375,7 @@ function drawAna() {
 
 // ----- Network nodes tab: every live partial / validator node on the network, grid or list, click for details -----
 interface DNode { id: string; name: string; tier: string; role: string; online: boolean; lastSeen: number; state: string; peers: number | null; ledger: number | null; ledgerAge: number | null; uptime: number | null; load: number | null; io: number | null; version: string; uptime24: number | null; since: number; earnedDrops: string; txs: number; peerSpark: number[]; ledgerSpark: number[]; day: number[] }
-let DIR: { nodes: DNode[]; total: number; online: number; light: any } | null = null, dirAt = 0, dirErr = '', NV: 'grid' | 'list' = (ls('starsky.nodes.view', 'grid') === 'list' ? 'list' : 'grid'), NF = { tier: 'all', q: '', sort: 'online', only: true }, SEL = '';
+let DIR: { nodes: DNode[]; total: number; online: number; light: any; lights?: { id: string; kind: string; lat: number | null; seq: number; led: number; bad: number; txv: number; up: number; seen: number; wit: number }[] } | null = null, dirAt = 0, dirErr = '', NV: 'grid' | 'list' = (ls('starsky.nodes.view', 'grid') === 'list' ? 'list' : 'grid'), NF = { tier: 'all', q: '', sort: 'online', only: true }, SEL = '';
 async function loadDir() { try { DIR = await panel('/api/public/nodes?view=list'); dirErr = ''; } catch (e: any) { dirErr = String(e?.message || e); } dirAt = Date.now(); if (tab === 'net') drawNet(); }
 const sparkS = (v: number[], c = '#4f7cff', h = 34) => v && v.length > 1 ? line(v, { h, color: c }) : '<div class="mut" style="font-size:.72rem;height:' + h + 'px">no data yet</div>';
 const stCol = (n: DNode) => !n.online ? '#ff453a' : ['full', 'proposing', 'validating'].includes(n.state) ? '#00ff8c' : '#ffb020';
@@ -594,75 +594,132 @@ function heroRw() {
   const key = [now.toFixed(4), can, LRbusy, !!a, L.on, mineEarned().toFixed(2)].join('|'); if (e.dataset.k === key) return; e.dataset.k = key;
   e.innerHTML = `<div><div class="mut" style="font-size:.7rem;letter-spacing:.08em;text-transform:uppercase">Light node rewards</div><div class="mono" style="font-size:1.15rem;font-weight:700">${now.toFixed(4)} <small class="mut">LUMA</small></div></div><button class="pri acc" ${can ? '' : 'disabled'} onclick="window.nh.collect()" title="${a ? 'Paid to your connected wallet' : 'Open a wallet first'}">${LRbusy ? 'Collecting…' : 'Collect'}</button>${mineEarned() > 0 ? `<div class="mut" style="font-size:.74rem;flex-basis:100%">Partial nodes earned ${fm(mineEarned(), 4)} LUMA, paid automatically</div>` : ''}`;
 }
-// ───────────────────────── animated live network map ─────────────────────────
-// One canvas: validators on the inner ring, partial nodes in the middle, light nodes orbiting outside, you highlighted. Every new ledger sends a pulse out from the centre,
-// and every transaction in it flies in from a node as a particle. Click a validator or partial node to open its details. Reduced motion gets a calm still picture.
-interface MN { id: string; name: string; tier: string; col: string; on: boolean; ring: number; ang: number; me?: boolean; x: number; y: number }
+// ───────────────────────── live 3D network map ─────────────────────────
+// A real perspective projection on one canvas (no library): validators on a tilted inner ring, partial nodes on a second ring, light nodes on a sphere shell, you highlighted.
+// Drag to orbit, wheel or the + / − buttons to zoom, tap any node to open its full data. Every new ledger sends a shock ring out from the centre and every transaction flies in as a particle.
+// Every drawing step is guarded, so one bad frame can never stop the animation (an older phone browser once left the map blank).
+interface MN { id: string; name: string; tier: string; col: string; on: boolean; ring: number; me?: boolean; p: [number, number, number]; sx: number; sy: number; sz: number; sr: number; li?: number }
 interface Pt { from: MN; t0: number; col: string; ty: string }
-const MAP = { paused: false, labels: true, showLight: true, raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number; col: string }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0 };
+const MAP = { paused: false, labels: true, showLight: true, raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0, yaw: 0.6, pitch: 0.5, zoom: 1, drag: false, moved: 0, lx: 0, ly: 0, idle: 0, sel: '', err: '', fr: 0, last: 0, fps: 0, W: 600, H: 340 };
 const TCOL = (ty: string) => /Payment/.test(ty) ? '#00ff8c' : /Offer|AMM/.test(ty) ? '#4f7cff' : /NFT/.test(ty) ? '#b06cff' : /Trust|Escrow|Check/.test(ty) ? '#ffb020' : '#9aa3b2';
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 function mapCard() {
-  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live network map</div><div class="nhleg" id="nh_mleg"></div></div><div class="row nhmb" id="nh_mbar" style="gap:.35rem;flex-wrap:wrap;margin:.5rem 0"></div>
-    <canvas id="nh_map" class="nhmap" aria-label="Animated map of the LUMA nodes. Dots are nodes, moving points are transactions."></canvas><div class="mut" style="font-size:.74rem">Pulses are new ledgers. Moving points are transactions travelling to be confirmed. Tap a node for details.</div></div></div>`;
+  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live 3D network map</div><div class="nhleg" id="nh_mleg"></div></div><div class="row nhmb" id="nh_mbar" style="gap:.35rem;flex-wrap:wrap;margin:.5rem 0"></div>
+    <div style="position:relative"><canvas id="nh_map" class="nhmap" style="width:100%;display:block;touch-action:pan-y;cursor:grab" aria-label="Animated 3D map of the LUMA nodes. Dots are nodes, moving points are transactions. Tap a node for its data."></canvas><div id="nh_mst" class="mut" style="position:absolute;left:.5rem;bottom:.4rem;font-size:.7rem;pointer-events:none"></div></div>
+    <div class="mut" style="font-size:.74rem">Drag to rotate, scroll or use + / − to zoom. Rings pulse out on every new ledger and moving points are transactions. Tap any node to see everything about it.</div></div></div>`;
 }
-function drawMapBar() { const e = $('nh_mbar'); if (!e) return; const b = (on: boolean, t: string, f: string) => `<button class="nhchip ${on ? 'on' : ''}" onclick="window.nh.${f}()">${t}</button>`; e.innerHTML = b(MAP.paused, MAP.paused ? '▶ Play' : '❚❚ Pause', 'mapPause') + b(MAP.labels, 'Labels', 'mapLabels') + b(MAP.showLight, 'Light nodes', 'mapLight') + b(false, 'Full screen', 'mapFull') + b(false, 'Save image', 'mapPng') + b(false, 'Export nodes', 'nodesCsv'); }
+function drawMapBar() { const e = $('nh_mbar'); if (!e) return; const b = (on: boolean, t: string, f: string) => `<button class="nhchip ${on ? 'on' : ''}" onclick="window.nh.${f}()">${t}</button>`; e.innerHTML = b(MAP.paused, MAP.paused ? '▶ Play' : '❚❚ Pause', 'mapPause') + b(false, '+', 'mapZoomIn') + b(false, '−', 'mapZoomOut') + b(false, 'Reset view', 'mapReset') + b(MAP.labels, 'Labels', 'mapLabels') + b(MAP.showLight, 'Light nodes', 'mapLight') + b(false, 'Full screen', 'mapFull') + b(false, 'Save image', 'mapPng') + b(false, 'Export nodes', 'nodesCsv'); }
+const hsh = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
 function mapSync() {
-  const d = DIR && DIR.nodes ? DIR.nodes : [], light = OVER && OVER.light ? Number(OVER.light.online) || 0 : 0, me = L.on;
-  const sig = d.map(n => n.id + (n.online ? 1 : 0)).join(',') + '|' + light + '|' + me; if (sig === MAP.sig) return; MAP.sig = sig;
-  const old = new Map(MAP.nodes.map(n => [n.id, n])), out: MN[] = [];
-  const add = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, i: number, n: number, me = false) => { const o = old.get(id); out.push({ id, name, tier, col, on, ring, ang: o ? o.ang : (i / Math.max(1, n)) * Math.PI * 2 + ring * 0.7, me, x: o ? o.x : 0, y: o ? o.y : 0 }); };
+  const d = DIR && DIR.nodes ? DIR.nodes : [], lights = DIR && DIR.lights ? DIR.lights : [], light = OVER && OVER.light ? Number(OVER.light.online) || 0 : 0, me = L.on, mine = L.id ? 'l' + L.id.slice(0, 6) : '';
+  const sig = d.map(n => n.id + (n.online ? 1 : 0)).join(',') + '|' + light + '|' + lights.length + '|' + me + '|' + MAP.showLight; if (sig === MAP.sig) return; MAP.sig = sig;
+  const out: MN[] = [], mk = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, p: [number, number, number], meF = false, li?: number) => out.push({ id, name, tier, col, on, ring, me: meF, p, sx: 0, sy: 0, sz: 0, sr: 0, li });
   const vals = d.filter(n => n.tier === 'validator'), parts = d.filter(n => n.tier === 'partial');
-  vals.forEach((n, i) => add(n.id, n.name, 'validator', '#ffb020', n.online, 0, i, vals.length)); parts.forEach((n, i) => add(n.id, n.name, 'partial', '#4f7cff', n.online, 1, i, parts.length));
-  const nl = !MAP.showLight ? 0 : Math.min(70, Math.max(0, light - (me ? 1 : 0))); for (let i = 0; i < nl; i++) add('l' + i, 'Light node', 'light', '#00ff8c', true, 2, i, nl);
-  if (me) add('me', L.name || 'Your device', 'light', '#ffffff', true, 2, 0, 1, true);
+  const onRing = (i: number, n: number, r: number, tilt: number, ph: number): [number, number, number] => { const a = (i / Math.max(1, n)) * Math.PI * 2 + ph, x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, z * Math.sin(tilt), z * Math.cos(tilt)]; };
+  vals.forEach((n, i) => mk(n.id, n.name, 'validator', '#ffb020', n.online, 0, onRing(i, vals.length, 0.26, 0.35, 0.3)));
+  parts.forEach((n, i) => mk(n.id, n.name, 'partial', '#4f7cff', n.online, 1, onRing(i, parts.length, 0.5, -0.5, 1.1)));
+  if (MAP.showLight) {
+    const real = lights.filter(l => l.id !== mine), n = real.length ? real.length : Math.min(90, Math.max(0, light - (me ? 1 : 0))), tot = n + (me ? 1 : 0), GA = Math.PI * (3 - Math.sqrt(5));
+    const sph = (i: number, key: string): [number, number, number] => { const y = 1 - ((i + 0.5) / Math.max(1, tot)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GA, k = 0.86 + hsh(key) * 0.16; return [Math.cos(a) * r * k, y * k, Math.sin(a) * r * k]; };
+    for (let i = 0; i < n; i++) { const l = real[i]; mk(l ? l.id : 'l' + i, 'Light node', 'light', '#00ff8c', true, 2, sph(i, l ? l.id : 'l' + i), false, l ? i : undefined); }
+    if (me) mk('me', L.name || 'Your device', 'light', '#ffffff', true, 2, sph(n, 'me'), true);
+  }
   MAP.nodes = out;
 }
 function mapSpawn() {
   const seq = E.last; if (MAP.paused || !seq || seq === MAP.lastSeq) return; const first = !MAP.lastSeq; MAP.lastSeq = seq; MAP.ledgers++; if (first) return;
-  MAP.pulses.push({ t0: performance.now(), col: '#4f7cff' }); if (MAP.pulses.length > 6) MAP.pulses.shift();
+  MAP.pulses.push({ t0: performance.now() }); if (MAP.pulses.length > 5) MAP.pulses.shift();
   const txs = E.feed.filter(x => x.seq === seq).slice(0, 14), pool = MAP.nodes.filter(n => n.on); if (!pool.length) return;
-  txs.forEach((x, i) => { const from = pool[Math.floor(Math.random() * pool.length)]; MAP.pts.push({ from, t0: performance.now() + i * 90, col: TCOL(x.type), ty: x.type }); }); if (MAP.pts.length > 80) MAP.pts.splice(0, MAP.pts.length - 80);
+  txs.forEach((x, i) => { MAP.pts.push({ from: pool[Math.floor(Math.random() * pool.length)], t0: performance.now() + i * 90, col: TCOL(x.type), ty: x.type }); }); if (MAP.pts.length > 80) MAP.pts.splice(0, MAP.pts.length - 80);
+}
+// project a point in the unit ball: orbit by yaw (around the vertical axis) then pitch, then perspective
+function proj(p: [number, number, number], cx: number, cy: number, S: number): [number, number, number] {
+  const cyw = Math.cos(MAP.yaw), syw = Math.sin(MAP.yaw), cp = Math.cos(MAP.pitch), sp = Math.sin(MAP.pitch);
+  const x1 = p[0] * cyw + p[2] * syw, z1 = -p[0] * syw + p[2] * cyw, y2 = p[1] * cp - z1 * sp, z2 = p[1] * sp + z1 * cp, k = 2.6 / (2.6 - z2 * 0.9);
+  return [cx + x1 * S * k, cy - y2 * S * k, z2];
+}
+function mapDraw(cv: HTMLCanvasElement, tm: number) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 600, h = Math.round(w < 500 ? Math.min(380, Math.max(300, w * 1.05)) : Math.min(460, Math.max(300, w * 0.55)));
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+  MAP.W = w; MAP.H = h; const g = cv.getContext('2d'); if (!g) return; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const still = reduced(), dt = MAP.last ? Math.min(100, tm - MAP.last) : 16; MAP.last = tm; MAP.fr++; MAP.fps = MAP.fps ? MAP.fps * 0.95 + (1000 / Math.max(1, dt)) * 0.05 : 60;
+  if (!still && !MAP.paused && !MAP.drag && tm - MAP.idle > 1500) MAP.yaw += dt * 0.00018;
+  const cx = w / 2, cy = h / 2, S = Math.min(w * 0.46, h * 0.48) * MAP.zoom;
+  const step = (fn: () => void) => { try { fn(); } catch (e: any) { MAP.err = String(e && e.message || e); } };
+  step(() => { mapSync(); mapSpawn(); });
+  for (const n of MAP.nodes) { const q = proj(n.p, cx, cy, S); n.sx = q[0]; n.sy = q[1]; n.sz = q[2]; const base = n.me ? 6.5 : n.ring === 0 ? 7 : n.ring === 1 ? 5.5 : 3; n.sr = base * (0.7 + (q[2] + 1) * 0.3) * Math.min(1.3, Math.max(0.7, MAP.zoom)); }
+  // backdrop glow
+  step(() => { const gr = g.createRadialGradient(cx, cy, 0, cx, cy, S * 1.1); gr.addColorStop(0, 'rgba(60,90,200,.16)'); gr.addColorStop(1, 'rgba(60,90,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  // guide rings (tilted circles) and the sphere's equator
+  const ringLine = (r: number, tilt: number, col: string) => { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, q = proj([x, z * Math.sin(tilt), z * Math.cos(tilt)], cx, cy, S); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } g.stroke(); };
+  step(() => { ringLine(0.26, 0.35, 'rgba(255,176,32,.22)'); ringLine(0.5, -0.5, 'rgba(79,124,255,.22)'); if (MAP.showLight) { ringLine(0.9, 0, 'rgba(0,255,140,.1)'); ringLine(0.9, Math.PI / 2, 'rgba(0,255,140,.07)'); } });
+  // shock rings for each new ledger: a ring on the ground plane growing to the light shell
+  step(() => { MAP.pulses = MAP.pulses.filter(p => tm - p.t0 < 2600); for (const p of MAP.pulses) { const k = (tm - p.t0) / 2600; g.strokeStyle = `rgba(120,160,255,${(1 - k) * 0.55})`; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, q = proj([Math.cos(a) * 0.95 * k, 0, Math.sin(a) * 0.95 * k], cx, cy, S); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } g.stroke(); } });
+  const hub = proj([0, 0, 0], cx, cy, S);
+  // links from the hub to validators and partial nodes
+  step(() => { for (const n of MAP.nodes) if (n.ring < 2) { g.strokeStyle = n.on ? (n.id === MAP.sel ? 'rgba(255,255,255,.7)' : 'rgba(120,160,255,.2)') : 'rgba(255,69,58,.1)'; g.lineWidth = n.id === MAP.sel ? 1.5 : 1; g.beginPath(); g.moveTo(hub[0], hub[1]); g.lineTo(n.sx, n.sy); g.stroke(); } });
+  // depth-sorted drawables: nodes, particles and the hub together, back to front
+  type D = { z: number; f: () => void }; const items: D[] = [];
+  let hover: MN | null = null, best = 22; if (MAP.mx >= 0 && !MAP.drag) for (const n of MAP.nodes) { const dd = Math.hypot(n.sx - MAP.mx, n.sy - MAP.my) - n.sr * 0.6; if (dd < best) { best = dd; hover = n; } }
+  items.push({ z: hub[2], f: () => { const hp = 1 + 0.07 * Math.sin(tm / 420), gr = g.createRadialGradient(hub[0], hub[1], 1, hub[0], hub[1], 30 * hp); gr.addColorStop(0, 'rgba(150,185,255,.95)'); gr.addColorStop(1, 'rgba(79,124,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(hub[0], hub[1], 30 * hp, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(hub[0], hub[1], 6, 0, 7); g.fill(); g.fillStyle = 'rgba(200,210,230,.85)'; g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(E.last ? 'ledger #' + fm(E.last) : 'LUMA', hub[0], hub[1] + 30); } });
+  for (const n of MAP.nodes) items.push({ z: n.sz, f: () => {
+    const depth = 0.45 + (n.sz + 1) * 0.3, on = n.on, pulse = on && !still ? 1 + 0.16 * Math.sin(tm / 500 + n.p[0] * 9) : 1, r = n.sr * pulse, col = on ? n.col : '#ff453a', sel = n.id === MAP.sel || n === hover;
+    g.globalAlpha = Math.min(1, depth) * (on ? 1 : 0.55) * (n.ring === 2 && !n.me && !sel ? 0.85 : 1);
+    if (n.ring < 2 || n.me || sel) { g.fillStyle = col; g.globalAlpha *= 0.18; g.beginPath(); g.arc(n.sx, n.sy, r * 2.6, 0, 7); g.fill(); g.globalAlpha = Math.min(1, depth) * (on ? 1 : 0.55); }
+    g.fillStyle = col; g.beginPath(); g.arc(n.sx, n.sy, r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(n.sx - r * 0.3, n.sy - r * 0.3, r * 0.35, 0, 7); g.fill(); g.globalAlpha = 1;
+    if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.sx, n.sy, r + 4 + (still ? 0 : 1.5 * Math.sin(tm / 260)), 0, 7); g.stroke(); }
+    if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.sx, n.sy, r + 6 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('You', n.sx, n.sy - r - 9); }
+    else if (MAP.labels && w >= 420 && n.ring < 2 && on && n.sz > -0.2) { g.fillStyle = 'rgba(200,210,230,.75)'; g.font = '10px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(n.name.slice(0, 14), n.sx, n.sy - r - 5); } } });
+  MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1400);
+  for (const p of MAP.pts) { const k = (tm - p.t0) / 1400; if (k <= 0) continue; const e = k * k * (3 - 2 * k), pos: [number, number, number] = [p.from.p[0] * (1 - e), p.from.p[1] * (1 - e), p.from.p[2] * (1 - e)], q = proj(pos, cx, cy, S), tl = proj([p.from.p[0] * (1 - Math.max(0, e - 0.14)), p.from.p[1] * (1 - Math.max(0, e - 0.14)), p.from.p[2] * (1 - Math.max(0, e - 0.14))], cx, cy, S);
+    items.push({ z: q[2] + 0.02, f: () => { g.strokeStyle = p.col; g.globalAlpha = 0.45 * (1 - k); g.lineWidth = 2; g.beginPath(); g.moveTo(tl[0], tl[1]); g.lineTo(q[0], q[1]); g.stroke(); g.globalAlpha = 1; g.fillStyle = p.col; g.beginPath(); g.arc(q[0], q[1], 3.2, 0, 7); g.fill(); g.globalAlpha = 0.25; g.beginPath(); g.arc(q[0], q[1], 7, 0, 7); g.fill(); g.globalAlpha = 1; } }); }
+  items.sort((a, b) => a.z - b.z); for (const it of items) step(it.f); g.globalAlpha = 1;
+  // tooltip
+  step(() => { if (!hover) { cv.style.cursor = MAP.drag ? 'grabbing' : 'grab'; return; } const t1 = hover.me ? 'You · light node' : hover.name, lh = hover.li != null && DIR && DIR.lights ? DIR.lights[hover.li] : null, t2 = hover.tier === 'light' ? (lh ? lh.kind + ' · ' + fm(lh.led) + ' ledgers verified' : 'light node') : hover.tier + (hover.on ? ' · online' : ' · offline'), t3 = 'tap for full data';
+    g.font = '600 12px system-ui,sans-serif'; const tw = Math.max(g.measureText(t1).width, g.measureText(t2).width, g.measureText(t3).width) + 18, bx = Math.min(w - tw - 4, Math.max(4, hover.sx - tw / 2)), by = hover.sy > 70 ? hover.sy - 62 : hover.sy + 16;
+    g.fillStyle = 'rgba(14,18,28,.94)'; g.strokeStyle = 'rgba(120,140,180,.45)'; g.lineWidth = 1; g.fillRect(bx, by, tw, 48); g.strokeRect(bx + 0.5, by + 0.5, tw - 1, 47); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(t1, bx + 9, by + 15); g.fillStyle = 'rgba(200,210,230,.8)'; g.font = '11px system-ui,sans-serif'; g.fillText(t2, bx + 9, by + 30); g.fillStyle = 'rgba(120,160,255,.9)'; g.fillText(t3, bx + 9, by + 43); g.textAlign = 'center'; cv.style.cursor = 'pointer'; });
+  step(() => { const lg = $('nh_mleg'); if (lg && MAP.shown !== MAP.ledgers + MAP.nodes.length) { MAP.shown = MAP.ledgers + MAP.nodes.length; const c = (t: string) => MAP.nodes.filter(n => n.tier === t && !n.me).length, lo = OVER && OVER.light ? OVER.light.online : 0; lg.innerHTML = `<span><i style="background:#ffb020"></i>Validators ${c('validator')}</span><span><i style="background:#4f7cff"></i>Partial ${c('partial')}</span><span><i style="background:#00ff8c"></i>Light ${fm(lo)}</span>${L.on ? '<span><i style="background:#fff"></i>You</span>' : ''}`; }
+    const st = $('nh_mst'); if (st && MAP.fr % 20 === 0) st.textContent = MAP.nodes.length + ' nodes · zoom ' + MAP.zoom.toFixed(1) + '×' + (MAP.err ? ' · ' + MAP.err.slice(0, 40) : ''); });
 }
 function mapFrame(tm: number) {
   const cv = $('nh_map') as HTMLCanvasElement | null; if (!cv || !mounted || (tab !== 'over' && tab !== 'net')) { MAP.raf = 0; return; }
-  const dpr = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 600, h = Math.round(w < 500 ? Math.min(340, Math.max(280, w * 0.95)) : Math.min(400, Math.max(260, w * 0.5)));
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
-  const g = cv.getContext('2d'); if (!g) { MAP.raf = 0; return; } g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-  mapSync(); mapSpawn();
-  const cx = w / 2, cy = h / 2, R = w < 500 ? [w * 0.16, w * 0.27, w * 0.4] : [Math.min(w, h * 1.6) * 0.17, Math.min(w, h * 1.6) * 0.29, Math.min(w, h * 1.6) * 0.37], still = reduced(), sy = w < 500 ? 0.94 : h / Math.min(w, h * 1.6) > 0.7 ? 0.62 : 0.78;
-  g.lineWidth = 1; R.forEach(r => { g.strokeStyle = 'rgba(120,140,180,.14)'; g.beginPath(); g.ellipse(cx, cy, r, r * sy, 0, 0, 7); g.stroke(); });
-  for (const n of MAP.nodes) { if (!still && !MAP.paused) n.ang += [0.0012, 0.0008, -0.0005][n.ring] * (n.ring === 2 && !n.me ? 1 : 1); const r = R[n.ring]; n.x = cx + Math.cos(n.ang) * r; n.y = cy + Math.sin(n.ang) * r * sy; }
-  // links from the centre to the node rings: only validators and partial nodes are linked
-  for (const n of MAP.nodes) if (n.ring < 2) { g.strokeStyle = n.on ? 'rgba(120,160,255,.16)' : 'rgba(255,69,58,.08)'; g.beginPath(); g.moveTo(cx, cy); g.lineTo(n.x, n.y); g.stroke(); }
-  // ledger pulses
-  MAP.pulses = MAP.pulses.filter(p => tm - p.t0 < 2400); for (const p of MAP.pulses) { const k = (tm - p.t0) / 2400; g.strokeStyle = `rgba(79,124,255,${(1 - k) * 0.5})`; g.lineWidth = 2; g.beginPath(); g.ellipse(cx, cy, R[2] * 1.05 * k, R[2] * 1.05 * k * sy, 0, 0, 7); g.stroke(); }
-  // centre hub
-  const hp = 1 + 0.06 * Math.sin(tm / 420); const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 26 * hp); gr.addColorStop(0, 'rgba(120,160,255,.95)'); gr.addColorStop(1, 'rgba(79,124,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 26 * hp, 0, 7); g.fill();
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 6, 0, 7); g.fill(); g.fillStyle = 'rgba(200,210,230,.8)'; g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(E.last ? 'ledger #' + fm(E.last) : 'LUMA', cx, cy + 30);
-  // nodes
-  let hover: MN | null = null, best = 16; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < best) { best = dd; hover = n; } }
-  for (const n of MAP.nodes) { const rr = n.me ? 6 : n.ring === 0 ? 6.5 : n.ring === 1 ? 5 : 2.6, pulse = n.on && !still ? 1 + 0.18 * Math.sin(tm / 500 + n.ang * 3) : 1;
-    g.fillStyle = n.on ? n.col : '#ff453a'; g.globalAlpha = n.on ? 1 : 0.55; g.shadowColor = n.col; g.shadowBlur = n.on ? (n.ring < 2 || n.me ? 12 : 5) : 0; g.beginPath(); g.arc(n.x, n.y, rr * pulse, 0, 7); g.fill(); g.shadowBlur = 0; g.globalAlpha = 1;
-    if (MAP.labels && w >= 500 && n.ring < 2 && n.on) { g.fillStyle = 'rgba(200,210,230,.7)'; g.font = '10px system-ui,sans-serif'; g.fillText(n.name.slice(0, 14), n.x, n.y - 10); }
-    if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.x, n.y, rr + 5 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.fillText('You', n.x, n.y - 14); } }
-  // transaction particles: node -> centre
-  MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1300); for (const p of MAP.pts) { const k = Math.max(0, (tm - p.t0) / 1300); if (k <= 0) continue; const e = k * k * (3 - 2 * k), x = p.from.x + (cx - p.from.x) * e, y = p.from.y + (cy - p.from.y) * e;
-    g.strokeStyle = p.col; g.globalAlpha = 0.35 * (1 - k); g.lineWidth = 2; g.beginPath(); g.moveTo(p.from.x + (cx - p.from.x) * Math.max(0, e - 0.12), p.from.y + (cy - p.from.y) * Math.max(0, e - 0.12)); g.lineTo(x, y); g.stroke();
-    g.globalAlpha = 1; g.fillStyle = p.col; g.shadowColor = p.col; g.shadowBlur = 10; g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); g.shadowBlur = 0; }
-  if (hover) { const t1 = hover.me ? 'You · light node' : hover.name, t2 = hover.tier === 'light' ? 'light node' : hover.tier + (hover.on ? ' · online' : ' · offline'); g.font = '600 12px system-ui,sans-serif'; const tw = Math.max(g.measureText(t1).width, g.measureText(t2).width) + 16, bx = Math.min(w - tw - 4, Math.max(4, hover.x - tw / 2)), by = hover.y > 60 ? hover.y - 46 : hover.y + 14;
-    g.fillStyle = 'rgba(14,18,28,.92)'; g.strokeStyle = 'rgba(120,140,180,.4)'; g.lineWidth = 1; g.beginPath(); g.roundRect(bx, by, tw, 34, 8); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.textAlign = 'left'; g.fillText(t1, bx + 8, by + 14); g.fillStyle = 'rgba(200,210,230,.75)'; g.font = '11px system-ui,sans-serif'; g.fillText(t2, bx + 8, by + 28); g.textAlign = 'center'; cv.style.cursor = hover.ring < 2 ? 'pointer' : 'default'; } else cv.style.cursor = 'default';
-  const lg = $('nh_mleg'); if (lg && MAP.shown !== MAP.ledgers + MAP.nodes.length) { MAP.shown = MAP.ledgers + MAP.nodes.length; const c = (t: string) => MAP.nodes.filter(n => n.tier === t && !n.me).length, lo = OVER && OVER.light ? OVER.light.online : 0; lg.innerHTML = `<span><i style="background:#ffb020"></i>Validators ${c('validator')}</span><span><i style="background:#4f7cff"></i>Partial ${c('partial')}</span><span><i style="background:#00ff8c"></i>Light ${fm(lo)}</span>${L.on ? '<span><i style="background:#fff"></i>You</span>' : ''}`; }
+  try { mapDraw(cv, tm); } catch (e: any) { MAP.err = String(e && e.message || e); }
   MAP.raf = requestAnimationFrame(mapFrame);
 }
+function mapPick(): MN | null { let b: MN | null = null, bd = 1e9; for (const n of MAP.nodes) { const dd = Math.hypot(n.sx - MAP.mx, n.sy - MAP.my); if (dd < Math.max(18, n.sr * 2) && dd - n.sz * 4 < bd) { bd = dd - n.sz * 4; b = n; } } return b; }
+function openMapNode(n: MN) { MAP.sel = n.id; if (n.ring < 2) openNode(n.id); else if (n.me) openMe(); else openLight(n); }
 function startMap() {
   const cv = $('nh_map') as HTMLCanvasElement | null; if (!cv) return;
-  if (!(cv as any)._wired) { (cv as any)._wired = 1;
+  if (!(cv as any)._wired) { (cv as any)._wired = 1; const ptrs = new Map<number, [number, number]>(); let pd = 0;
     const pos = (e: PointerEvent) => { const r = cv.getBoundingClientRect(); MAP.mx = e.clientX - r.left; MAP.my = e.clientY - r.top; };
-    cv.addEventListener('pointermove', pos); cv.addEventListener('pointerleave', () => { MAP.mx = MAP.my = -1; });
-    cv.addEventListener('pointerdown', e => { pos(e); let b: MN | null = null, bd = 18; for (const n of MAP.nodes) { const dd = Math.hypot(n.x - MAP.mx, n.y - MAP.my); if (dd < bd) { bd = dd; b = n; } } if (b && b.ring < 2) openNode(b.id); }); }
+    cv.addEventListener('pointerdown', e => { pos(e); ptrs.set(e.pointerId, [e.clientX, e.clientY]); MAP.drag = true; MAP.moved = 0; MAP.lx = e.clientX; MAP.ly = e.clientY; MAP.idle = performance.now(); if (ptrs.size === 2) { const a = [...ptrs.values()]; pd = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); } try { cv.setPointerCapture(e.pointerId); } catch { /* ok */ } });
+    cv.addEventListener('pointermove', e => { pos(e); if (!ptrs.has(e.pointerId)) return; ptrs.set(e.pointerId, [e.clientX, e.clientY]); MAP.idle = performance.now();
+      if (ptrs.size === 2) { const a = [...ptrs.values()], d = Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]); if (pd) MAP.zoom = Math.min(3, Math.max(0.5, MAP.zoom * d / pd)); pd = d; MAP.moved = 99; return; }
+      const dx = e.clientX - MAP.lx, dy = e.clientY - MAP.ly; MAP.lx = e.clientX; MAP.ly = e.clientY; MAP.moved += Math.abs(dx) + Math.abs(dy); MAP.yaw += dx * 0.008; if (e.pointerType === 'mouse') MAP.pitch = Math.min(1.35, Math.max(-1.35, MAP.pitch + dy * 0.006)); });
+    const up = (e: PointerEvent) => { const was = ptrs.has(e.pointerId); ptrs.delete(e.pointerId); if (ptrs.size < 2) pd = 0; if (!ptrs.size) MAP.drag = false; if (was && e.type === 'pointerup' && MAP.moved < 7) { pos(e); const b = mapPick(); if (b) openMapNode(b); } MAP.idle = performance.now(); };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { if (!MAP.drag) { MAP.mx = MAP.my = -1; } });
+    cv.addEventListener('wheel', e => { if (!e.ctrlKey && !e.shiftKey && Math.abs(e.deltaY) < 1) return; e.preventDefault(); MAP.zoom = Math.min(3, Math.max(0.5, MAP.zoom * (e.deltaY < 0 ? 1.1 : 0.91))); }, { passive: false }); }
   if (!DIR && !dirAt) void loadDir().then(() => { MAP.sig = ''; });
   drawMapBar(); MAP.shown = -1; if (!MAP.raf) MAP.raf = requestAnimationFrame(mapFrame);
+}
+// light node drawer: everything the panel publicly knows about one anonymous light node (never an address or an IP)
+function openLight(n: MN) {
+  const lh = n.li != null && DIR && DIR.lights ? DIR.lights[n.li] : null, all = DIR && DIR.lights ? DIR.lights : [], rank = lh ? all.findIndex(x => x.id === lh.id) + 1 : 0;
+  const kv = (k: string, v: string, sub = '') => `<div class="tile"><div class="k">${k}</div><div class="big2" style="font-size:1.3rem">${v}</div><div class="mut" style="font-size:.74rem">${sub}</div></div>`;
+  const body = lh ? `<div style="margin:.6rem 0">${pill('Online · checked in ' + dur(lh.seen) + ' ago', 'ok', true)}</div><div class="nhcards" style="grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))">${kv('Ledgers verified', fm(lh.led), rank ? 'rank #' + rank + ' of ' + all.length + ' online' : '')}${kv('Transaction proofs', fm(lh.txv), 'rebuilt and matched')}${kv('Bad ledgers', fm(lh.bad), lh.bad ? 'seen and reported' : 'none')}${kv('Answer time', lh.lat != null ? fm(lh.lat) + ' ms' : '–', 'to its server')}${kv('Last ledger', lh.seq ? '#' + fm(lh.seq) : '–', 'seen by this device')}${kv('Online for', dur(lh.up), 'since first check-in')}${kv('Hash attestations', fm(lh.wit), 'cross-checked with the panel')}${kv('Device', esc(String(lh.kind)), 'browser or phone')}</div>`
+    : `<p class="mut">This light node is counted in the network total, but its details were not in the latest public list. The list shows the 120 most active light nodes. Pause the map and try again in a minute.</p>`;
+  const html = `<div class="nhdrawer" onclick="if(event.target===this)window.nh.close()"><div class="nhpanel" role="dialog" aria-label="Light node"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:.6rem"><div><div class="nhbig" style="font-size:1.5rem">Light node</div><div class="mut" style="font-size:.78rem">Anonymous · ID ${esc(n.id)}</div></div><button class="nhchip" onclick="window.nh.close()">Close</button></div>${body}
+    <p class="mut" style="font-size:.76rem;margin:.8rem 0 0">A light node is a browser or phone that checks every ledger and the transaction proof inside it, and earns LUMA for the time it helps. Addresses and IPs are never published.</p></div></div>`;
+  const e = document.createElement('div'); e.id = 'nh_dr'; e.innerHTML = html; document.getElementById('nh_dr')?.remove(); (document.getElementById('nh') || document.body).appendChild(e);
+}
+// "You" drawer: your own device, with live numbers from this session and your rewards
+function openMe() {
+  const kv = (k: string, v: string, sub = '') => `<div class="tile"><div class="k">${k}</div><div class="big2" style="font-size:1.3rem">${v}</div><div class="mut" style="font-size:.74rem">${sub}</div></div>`, d = LR;
+  const html = `<div class="nhdrawer" onclick="if(event.target===this)window.nh.close()"><div class="nhpanel" role="dialog" aria-label="Your device"><div class="row" style="justify-content:space-between;align-items:flex-start;gap:.6rem"><div><div class="nhbig" style="font-size:1.5rem">${esc(L.name || 'Your device')}</div><div class="mut" style="font-size:.78rem">You · light node · ${esc(String(L.kind))} · ID ${esc((L.id || '').slice(0, 8))}</div></div><button class="nhchip" onclick="window.nh.close()">Close</button></div>
+    <div style="margin:.6rem 0">${pill(L.on ? 'Running and helping the network' : 'Stopped', L.on ? 'ok' : 'warn', L.on)}</div>
+    <div class="nhcards" style="grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))">${kv('Ledgers verified', fm(L.verified), 'by this device')}${kv('Bad ledgers', fm(L.bad), L.bad ? 'reported' : 'none')}${kv('Answer time', E.lat != null ? fm(E.lat) + ' ms' : '–', 'last check')}${kv('Latest ledger', E.last ? '#' + fm(E.last) : '–', 'on this device')}${kv('Ready to collect', fm(lrNow(), 6) + ' LUMA', 'light reward')}${kv('Earned in total', d ? fm(d.life, 6) + ' LUMA' : '–', 'paid to your wallet')}${kv('Transaction proofs', d ? fm(d.txv) : '–', d && d.txbad ? fm(d.txbad) + ' mismatched' : 'all matched')}${kv('Today', d ? fm(d.today, 6) + ' LUMA' : '–', d ? 'cap ' + fm(d.cfg.devDay) + ' a day' : '')}</div>
+    <div class="row" style="gap:.4rem;margin-top:.8rem"><button class="nhchip on" onclick="window.nh.close();window.nh.tab('light')">Open light node page</button></div></div></div>`;
+  const e = document.createElement('div'); e.id = 'nh_dr'; e.innerHTML = html; document.getElementById('nh_dr')?.remove(); (document.getElementById('nh') || document.body).appendChild(e);
 }
 
 const STAGES: [string, string][] = [['started', 'Installer started'], ['docker-install', 'Installing Docker'], ['docker-start', 'Starting Docker'], ['docker-ready', 'Docker is running'], ['image-download', 'Downloading the node'], ['image-load', 'Loading the node'], ['node-start', 'Starting the node'], ['running', 'Running in the background']];
@@ -695,6 +752,9 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   collect() { void lrCollect(); },
   dense() { DENSE = !DENSE; sv('starsky.nodes.dense', DENSE); draw(); },
   alerts() { const on = !ls(ALERT_K, false); sv(ALERT_K, on); if (on && 'Notification' in window && Notification.permission === 'default') void Notification.requestPermission(); toast(on ? 'Alerts on: you will be told if your node loses the network or a reward is ready.' : 'Alerts off.'); drawLight(); },
+  mapZoomIn() { MAP.zoom = Math.min(3, MAP.zoom * 1.25); },
+  mapZoomOut() { MAP.zoom = Math.max(0.5, MAP.zoom / 1.25); },
+  mapReset() { MAP.zoom = 1; MAP.yaw = 0.6; MAP.pitch = 0.5; MAP.sel = ''; },
   mapPause() { MAP.paused = !MAP.paused; drawMapBar(); },
   mapLabels() { MAP.labels = !MAP.labels; drawMapBar(); },
   mapLight() { MAP.showLight = !MAP.showLight; MAP.sig = ''; drawMapBar(); },
