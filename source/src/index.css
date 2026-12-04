@@ -1665,3 +1665,10 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .nwpage .vault .big{font-size:clamp(1.8rem,4vw,2.8rem);font-weight:800;margin:.3rem 0}.nwpage .vault small{opacity:.88}
 .nwpage .ring{--p:0;flex:none;width:74px;height:74px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),#ffffff33 0);display:grid;place-items:center}.nwpage .ring i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#10304a;font-style:normal;font-weight:800}
 .nwpage .hero{display:block}
+/* forms: every field in a row sits on the same line, same height, labels small above */
+.fgrid{align-items:end;gap:.75rem 1rem}
+.fgrid>label{display:flex;flex-direction:column;justify-content:flex-end;gap:.35rem;font-size:.78rem;line-height:1.25}
+.fgrid :is(input:not([type=checkbox]):not([type=radio]),select){height:2.75rem;box-sizing:border-box;padding:0 .85rem;font-size:.95rem;width:100%;min-width:0;border-radius:12px}
+.fgrid>label:has(>input[type=checkbox]){flex-direction:row;align-items:center;justify-content:flex-start;gap:.55rem;height:2.75rem;font-size:.9rem}
+.fgrid input[type=checkbox]{width:1.1rem;height:1.1rem;flex:none}
+.fgrid textarea{width:100%}
