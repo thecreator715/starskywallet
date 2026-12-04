@@ -1741,3 +1741,8 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 #nsstats .nst i{font-size:.62rem;line-height:1.15}
 
 .hcsw{position:absolute;top:.9rem;right:1.1rem;z-index:3}
+
+/* action buttons live in the top-right corner of the total balance card */
+.card.hero>.actions{position:absolute;top:.8rem;right:1.1rem;margin:0;gap:.4rem;flex-wrap:wrap;justify-content:flex-end;max-width:62%;z-index:3}
+.card.hero>.actions button{padding:.5rem .95rem;font-size:.86rem;border-radius:14px}
+@media(max-width:900px){.card.hero>.actions{position:static;max-width:none;justify-content:flex-start;margin-top:.8rem}}
