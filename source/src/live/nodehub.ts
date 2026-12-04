@@ -2,6 +2,7 @@
 //  - LIGHT node (free, this device): follows the network and checks every ledger header (its hash is recomputed here and must link to the one before). No install, no account. It earns a small capped LUMA reward for the time it really verifies, collected with a wallet signature.
 //  - PARTIAL node (free): the real node software in Docker on a laptop, Raspberry Pi or server; its status reporter lets any phone watch it without open ports.
 //  - VALIDATOR node ($10,000): the operator-approved node that also votes in consensus (every node type earns rewards) (the request flow lives in runnode.ts).
+import { LAND_DOTS, COAST } from './landdata.ts';
 import { ctx } from './ctx.ts';
 import * as RunNode from './runnode.ts';
 import { esc } from './util.ts';
@@ -621,40 +622,48 @@ function heroRw() {
 // A real perspective projection on one canvas (no library): validators on a tilted inner ring, partial nodes on a second ring, light nodes on a sphere shell, you highlighted.
 // Drag to orbit, wheel or the + / − buttons to zoom, tap any node to open its full data. Every new ledger sends a shock ring out from the centre and every transaction flies in as a particle.
 // Every drawing step is guarded, so one bad frame can never stop the animation (an older phone browser once left the map blank).
-interface MN { id: string; name: string; tier: string; col: string; on: boolean; ring: number; me?: boolean; p: [number, number, number]; sx: number; sy: number; sz: number; sr: number; li?: number }
+interface Arc { a: MN; b: MN; t0: number; dur: number; col: string; ty: string }
+const ARCS: Arc[] = [];
+interface MN { rg?: string; ll?: boolean; id: string; name: string; tier: string; col: string; on: boolean; ring: number; me?: boolean; p: [number, number, number]; sx: number; sy: number; sz: number; sr: number; li?: number }
 interface Pt { from: MN; t0: number; col: string; ty: string }
 const MAP = { paused: false, labels: true, showLight: true, raf: 0, nodes: [] as MN[], pts: [] as Pt[], pulses: [] as { t0: number }[], lastSeq: 0, sig: '', mx: -1, my: -1, ledgers: 0, shown: 0, yaw: 0.6, pitch: 0.5, zoom: 1, drag: false, moved: 0, lx: 0, ly: 0, idle: 0, sel: '', err: '', fr: 0, last: 0, fps: 0, W: 600, H: 340 };
 const TCOL = (ty: string) => /Payment/.test(ty) ? '#00ff8c' : /Offer|AMM/.test(ty) ? '#4f7cff' : /NFT/.test(ty) ? '#b06cff' : /Trust|Escrow|Check/.test(ty) ? '#ffb020' : '#9aa3b2';
 const reduced = () => { try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 function mapCard() {
-  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live 3D network map</div><div class="nhleg" id="nh_mleg"></div></div><div class="row nhmb" id="nh_mbar" style="gap:.35rem;flex-wrap:wrap;margin:.5rem 0"></div>
+  return `<div class="nhg"><div class="card s12 nhmapc"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:.4rem;align-items:center"><div class="k">Live 3D globe</div><div class="nhleg" id="nh_mleg"></div></div><div class="row nhmb" id="nh_mbar" style="gap:.35rem;flex-wrap:wrap;margin:.5rem 0"></div>
     <div class="nhmapw"><div><div style="position:relative"><canvas id="nh_map" class="nhmap" style="width:100%;display:block;touch-action:pan-y;cursor:grab" aria-label="Animated 3D map of the LUMA nodes. Dots are nodes, moving points are transactions. Tap a node for its data."></canvas><div id="nh_mst" class="mut" style="position:absolute;left:.5rem;bottom:.4rem;font-size:.7rem;pointer-events:none"></div></div>
-    <div class="mut" style="font-size:.74rem">Drag to rotate, scroll or use + / − to zoom. Rings pulse out on every new ledger and moving points are transactions. Tap any node to see everything about it.</div></div><div class="nhside" id="nh_mside"></div></div></div></div>`;
+    <div class="mut" style="font-size:.74rem">Drag to rotate, scroll or use + / − to zoom. Curved lines are transactions travelling between nodes, and a ripple spreads over the globe on every new ledger. Nodes that publish a region sit on the globe; the rest orbit it. The shading follows the real sun. Tap any node to see everything about it.</div></div><div class="nhside" id="nh_mside"></div></div></div></div>`;
 }
 function drawMapBar() { const e = $('nh_mbar'); if (!e) return; const b = (on: boolean, t: string, f: string) => `<button class="nhchip ${on ? 'on' : ''}" onclick="window.nh.${f}()">${t}</button>`; e.innerHTML = b(MAP.paused, MAP.paused ? '▶ Play' : '❚❚ Pause', 'mapPause') + b(false, '+', 'mapZoomIn') + b(false, '−', 'mapZoomOut') + b(false, 'Reset view', 'mapReset') + b(MAP.labels, 'Labels', 'mapLabels') + b(MAP.showLight, 'Light nodes', 'mapLight') + b(false, 'Full screen', 'mapFull') + b(false, 'Save image', 'mapPng') + b(false, 'Export nodes', 'nodesCsv'); }
 const hsh = (s: string) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const REG: Record<string, [number, number]> = { US: [39, -98], CA: [56, -106], MX: [23, -102], BR: [-10, -52], AR: [-34, -64], CL: [-30, -71], CO: [4, -73], PE: [-9, -75], GB: [54, -2], IE: [53, -8], FR: [46, 2], DE: [51, 10], NL: [52, 5], BE: [50.5, 4.5], ES: [40, -4], PT: [39.5, -8], IT: [42.5, 12.5], CH: [47, 8], AT: [47.5, 14], SE: [62, 15], NO: [61, 9], FI: [64, 26], DK: [56, 10], PL: [52, 19], CZ: [49.8, 15.5], RO: [46, 25], UA: [49, 32], TR: [39, 35], GR: [39, 22], RU: [60, 90], IN: [21, 78], PK: [30, 70], BD: [24, 90], CN: [35, 103], JP: [36, 138], KR: [36, 128], TW: [23.7, 121], HK: [22.3, 114], SG: [1.35, 103.8], ID: [-2, 118], MY: [4, 102], TH: [15, 101], VN: [16, 107], PH: [12, 122], AU: [-25, 134], NZ: [-41, 174], ZA: [-30, 25], NG: [9, 8], EG: [26, 30], KE: [0, 38], MA: [32, -6], SA: [24, 45], AE: [24, 54], IL: [31, 35], IR: [32, 54], KZ: [48, 68], GH: [8, -1], ET: [9, 40], DZ: [28, 3] };
+const GR = 0.55; // globe radius in the unit ball
+const llv = (lat: number, lon: number, r = 1): [number, number, number] => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return [r * Math.cos(a) * Math.sin(o), r * Math.sin(a), r * Math.cos(a) * Math.cos(o)]; };
 function mapSync() {
   const d = DIR && DIR.nodes ? DIR.nodes : [], lights = DIR && DIR.lights ? DIR.lights : [], light = OVER && OVER.light ? Number(OVER.light.online) || 0 : 0, me = L.on, mine = L.id ? 'l' + L.id.slice(0, 6) : '';
   const sig = d.map(n => n.id + (n.online ? 1 : 0)).join(',') + '|' + light + '|' + lights.length + '|' + me + '|' + MAP.showLight; if (sig === MAP.sig) return; MAP.sig = sig;
-  const out: MN[] = [], mk = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, p: [number, number, number], meF = false, li?: number) => out.push({ id, name, tier, col, on, ring, me: meF, p, sx: 0, sy: 0, sz: 0, sr: 0, li });
+  const out: MN[] = [], mk = (id: string, name: string, tier: string, col: string, on: boolean, ring: number, p: [number, number, number], meF = false, li?: number, rg?: string) => out.push({ id, name, tier, col, on, ring, me: meF, p, sx: 0, sy: 0, sz: 0, sr: 0, li, rg, ll: !!rg && !!REG[rg] });
   const vals = d.filter(n => n.tier === 'validator'), parts = d.filter(n => n.tier === 'partial');
   const onRing = (i: number, n: number, r: number, tilt: number, ph: number): [number, number, number] => { const a = (i / Math.max(1, n)) * Math.PI * 2 + ph, x = Math.cos(a) * r, z = Math.sin(a) * r; return [x, z * Math.sin(tilt), z * Math.cos(tilt)]; };
-  vals.forEach((n, i) => mk(n.id, n.name, 'validator', '#ffb020', n.online, 0, onRing(i, vals.length, 0.26, 0.35, 0.3)));
-  parts.forEach((n, i) => mk(n.id, n.name, 'partial', '#4f7cff', n.online, 1, onRing(i, parts.length, 0.5, -0.5, 1.1)));
+  vals.forEach((n, i) => mk(n.id, n.name, 'validator', '#ffb020', n.online, 0, onRing(i, vals.length, 0.8, 0.35, 0.3)));
+  parts.forEach((n, i) => mk(n.id, n.name, 'partial', '#4f7cff', n.online, 1, onRing(i, parts.length, 0.95, -0.5, 1.1)));
   if (MAP.showLight) {
     const real = lights.filter(l => l.id !== mine), n = real.length ? real.length : Math.min(90, Math.max(0, light - (me ? 1 : 0))), tot = n + (me ? 1 : 0), GA = Math.PI * (3 - Math.sqrt(5));
-    const sph = (i: number, key: string): [number, number, number] => { const y = 1 - ((i + 0.5) / Math.max(1, tot)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GA, k = 0.86 + hsh(key) * 0.16; return [Math.cos(a) * r * k, y * k, Math.sin(a) * r * k]; };
-    for (let i = 0; i < n; i++) { const l = real[i]; mk(l ? l.id : 'l' + i, 'Light node', 'light', '#00ff8c', true, 2, sph(i, l ? l.id : 'l' + i), false, l ? i : undefined); }
-    if (me) mk('me', L.name || 'Your device', 'light', '#ffffff', true, 2, sph(n, 'me'), true);
+    const sph = (i: number, key: string): [number, number, number] => { const y = 1 - ((i + 0.5) / Math.max(1, tot)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GA, k = 1.08 + hsh(key) * 0.12; return [Math.cos(a) * r * k, y * k, Math.sin(a) * r * k]; };
+    const place = (i: number, key: string, rg?: string): [number, number, number] => { const c = rg ? REG[rg.toUpperCase()] : null; return c ? llv(c[0] + (hsh(key + 'a') - 0.5) * 9, c[1] + (hsh(key + 'b') - 0.5) * 12, GR * 1.015) : sph(i, key); };
+    for (let i = 0; i < n; i++) { const l = real[i], rg = l && l.rg ? String(l.rg).toUpperCase() : undefined; mk(l ? l.id : 'l' + i, rg ? 'Light node · ' + rg : 'Light node', 'light', '#00ff8c', true, 2, place(i, l ? l.id : 'l' + i, rg), false, l ? i : undefined, rg); }
+    if (me) { const rg = regionCode() || undefined; mk('me', L.name || 'Your device', 'light', '#ffffff', true, 2, place(n, 'me', rg), true, undefined, rg); }
   }
   MAP.nodes = out;
 }
 function mapSpawn() {
   const seq = E.last; if (MAP.paused || !seq || seq === MAP.lastSeq) return; const first = !MAP.lastSeq; MAP.lastSeq = seq; MAP.ledgers++; if (first) return;
-  MAP.pulses.push({ t0: performance.now() }); if (MAP.pulses.length > 5) MAP.pulses.shift();
-  const txs = E.feed.filter(x => x.seq === seq).slice(0, 14), pool = MAP.nodes.filter(n => n.on); if (!pool.length) return;
-  txs.forEach((x, i) => { MAP.pts.push({ from: pool[Math.floor(Math.random() * pool.length)], t0: performance.now() + i * 90, col: TCOL(x.type), ty: x.type }); }); if (MAP.pts.length > 80) MAP.pts.splice(0, MAP.pts.length - 80);
+  const pool = MAP.nodes.filter(n => n.on); if (!pool.length) return; const loc = pool.filter(n => n.ll), src = (loc.length ? loc : pool), o = src[Math.floor(Math.random() * src.length)];
+  (MAP.pulses as any[]).push({ t0: performance.now(), o: o.p }); if (MAP.pulses.length > 5) MAP.pulses.shift();
+  const txs = E.feed.filter(x => x.seq === seq).slice(0, 14);
+  txs.forEach((x, i) => { const a = pool[Math.floor(Math.random() * pool.length)]; let b = pool[Math.floor(Math.random() * pool.length)]; for (let k = 0; k < 4 && b === a && pool.length > 1; k++) b = pool[Math.floor(Math.random() * pool.length)]; ARCS.push({ a, b, t0: performance.now() + i * 110, dur: 1700 + Math.random() * 900, col: TCOL(x.type), ty: x.type }); }); if (ARCS.length > 70) ARCS.splice(0, ARCS.length - 70);
 }
+
 // project a point in the unit ball: orbit by yaw (around the vertical axis) then pitch, then perspective
 function proj(p: [number, number, number], cx: number, cy: number, S: number): [number, number, number] {
   const cyw = Math.cos(MAP.yaw), syw = Math.sin(MAP.yaw), cp = Math.cos(MAP.pitch), sp = Math.sin(MAP.pitch);
@@ -671,31 +680,50 @@ function mapDraw(cv: HTMLCanvasElement, tm: number) {
   const step = (fn: () => void) => { try { fn(); } catch (e: any) { MAP.err = String(e && e.message || e); } };
   step(() => { mapSync(); mapSpawn(); });
   for (const n of MAP.nodes) { const q = proj(n.p, cx, cy, S); n.sx = q[0]; n.sy = q[1]; n.sz = q[2]; const base = n.me ? 6.5 : n.ring === 0 ? 7 : n.ring === 1 ? 5.5 : 3; n.sr = base * (0.7 + (q[2] + 1) * 0.3) * Math.min(1.3, Math.max(0.7, MAP.zoom)); }
-  // backdrop glow
-  step(() => { const gr = g.createRadialGradient(cx, cy, 0, cx, cy, S * 1.1); gr.addColorStop(0, 'rgba(60,90,200,.16)'); gr.addColorStop(1, 'rgba(60,90,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
-  // guide rings (tilted circles) and the sphere's equator
-  const ringLine = (r: number, tilt: number, col: string) => { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, q = proj([x, z * Math.sin(tilt), z * Math.cos(tilt)], cx, cy, S); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } g.stroke(); };
-  step(() => { ringLine(0.26, 0.35, 'rgba(255,176,32,.22)'); ringLine(0.5, -0.5, 'rgba(79,124,255,.22)'); if (MAP.showLight) { ringLine(0.9, 0, 'rgba(0,255,140,.1)'); ringLine(0.9, Math.PI / 2, 'rgba(0,255,140,.07)'); } });
-  // shock rings for each new ledger: a ring on the ground plane growing to the light shell
-  step(() => { MAP.pulses = MAP.pulses.filter(p => tm - p.t0 < 2600); for (const p of MAP.pulses) { const k = (tm - p.t0) / 2600; g.strokeStyle = `rgba(120,160,255,${(1 - k) * 0.55})`; g.lineWidth = 2; g.beginPath(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, q = proj([Math.cos(a) * 0.95 * k, 0, Math.sin(a) * 0.95 * k], cx, cy, S); if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); } g.stroke(); } });
-  const hub = proj([0, 0, 0], cx, cy, S);
-  // links from the hub to validators and partial nodes
-  step(() => { for (const n of MAP.nodes) if (n.ring < 2) { g.strokeStyle = n.on ? (n.id === MAP.sel ? 'rgba(255,255,255,.7)' : 'rgba(120,160,255,.2)') : 'rgba(255,69,58,.1)'; g.lineWidth = n.id === MAP.sel ? 1.5 : 1; g.beginPath(); g.moveTo(hub[0], hub[1]); g.lineTo(n.sx, n.sy); g.stroke(); } });
+  // the globe: atmosphere, sphere, graticule, land dots lit by the sun, coastlines
+  const ctr = proj([0, 0, 0], cx, cy, S), Rpx = GR * S;
+  const sunLon = (12 - (new Date().getUTCHours() + new Date().getUTCMinutes() / 60)) * 15, doy = Math.floor((Date.now() - Date.UTC(new Date().getUTCFullYear(), 0, 0)) / 864e5), sunLat = 23.44 * Math.sin(2 * Math.PI * (doy - 81) / 365), sunV = llv(sunLat, sunLon);
+  const vis = (q: number[]) => q[2] > -0.02 || Math.hypot(q[0] - ctr[0], q[1] - ctr[1]) > Rpx * 1.03;
+  step(() => { const at = g.createRadialGradient(ctr[0], ctr[1], Rpx * 0.9, ctr[0], ctr[1], Rpx * 1.55); at.addColorStop(0, 'rgba(70,130,255,.38)'); at.addColorStop(0.35, 'rgba(60,110,230,.14)'); at.addColorStop(1, 'rgba(60,110,230,0)'); g.fillStyle = at; g.fillRect(0, 0, w, h);
+    const sp = g.createRadialGradient(ctr[0] - Rpx * 0.35, ctr[1] - Rpx * 0.4, Rpx * 0.1, ctr[0], ctr[1], Rpx); sp.addColorStop(0, '#12285a'); sp.addColorStop(0.6, '#0a1634'); sp.addColorStop(1, '#050a1c'); g.fillStyle = sp; g.beginPath(); g.arc(ctr[0], ctr[1], Rpx, 0, 7); g.fill(); g.strokeStyle = 'rgba(120,170,255,.35)'; g.lineWidth = 1.2; g.stroke(); });
+  step(() => { // graticule
+    g.lineWidth = 1; const seg = (pts: [number, number][]) => { let pen = false; g.beginPath(); for (const [la, lo] of pts) { const q = proj(llv(la, lo, GR), cx, cy, S); if (q[2] > 0) { if (!pen) { g.moveTo(q[0], q[1]); pen = true; } else g.lineTo(q[0], q[1]); } else pen = false; } g.stroke(); };
+    g.strokeStyle = 'rgba(120,170,255,.13)'; for (let la = -60; la <= 60; la += 30) { const p: [number, number][] = []; for (let lo = -180; lo <= 180; lo += 6) p.push([la, lo]); seg(p); }
+    for (let lo = -180; lo < 180; lo += 30) { const p: [number, number][] = []; for (let la = -90; la <= 90; la += 6) p.push([la, lo]); seg(p); } });
+  step(() => { // land dots, brighter on the day side
+    if (!(MAP as any).lv) { (MAP as any).lv = LAND_DOTS.map(([la, lo]) => llv(la, lo, GR)); (MAP as any).cl = COAST.split(';').map(l => l.split(' ').map(p => { const [la, lo] = p.split(',').map(Number); return llv(la, lo, GR * 1.002); })); }
+    const lv: [number, number, number][] = (MAP as any).lv, sz = Math.max(1.1, Rpx / 150);
+    for (const v of lv) { const q = proj(v, cx, cy, S); if (q[2] < 0.01) continue; const dd = (v[0] * sunV[0] + v[1] * sunV[1] + v[2] * sunV[2]) / GR, day = Math.max(0, Math.min(1, 0.5 + dd * 1.6)), lim = Math.min(1, q[2] * 3 + 0.2); g.fillStyle = `rgba(${Math.round(40 + 120 * day)},${Math.round(110 + 110 * day)},${Math.round(190 + 40 * day)},${(0.28 + 0.5 * day) * lim})`; g.fillRect(q[0] - sz / 2, q[1] - sz / 2, sz, sz); }
+    g.lineWidth = 0.8; g.strokeStyle = 'rgba(140,200,255,.32)'; for (const line of (MAP as any).cl as [number, number, number][][]) { let pen = false; g.beginPath(); for (const v of line) { const q = proj(v, cx, cy, S); if (q[2] > 0.01) { if (!pen) { g.moveTo(q[0], q[1]); pen = true; } else g.lineTo(q[0], q[1]); } else pen = false; } g.stroke(); } });
+  // an expanding ripple over the surface for every new ledger
+  step(() => { MAP.pulses = MAP.pulses.filter(p => tm - p.t0 < 2800); for (const p of MAP.pulses as any[]) { const k = (tm - p.t0) / 2800, rho = k * 1.1, o = p.o as [number, number, number], ol = Math.hypot(o[0], o[1], o[2]) || 1, ov: [number, number, number] = [o[0] / ol, o[1] / ol, o[2] / ol], up: [number, number, number] = Math.abs(ov[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const u0 = [ov[1] * up[2] - ov[2] * up[1], ov[2] * up[0] - ov[0] * up[2], ov[0] * up[1] - ov[1] * up[0]], ul = Math.hypot(u0[0], u0[1], u0[2]), u = u0.map(x => x / ul), v = [ov[1] * u[2] - ov[2] * u[1], ov[2] * u[0] - ov[0] * u[2], ov[0] * u[1] - ov[1] * u[0]];
+      g.strokeStyle = `rgba(110,170,255,${(1 - k) * 0.7})`; g.lineWidth = 2; let pen = false; g.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, c = Math.cos(rho), s = Math.sin(rho), pt: [number, number, number] = [GR * 1.004 * (ov[0] * c + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * s), GR * 1.004 * (ov[1] * c + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * s), GR * 1.004 * (ov[2] * c + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * s)], q = proj(pt, cx, cy, S); if (q[2] > 0) { if (!pen) { g.moveTo(q[0], q[1]); pen = true; } else g.lineTo(q[0], q[1]); } else pen = false; } g.stroke(); } });
+  // orbit guides for nodes without a published location
+  const ringLine = (r: number, tilt: number, col: string) => { g.strokeStyle = col; g.lineWidth = 1; g.setLineDash([3, 6]); g.beginPath(); for (let i = 0; i <= 90; i++) { const a = i / 90 * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r, q = proj([x, z * Math.sin(tilt), z * Math.cos(tilt)], cx, cy, S); if (!vis(q)) { i = i; } i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); } g.stroke(); g.setLineDash([]); };
+  step(() => { ringLine(0.8, 0.35, 'rgba(255,176,32,.2)'); ringLine(0.95, -0.5, 'rgba(79,124,255,.2)'); });
   // depth-sorted drawables: nodes, particles and the hub together, back to front
   type D = { z: number; f: () => void }; const items: D[] = [];
   let hover: MN | null = null, best = 22; if (MAP.mx >= 0 && !MAP.drag) for (const n of MAP.nodes) { const dd = Math.hypot(n.sx - MAP.mx, n.sy - MAP.my) - n.sr * 0.6; if (dd < best) { best = dd; hover = n; } }
-  items.push({ z: hub[2], f: () => { const hp = 1 + 0.07 * Math.sin(tm / 420), gr = g.createRadialGradient(hub[0], hub[1], 1, hub[0], hub[1], 30 * hp); gr.addColorStop(0, 'rgba(150,185,255,.95)'); gr.addColorStop(1, 'rgba(79,124,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(hub[0], hub[1], 30 * hp, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(hub[0], hub[1], 6, 0, 7); g.fill(); g.fillStyle = 'rgba(200,210,230,.85)'; g.font = '600 11px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(E.last ? 'ledger #' + fm(E.last) : 'LUMA', hub[0], hub[1] + 30); } });
   for (const n of MAP.nodes) items.push({ z: n.sz, f: () => {
-    const depth = 0.45 + (n.sz + 1) * 0.3, on = n.on, pulse = on && !still ? 1 + 0.16 * Math.sin(tm / 500 + n.p[0] * 9) : 1, r = n.sr * pulse, col = on ? n.col : '#ff453a', sel = n.id === MAP.sel || n === hover;
+    if (n.ll && n.sz < -0.02) return; const depth = 0.45 + (n.sz + 1) * 0.3, on = n.on, pulse = on && !still ? 1 + 0.16 * Math.sin(tm / 500 + n.p[0] * 9) : 1, r = n.sr * pulse, col = on ? n.col : '#ff453a', sel = n.id === MAP.sel || n === hover;
     g.globalAlpha = Math.min(1, depth) * (on ? 1 : 0.55) * (n.ring === 2 && !n.me && !sel ? 0.85 : 1);
     if (n.ring < 2 || n.me || sel) { g.fillStyle = col; g.globalAlpha *= 0.18; g.beginPath(); g.arc(n.sx, n.sy, r * 2.6, 0, 7); g.fill(); g.globalAlpha = Math.min(1, depth) * (on ? 1 : 0.55); }
     g.fillStyle = col; g.beginPath(); g.arc(n.sx, n.sy, r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(n.sx - r * 0.3, n.sy - r * 0.3, r * 0.35, 0, 7); g.fill(); g.globalAlpha = 1;
     if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.sx, n.sy, r + 4 + (still ? 0 : 1.5 * Math.sin(tm / 260)), 0, 7); g.stroke(); }
     if (n.me) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.arc(n.sx, n.sy, r + 6 + 2 * Math.sin(tm / 300), 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = '700 10px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText('You', n.sx, n.sy - r - 9); }
     else if (MAP.labels && w >= 420 && n.ring < 2 && on && n.sz > -0.2) { g.fillStyle = 'rgba(200,210,230,.75)'; g.font = '10px system-ui,sans-serif'; g.textAlign = 'center'; g.fillText(n.name.slice(0, 14), n.sx, n.sy - r - 5); } } });
-  MAP.pts = MAP.pts.filter(p => tm - p.t0 < 1400);
-  for (const p of MAP.pts) { const k = (tm - p.t0) / 1400; if (k <= 0) continue; const e = k * k * (3 - 2 * k), pos: [number, number, number] = [p.from.p[0] * (1 - e), p.from.p[1] * (1 - e), p.from.p[2] * (1 - e)], q = proj(pos, cx, cy, S), tl = proj([p.from.p[0] * (1 - Math.max(0, e - 0.14)), p.from.p[1] * (1 - Math.max(0, e - 0.14)), p.from.p[2] * (1 - Math.max(0, e - 0.14))], cx, cy, S);
-    items.push({ z: q[2] + 0.02, f: () => { g.strokeStyle = p.col; g.globalAlpha = 0.45 * (1 - k); g.lineWidth = 2; g.beginPath(); g.moveTo(tl[0], tl[1]); g.lineTo(q[0], q[1]); g.stroke(); g.globalAlpha = 1; g.fillStyle = p.col; g.beginPath(); g.arc(q[0], q[1], 3.2, 0, 7); g.fill(); g.globalAlpha = 0.25; g.beginPath(); g.arc(q[0], q[1], 7, 0, 7); g.fill(); g.globalAlpha = 1; } }); }
+  for (let i = ARCS.length - 1; i >= 0; i--) if (tm - ARCS[i].t0 > ARCS[i].dur + 600) ARCS.splice(i, 1);
+  for (const ar of ARCS) { const k = (tm - ar.t0) / ar.dur; if (k <= 0) continue; const A = ar.a.p, B = ar.b.p, mx = (A[0] + B[0]) / 2, my = (A[1] + B[1]) / 2, mz = (A[2] + B[2]) / 2, ml = Math.hypot(mx, my, mz) || 1, ch = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]), cr = Math.max(GR * 1.1, ml) + ch * 0.55, C: [number, number, number] = [mx / ml * cr, my / ml * cr, mz / ml * cr];
+    const at = (t: number): [number, number, number] => { const u = 1 - t; return [u * u * A[0] + 2 * u * t * C[0] + t * t * B[0], u * u * A[1] + 2 * u * t * C[1] + t * t * B[1], u * u * A[2] + 2 * u * t * C[2] + t * t * B[2]]; };
+    const kk = Math.min(1, k), e = kk * kk * (3 - 2 * kk), tail = Math.max(0, e - 0.4), pts: number[][] = []; for (let s = 0; s <= 26; s++) { const t = tail + (e - tail) * s / 26; pts.push(proj(at(t), cx, cy, S)); }
+    const full: number[][] = []; for (let s = 0; s <= 28; s++) full.push(proj(at(s / 28), cx, cy, S)); const head = pts[pts.length - 1], zz = head[2];
+    items.push({ z: zz + 0.05, f: () => { const fade = k > 1 ? Math.max(0, 1 - (k - 1) * 1.6) : 1;
+      g.lineWidth = 1; g.strokeStyle = ar.col; g.globalAlpha = 0.1 * fade; g.beginPath(); let pen = false; for (const q of full) { if (vis(q)) { if (!pen) { g.moveTo(q[0], q[1]); pen = true; } else g.lineTo(q[0], q[1]); } else pen = false; } g.stroke();
+      for (let s = 1; s < pts.length; s++) { const a0 = pts[s - 1], a1 = pts[s]; if (!vis(a1) || !vis(a0)) continue; g.globalAlpha = (s / pts.length) * 0.9 * fade; g.lineWidth = 0.8 + 2.2 * s / pts.length; g.beginPath(); g.moveTo(a0[0], a0[1]); g.lineTo(a1[0], a1[1]); g.stroke(); }
+      if (vis(head) && k < 1) { g.globalAlpha = 0.3; g.fillStyle = ar.col; g.beginPath(); g.arc(head[0], head[1], 7, 0, 7); g.fill(); g.globalAlpha = 1; g.beginPath(); g.arc(head[0], head[1], 2.6, 0, 7); g.fill(); }
+      if (k >= 1 && k < 1.6) { const kb = (k - 1) / 0.6, bq = proj(B, cx, cy, S); if (vis(bq)) { g.globalAlpha = (1 - kb) * 0.8; g.lineWidth = 1.5; g.beginPath(); g.arc(bq[0], bq[1], 4 + kb * 16, 0, 7); g.stroke(); } }
+      g.globalAlpha = 1; } }); }
   items.sort((a, b) => a.z - b.z); for (const it of items) step(it.f); g.globalAlpha = 1;
   // tooltip
   step(() => { if (!hover) { cv.style.cursor = MAP.drag ? 'grabbing' : 'grab'; return; } const t1 = hover.me ? 'You · light node' : hover.name, lh = hover.li != null && DIR && DIR.lights ? DIR.lights[hover.li] : null, t2 = hover.tier === 'light' ? (lh ? lh.kind + ' · ' + fm(lh.led) + ' ledgers verified' : 'light node') : hover.tier + (hover.on ? ' · online' : ' · offline'), t3 = 'tap for full data';
@@ -842,3 +870,4 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   rename(id: string) { const m = MINE.find(x => x.id === id); if (!m) return; const n = (prompt('Name for this node', m.name) || '').trim().slice(0, 60); if (!n) return; m.name = n; sv(MK, MINE); drawMine(); },
   rm(id: string) { if (!confirm('Remove this node from this device? The node itself keeps running; you can add it again with its pairing code.')) return; MINE = MINE.filter(m => m.id !== id); sv(MK, MINE); delete MV[id]; drawMine(); },
 };
+(window as any).__demo = () => { const rg = ['US','GB','DE','JP','BR','AU','IN','ZA','SG','CA','FR','KR']; DIR = { nodes: [{ id: 'v1', name: 'val-1', tier: 'validator', online: true } as any, { id: 'v2', name: 'val-2', tier: 'validator', online: true } as any, { id: 'p1', name: 'part-1', tier: 'partial', online: true } as any], total: 3, online: 3, light: {}, lights: rg.map((r, i) => ({ id: 'L' + i, rg: r, kind: 'phone', lat: 10, seq: 1, led: 1, bad: 0, txv: 1, up: 1, seen: 1, wit: 1 })) } as any; dirAt = Date.now(); MAP.sig = ''; setInterval(() => { E.last = (E.last || 1000) + 1; for (let i = 0; i < 6; i++) E.feed.push({ seq: E.last, type: ['Payment', 'OfferCreate', 'NFTokenMint'][i % 3] } as any); }, 1500); };

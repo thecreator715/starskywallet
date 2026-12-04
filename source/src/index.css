@@ -1672,3 +1672,11 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .fgrid>label:has(>input[type=checkbox]){flex-direction:row;align-items:center;justify-content:flex-start;gap:.55rem;height:2.75rem;font-size:.9rem}
 .fgrid input[type=checkbox]{width:1.1rem;height:1.1rem;flex:none}
 .fgrid textarea{width:100%}
+/* stat tiles: every tile in a row is the same size and the number scales to fit */
+.pgrid,.nwk,.lkk{align-items:stretch!important;grid-auto-rows:1fr}
+.pgrid>.tile,.nwk>.tile{display:flex;flex-direction:column;justify-content:flex-start;height:100%;min-height:7.2rem;box-sizing:border-box;container-type:inline-size;margin:0!important}
+.pgrid .big2,.nwk .big2,.pgrid>.tile .big,.nwk>.tile .big{font-size:clamp(.95rem,8.5cqw,1.6rem)!important;line-height:1.15;overflow-wrap:anywhere;word-break:normal}
+.pgrid>.tile .k,.nwk>.tile .k{min-height:1.4em}
+.row:has(>.tile.kvt){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));align-items:stretch;gap:.7rem}
+.row>.tile.kvt{min-width:0!important;flex:none!important;display:flex;flex-direction:column;height:100%;min-height:7.2rem;box-sizing:border-box;container-type:inline-size;margin:0!important}
+.tile.kvt .big2{font-size:clamp(.95rem,8.5cqw,1.6rem)!important;line-height:1.15;overflow-wrap:anywhere}
