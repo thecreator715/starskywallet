@@ -138,6 +138,13 @@ function routeViz(r: Route) {
   return `<div class="swrt">${nodes.map((a, i) => `<div class="swn">${coin(a, 2.2)}<span>${esc(nm(a))}</span></div>${i < r.hops.length ? `<div class="swlk"><i></i><small>${esc(r.hops[i].src)}${r.hops[i].feePct ? ' · ' + r.hops[i].feePct + '%' : ''}</small></div>` : ''}`).join('')}</div>`;
 }
 const routeBest = (): Route => S.routes[0];
+let DUE: string[] = [];
+let ruleTimer: any = 0, ruleBusy = false;
+async function checkRules() {
+  if (ruleBusy || !$('sw_root') || S.busy) return; ruleBusy = true;
+  try { const rl = SG.rules(), due: string[] = []; for (const r of rl) { if (!r.on) continue; const a = fromKey(r.from), b = fromKey(r.to), q = (await findRoutes(a, b, r.amount))[0]; if (q && SG.ruleDue(r, q.out / r.amount)) due.push(`Rule due: ${esc(SG.ruleText(r))}. <button class="sm" onclick="window.sw.useRule('${esc(r.id)}')">Open the swap</button>`); } if (JSON.stringify(due) !== JSON.stringify(DUE)) { DUE = due; paintEst(); } } catch { /* try again next time */ }
+  ruleBusy = false;
+}
 const TOK: Record<string, number | null> = {};
 function guardWarns(r: Route, x: number): string[] {
   const to = S.to as Asset, w: string[] = [];
@@ -177,6 +184,7 @@ async function paintEst() {
     </div>
     ${r.impact > 0.05 ? `<div class="swerr">High price impact. Try a smaller amount.</div>` : ''}
     ${SG.card({ x, out: r.out, impactPct: r.impact * 100, vsMarketPct: vs, vsNextBestPct: second && S.pick !== 0 ? (r.out / routeBest().out - 1) * 100 : null, hops: r.hops.map(h => h.src), feeUsd: inf && px(NATIVE) != null ? Number(inf.baseFee) * (px(NATIVE) as number) : null, fromSym: nm(S.from), toSym: nm(S.to) }, guardWarns(r, x), SG.receipts(), { venue: SG.venueGap(S.routes.map((q: Route) => ({ out: q.out, hops: q.hops.map(h => h.src) }))), since: SG.sinceLast(SG.receipts().find(q => q.from === nm(S.from) && q.to === nm(S.to)), rate, nm(S.to), nm(S.from)), limitUsd: SG.dailyLimit() })}
+    ${SG.rulesHtml(DUE, { from: nm(S.from), to: nm(S.to) })}
     <div style="font-weight:800;margin:1rem 0 .2rem">All routes<span class="swcnt">${S.routes.length} choice${S.routes.length === 1 ? '' : 's'}</span> ${gain != null && gain > 0.01 ? `<span class="swbad">+${gain.toFixed(2)}% vs next best</span>` : ''}</div>
     <div class="swrc">${S.routes.map((q: Route, i: number) => `<button class="swrr ${i === S.pick ? 'on' : ''}" onclick="window.sw.route(${i})"><span><b>${esc(q.label)}</b>${i === 0 ? '<span class="swbad">BEST</span>' : ''}<br><small class="mut">${q.hops.map(h => esc(h.src)).join(' → ')} · impact ${(q.impact * 100).toFixed(2)}%</small></span><span style="text-align:right"><b>${fmt(q.out, 6)}</b><br><small class="mut">${esc(nm(S.to))}</small></span></button>`).join('')}</div>`;
 }
@@ -193,11 +201,11 @@ function paintPicker() {
 
 /* ------------------------------ actions ------------------------------ */
 export async function mount() {
-  clearInterval(timer); clearInterval(tick); paintEst();
+  clearInterval(timer); clearInterval(tick); clearInterval(ruleTimer); ruleTimer = setInterval(() => void checkRules(), 45000); paintEst();
   await loadBase(); paintEst(); void requote();
   tick = setInterval(() => { if (!$('sw_root')) { clearInterval(tick); clearInterval(timer); return; } if (S.rows.length < 2 && ctx.account() && !S.loading) { S.loading = true; void loadBase().then(() => { S.loading = false; paintEst(); void requote(); }); } S.age++; if (S.age >= 10 && num(S.amt) > 0 && !S.busy && !document.hidden && !document.querySelector('.pm')) void requote(); else if (S.routes.length) { const s = $('sw_stat'); if (s && !S.spin) s.textContent = `${S.routes.length} route${S.routes.length > 1 ? 's' : ''} found · updated ${S.age}s ago`; } }, 1000);
 }
-export function unmount() { clearInterval(timer); clearInterval(tick); }
+export function unmount() { clearInterval(timer); clearInterval(tick); clearInterval(ruleTimer); }
 const rq = () => { clearTimeout(S.tq); S.tq = setTimeout(requote, 350); };
 async function goSplit() {
   const me = ctx.account(), x = num(S.amt), t = ALLT(), each = x / t.length; if (!me || S.busy) return;
@@ -231,6 +239,7 @@ async function go() {
   try {
     const fresh = (await findRoutes(S.from, to, x)).find(q => q.id === r.id) || (await findRoutes(S.from, to, x))[0]; if (!fresh) throw new Error('This route is no longer available.');
     { const u = px(S.from), usd = u != null ? u * x : 0, lm = SG.limitCheck(SG.receipts(), usd, SG.dailyLimit()); if (lm) throw new Error(lm); }
+    { const al = SG.allowCheck(nm(to), SG.allowList()); if (al) throw new Error(al); const u = px(S.from), usd = u != null ? u * x : 0, cl = SG.coolCheck(akey(S.from) + '>' + akey(to), usd); if (cl) throw new Error(cl); }
     if (SG.quoteMoved(r.out, fresh.out, 0.5)) throw new Error('The price moved more than 0.5% since you saw it. Check the new quote and try again.');
     const m = slip() / 100, min = fresh.out * (1 - m), inf = await info().catch(() => null), nf = inf ? fmt(inf.baseFee, 6) + ' ' + ctx.native() : '–';
     const need = !isNative(to) && !S.lines.some((l: any) => l.currency === to.c && l.account === to.i);
@@ -266,6 +275,11 @@ export const api = {
   choose(k: string) { const a = fromKey(k); if (S.picking === 'extra') { if (ALLT().length < 10) S.extra.push(a); ctx.closeModal(); void splitQuote(); paintEst(); return; } if (S.picking === 'from') S.from = a; else S.to = a; if (same(S.from, S.to)) { if (S.picking === 'from') S.to = null; else S.from = NATIVE; } ctx.closeModal(); S.extra = S.extra.filter((e: Asset) => !same(e, S.from) && !same(e, S.to)); S.routes = []; paintEst(); rq(); },
   dropX(i: number) { S.extra.splice(i, 1); S.splitQ = []; void splitQuote(); paintEst(); },
   route(i: number) { S.pick = i; paintEst(); }, go, requote,
+  addRule() { const g = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value || '', to = S.to as Asset | null; if (!to) { S.err = 'Pick the token you want to buy first.'; paintEst(); return; } const kind = g('sg_k') === 'every' ? 'every' : 'when', amount = num(g('sg_a')), price = num(g('sg_p')), everyMin = Math.max(1, num(g('sg_e'))); if (!(amount > 0) || (kind === 'when' && !(price > 0)) || (kind === 'every' && !(everyMin >= 1))) { S.err = 'Fill in the amount, and the rate or the minutes.'; paintEst(); return; } const rl = SG.rules(); if (rl.length >= 5) { S.err = 'You can keep up to 5 rules.'; paintEst(); return; } rl.push({ id: String(Date.now()), kind, from: akey(S.from), to: akey(to), fromSym: nm(S.from), toSym: nm(to), amount, dir: g('sg_d') === 'below' ? 'below' : 'above', price, everyMin, last: Date.now(), on: true }); SG.saveRules(rl); S.err = ''; paintEst(); void checkRules(); },
+  delRule(id: string) { SG.saveRules(SG.rules().filter(r => r.id !== id)); DUE = []; paintEst(); },
+  useRule(id: string) { const r = SG.rules().find(q => q.id === id); if (!r) return; S.from = fromKey(r.from); S.to = fromKey(r.to); S.amt = String(r.amount); S.routes = []; if (r.kind === 'every') SG.saveRules(SG.rules().map(q => (q.id === id ? { ...q, last: Date.now() } : q))); DUE = DUE.filter(t => !t.includes(id)); paintEst(); rq(); },
+  cool() { const g = (id: string) => num((document.getElementById(id) as HTMLInputElement | null)?.value || 0); SG.setCool(g('sg_cu'), g('sg_ch')); paintEst(); },
+  allow() { SG.setAllow((document.getElementById('sg_al') as HTMLInputElement | null)?.value || ''); paintEst(); },
   limit(v: string) { SG.setDailyLimit(num(v)); paintEst(); },
   csv() { const b = new Blob([SG.receiptCsv(SG.receipts())], { type: 'text/csv' }), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'swap-receipts.csv'; a.click(); },
 };

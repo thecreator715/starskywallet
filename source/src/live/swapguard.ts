@@ -1,5 +1,6 @@
 // Swap Guard: read-only checks shown under the swap estimate, plus a local receipt book. Nothing here moves money.
 import * as DP from './dexpro.ts';
+const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const f = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString('en-US', { maximumFractionDigits: d }) : '–');
 export interface In { x: number; out: number; impactPct: number; vsMarketPct: number | null; vsNextBestPct: number | null; hops: string[]; feeUsd: number | null; fromSym: string; toSym: string }
 
@@ -65,14 +66,56 @@ export const dailyLimit = (): number => { try { const n = Number(localStorage.ge
 export const setDailyLimit = (n: number) => { try { n > 0 ? localStorage.setItem(LIMIT_KEY, String(n)) : localStorage.removeItem(LIMIT_KEY); } catch { /* storage unavailable */ } };
 export const limitCheck = (rs: { t: number; usd?: number }[], usd: number, limit: number): string => (limit > 0 && usd > 0 && spentToday(rs) + usd > limit ? `This would take you over your daily swap limit of $${f(limit, 0)} (already swapped about $${f(spentToday(rs), 0)} today). Raise the limit in Swap Guard if this is intended.` : '');
 
+// 19 + 22. Swap rules: they only ever ASK you when due. Nothing is signed or sent without the normal review screen.
+export interface Rule { id: string; kind: 'when' | 'every'; from: string; to: string; fromSym: string; toSym: string; amount: number; dir: 'above' | 'below'; price: number; everyMin: number; last: number; on: boolean }
+const RK = 'luma.swap.rules';
+export const rules = (): Rule[] => { try { const a = JSON.parse(localStorage.getItem(RK) || '[]'); return Array.isArray(a) ? a.filter(ruleOk) : []; } catch { return []; } };
+export const saveRules = (r: Rule[]) => { try { localStorage.setItem(RK, JSON.stringify(r.slice(0, 5))); } catch { /* storage unavailable */ } };
+export const ruleOk = (r: any): boolean => !!r && typeof r.id === 'string' && (r.kind === 'when' || r.kind === 'every') && typeof r.from === 'string' && typeof r.to === 'string' && r.amount > 0 && isFinite(r.amount);
+/** Is the rule due? 'when': the rate (tokens you get per token you pay) crosses your price. 'every': the time since the last run passed, and the rate is not worse than your price cap if one is set. */
+export function ruleDue(r: Rule, rate: number, now = Date.now()): boolean {
+  if (!r.on || !(rate > 0)) return false;
+  if (r.kind === 'when') return r.dir === 'above' ? rate >= r.price : rate <= r.price;
+  const gap = now - r.last >= r.everyMin * 60000; return gap && (!(r.price > 0) || (r.dir === 'above' ? rate >= r.price : rate <= r.price));
+}
+export const ruleText = (r: Rule) => (r.kind === 'when' ? `Ask me to swap ${r.amount} ${r.fromSym} to ${r.toSym} when you get ${r.dir === 'above' ? 'at least' : 'at most'} ${r.price} per ${r.fromSym}` : `Ask me every ${r.everyMin} min to swap ${r.amount} ${r.fromSym} to ${r.toSym}${r.price > 0 ? ' (only ' + (r.dir === 'above' ? 'at least ' : 'at most ') + r.price + ' per ' + r.fromSym + ')' : ''}`);
+// 39. Cooling-off for large swaps: the first try is held, and the swap opens after the wait.
+const CK = 'luma.swap.cool';
+export const coolCfg = (): { usd: number; hours: number } => { try { const o = JSON.parse(localStorage.getItem(CK) || '{}'); return { usd: Number(o.usd) > 0 ? Number(o.usd) : 0, hours: Number(o.hours) > 0 ? Math.min(72, Number(o.hours)) : 1 }; } catch { return { usd: 0, hours: 1 }; } };
+export const setCool = (usd: number, hours: number) => { try { usd > 0 ? localStorage.setItem(CK, JSON.stringify({ usd, hours })) : localStorage.removeItem(CK); } catch { /* storage unavailable */ } };
+const PK = 'luma.swap.pending';
+/** Returns '' when the swap may go ahead, or a message when it must wait. */
+export function coolCheck(key: string, usd: number, now = Date.now()): string {
+  const c = coolCfg(); if (!(c.usd > 0) || usd <= c.usd) return '';
+  let p: Record<string, number> = {}; try { p = JSON.parse(localStorage.getItem(PK) || '{}') || {}; } catch { p = {}; }
+  if (p[key] == null) { p[key] = now + c.hours * 3600e3; try { localStorage.setItem(PK, JSON.stringify(p)); } catch { /* storage unavailable */ } return `Large swap (over $${f(c.usd, 0)}). It is held for ${f(c.hours, 1)} hour${c.hours === 1 ? '' : 's'} as a safety pause. Try again after ${new Date(p[key]).toLocaleTimeString()}.`; }
+  if (now < p[key]) return `Still in the safety pause until ${new Date(p[key]).toLocaleTimeString()}.`;
+  delete p[key]; try { localStorage.setItem(PK, JSON.stringify(p)); } catch { /* storage unavailable */ } return '';
+}
+// 43. Allow-list: only these tokens may be bought. Empty means no restriction.
+const AK = 'luma.swap.allow';
+export const allowList = (): string[] => { try { const a = JSON.parse(localStorage.getItem(AK) || '[]'); return Array.isArray(a) ? a.filter((x: any) => typeof x === 'string') : []; } catch { return []; } };
+export const setAllow = (csv: string) => { const a = [...new Set(csv.split(/[,\s]+/).map(x => x.trim().toUpperCase()).filter(Boolean))].slice(0, 50); try { a.length ? localStorage.setItem(AK, JSON.stringify(a)) : localStorage.removeItem(AK); } catch { /* storage unavailable */ } };
+export const allowCheck = (sym: string, list: string[]): string => (list.length && !list.includes(sym.toUpperCase()) ? `${sym} is not on your allowed-token list.` : '');
+
 // 8. Receipts, kept on this device.
 export interface Receipt { usd?: number; t: number; from: string; to: string; paid: number; got: number; hash: string; route: string }
 const KEY = 'luma.swap.receipts';
 export const receipts = (): Receipt[] => { try { const a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
 export function addReceipt(r: Receipt) { try { localStorage.setItem(KEY, JSON.stringify([r, ...receipts()].slice(0, 200))); } catch { /* storage unavailable */ } }
-export const receiptCsv = (rs: Receipt[]) => DP.csv(['time', 'paid_token', 'paid', 'received_token', 'received', 'route', 'transaction'], rs.map(r => [new Date(r.t).toISOString(), r.from, r.paid, r.to, r.got, r.route, r.hash]));
+export const receiptCsv = (rs: Receipt[]) => DP.csv(['time', 'paid_token', 'paid', 'paid_value_usd_at_swap', 'received_token', 'received', 'route', 'transaction'], rs.map(r => [new Date(r.t).toISOString(), r.from, r.paid, r.usd ?? '', r.to, r.got, r.route, r.hash]));
 
 const col = (l: string) => (l === 'ok' || l === 'low' ? 'up' : l === 'warn' || l === 'medium' ? '' : 'dn');
+export function rulesHtml(due: string[], cur: { from: string; to: string }): string {
+  const cs = coolCfg(), rl = rules();
+  return `<details class="swguard" style="margin:.6rem 0"><summary style="font-weight:800;cursor:pointer">Swap rules and limits</summary><div class="sest" style="font-size:.82rem">
+    ${due.map(t => `<div class="swmsg">${t}</div>`).join('')}
+    <div class="mut">Rules only ask you. They never send anything on their own, and only run while this page is open. When one is due, the swap opens in the normal review screen.</div>
+    <div class="row" style="gap:.4rem;flex-wrap:wrap;margin:.4rem 0"><select id="sg_k"><option value="when">When the rate reaches</option><option value="every">Every</option></select><select id="sg_d"><option value="above">at least</option><option value="below">at most</option></select><input id="sg_p" type="number" step="any" placeholder="rate" style="width:6rem"><input id="sg_e" type="number" placeholder="minutes" style="width:6rem"><input id="sg_a" type="number" step="any" placeholder="amount of ${esc(cur.from)}" style="width:8rem"><button class="sm" onclick="window.sw.addRule()">Add rule for ${esc(cur.from)} to ${esc(cur.to)}</button></div>
+    ${rl.map(r => `<div style="display:flex;gap:.5rem;align-items:center;justify-content:space-between"><span>${esc(ruleText(r))}</span><span><button class="sm ghost" onclick="window.sw.useRule('${esc(r.id)}')">Open</button> <button class="sm ghost" onclick="window.sw.delRule('${esc(r.id)}')">Remove</button></span></div>`).join('') || '<div class="mut">No rules yet.</div>'}
+    <div style="margin-top:.6rem">Hold swaps over <input id="sg_cu" type="number" min="0" value="${cs.usd || ''}" placeholder="off" style="width:5rem"> USD for <input id="sg_ch" type="number" min="1" value="${cs.hours}" style="width:3.5rem"> hours <button class="sm ghost" onclick="window.sw.cool()">Save</button></div>
+    <div style="margin-top:.4rem">Only allow buying these tokens (symbols, comma separated, empty for any): <input id="sg_al" value="${esc(allowList().join(', '))}" style="width:14rem"> <button class="sm ghost" onclick="window.sw.allow()">Save</button></div></div></details>`;
+}
 export interface Extra { venue: string; since: string; limitUsd: number }
 export function card(i: In, warns: string[], recent: Receipt[], ex: Extra = { venue: '', since: '', limitUsd: 0 }): string {
   const fp = fairPrice(i), sr = sandwichRisk(i.impactPct), sl = slices(i.x, i.impactPct);

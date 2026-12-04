@@ -21,3 +21,17 @@ ok(G.spentToday(rs) === 80 && G.limitCheck(rs, 30, 100) !== '' && G.limitCheck(r
 G.setDailyLimit(250); ok(G.dailyLimit() === 250, 'limit saved'); G.setDailyLimit(0); ok(G.dailyLimit() === 0, 'limit off');
 ok(!/NaN|undefined/.test(G.card({ x: 10, out: 9, impactPct: 2, vsMarketPct: -1, vsNextBestPct: null, hops: ['AMM pool'], feeUsd: null, fromSym: 'A', toSym: 'B' }, [], [], { venue: 'v', since: 's', limitUsd: 5 })), 'card2');
 console.log(n + ' checks passed (total)');
+const rl = { id: '1', kind: 'when', from: 'native', to: 'A|r', fromSym: 'L', toSym: 'A', amount: 5, dir: 'above', price: 2, everyMin: 0, last: 0, on: true };
+ok(G.ruleDue(rl, 2.1) && !G.ruleDue(rl, 1.9) && !G.ruleDue({ ...rl, on: false }, 5) && G.ruleDue({ ...rl, dir: 'below' }, 1.9), 'when');
+const ev = { ...rl, kind: 'every', everyMin: 10, last: Date.now() - 11 * 60000, price: 0 };
+ok(G.ruleDue(ev, 1) && !G.ruleDue({ ...ev, last: Date.now() }, 1) && !G.ruleDue({ ...ev, price: 2 }, 1) && G.ruleDue({ ...ev, price: 2 }, 3), 'every');
+ok(!G.ruleOk({ id: 1 }) && G.ruleOk(rl) && !G.ruleOk({ ...rl, amount: -1 }), 'rule ok');
+G.saveRules([rl]); ok(G.rules().length === 1 && /when you get at least/.test(G.ruleText(rl)), 'rules saved');
+ok(G.coolCheck('k', 50) === '', 'cool off by default');
+G.setCool(100, 2); ok(G.coolCheck('k', 50) === '', 'under'); const t0 = Date.now();
+ok(/held for 2 hours/.test(G.coolCheck('k', 500, t0)), 'held'); ok(/Still in/.test(G.coolCheck('k', 500, t0 + 3600e3)), 'waiting'); ok(G.coolCheck('k', 500, t0 + 7300e3) === '', 'released'); ok(/held/.test(G.coolCheck('k', 500, t0 + 7400e3)), 'rearms');
+G.setCool(0, 1); ok(G.coolCfg().usd === 0, 'cool off');
+G.setAllow('usd, eur  usd'); ok(G.allowList().join() === 'USD,EUR' && G.allowCheck('XYZ', G.allowList()) !== '' && G.allowCheck('usd', G.allowList()) === '', 'allow'); G.setAllow(''); ok(G.allowCheck('XYZ', G.allowList()) === '', 'allow off');
+ok(/paid_value_usd/.test(G.receiptCsv([])) && !/NaN|undefined/.test(G.rulesHtml(['d'], { from: 'A', to: 'B' })), 'csv+html');
+ok(/&lt;b&gt;/.test(G.rulesHtml([], { from: '<b>', to: 'B' })), 'escaped');
+console.log(n + ' checks passed (final)');
