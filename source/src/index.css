@@ -1905,3 +1905,6 @@ aside .socl a:hover{opacity:1;transform:translateY(-1px);background:#ffffff14;bo
 #nh .nhstats>div{padding:.4rem .7rem!important;white-space:nowrap}#nh .nhstats>div>div:last-child{font-size:.95rem!important}
 }
 @media(min-width:1001px) and (max-width:1300px){#nh .nhbar{grid-template-columns:auto minmax(9rem,1fr) auto;grid-template-areas:"ring title dev" "stats stats stats" "rw rw rw"}#nh .nhbar>#nh_hero_stats{flex-wrap:wrap!important}}
+/* Portfolio grid: text that was green or red is white (chart line and top edge keep the colour) */
+.pgc :is(b,.pgp,.pgp.up,.pgp.dn,.pgpx,.pgs b,.pgs b *,.pos,.neg,.up,.dn,.grn,.red,.g,.r,.good,.bad,.ok){color:#fff!important}
+.pgc .pgp{border-color:#ffffff55!important;background:#ffffff14!important}
