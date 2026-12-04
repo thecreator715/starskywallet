@@ -178,6 +178,11 @@ async function events(account: string, maxPages = 250): Promise<Ev[]> {
         } catch {}
       }
     }
+    if (got.length) { // keep progress: a read that is cut short by a slow node still leaves what it found on disk
+      const hv = new Map(st.evs.map(e => [e.hash, e]));
+      let add = 0; for (const e of got) if (!hv.has(e.hash)) { hv.set(e.hash, e); add++; }
+      if (add) { st.evs = [...hv.values()].sort((a, b) => a.seq - b.seq || a.ms - b.ms); saveStore(account, st); }
+    }
     marker = r.marker;
     if (!marker) break;
     if (i === maxPages - 1) done = false;
@@ -330,6 +335,9 @@ export async function refresh(force = false) {
   try {
     const g = await within(genesis(), 40000, 'the genesis wallet');
     const acc = ctx.account();
+    if (acc && g && !(MG.mine as Pos[]).length) { // saved positions appear at once; prices and the chain read follow
+      try { const s0 = stores.get(acc) || loadStore(acc); stores.set(acc, s0); if (s0.evs.length) { MG.mine = await within(derive(s0.evs, g), 15000, 'saved positions'); paintAll(); } } catch { /* the full read below tries again */ }
+    }
     MG.px = await within(M.snapshot(), 45000, 'prices');
     MG.tvl = new Map();
     for (const k of MG.px.px.keys()) if (k !== 'native') MG.tvl.set(k, tvlOfAsset(MG.px, k));
@@ -361,10 +369,10 @@ export async function refresh(force = false) {
         if (gg) MG.mine = await derive(sv.evs, gg);
       }
     } catch {}
-    if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 60) {
+    if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 100000) {
       // a dropped or still-opening link is not an error worth showing: keep the saved data and try again until it is back
       retryN++; MG.err = retryN > 3 ? 'The node is slow or restarting. Showing the last saved data and retrying' + (retryN > 8 ? ' (try Recall positions from chain once it is back)' : '') + '…' : '';
-      setTimeout(() => { MG.loading = false; MG.at = 0; refresh(true).catch(() => {}); }, Math.min(20000, 2500 + retryN * 1500));
+      setTimeout(() => { MG.loading = false; MG.at = 0; refresh(true).catch(() => {}); }, Math.min(30000, 2500 + retryN * 1500));
     } else MG.err = 'Node API error: ' + msg + '. Showing the last saved data.';
   }
   if (!MG.err || !/Reconnecting/.test(MG.err)) { /* keep */ }
