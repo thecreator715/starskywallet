@@ -6,10 +6,10 @@ import * as SC from './social.ts';
 
 const $ = (id: string) => document.getElementById(id);
 let T = 0;
-export function shell() {
-  return `<div class="card c4" id="hc_rw"></div><div class="card c4" id="hc_sa"></div><div class="card c4" id="hc_yp"></div>`;
+export function shell(middle: string) {
+  return `<div class="card c3 hc" id="hc_rw"></div>${middle}<div class="card c3 hc" id="hc_yp"></div>`;
 }
-const post = (p: any, ago: (t: number) => string) => `<div onclick="window.goTab('social')" style="cursor:pointer;padding:.4rem 0;border-bottom:1px solid #ffffff12"><div class="mut" style="font-size:.74rem">${esc(short(String(ctx.show(p.a)), 6, 4))} · ${ago(p.t)} ago</div><div style="font-size:.86rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(String(p.x || '').slice(0, 220)) || '<span class="mut">(picture)</span>'}</div></div>`;
+const post = (p: any, ago: (t: number) => string) => `<div onclick="window.goTab('social')" style="cursor:pointer;padding:.4rem 0;border-bottom:1px solid #ffffff12"><div class="mut" style="font-size:.74rem">${esc(short(String(ctx.show(p.a)), 6, 4))} · ${ago(p.t)} ago</div><div style="font-size:.8rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">${esc(String(p.x || '').slice(0, 220)) || '<span class="mut">(picture)</span>'}</div></div>`;
 export function paint() {
   const rw = $('hc_rw'); if (!rw) { clearInterval(T); T = 0; return; }
   const nat = ctx.native(), r = NH.homeRewards();
@@ -19,8 +19,7 @@ export function paint() {
     <table style="margin:.5rem 0;width:100%"><tr><td class="mut">Earned in total</td><td class="r">${r.life == null ? '–' : fmt(r.life, 4)}</td></tr><tr><td class="mut">Collected</td><td class="r">${r.paid == null ? '–' : fmt(r.paid, 4)}</td></tr></table>
     <button class="pri acc" style="width:100%" ${r.loaded && r.ready >= r.min && !r.busy ? '' : 'disabled'} onclick="window.nh.collect()">${r.ready >= r.min || !r.loaded ? 'Collect rewards' : 'Collect at ' + fmt(r.min, 2) + ' ' + esc(nat)}</button>`;
   const me = String(ctx.account() || ''), s = SC.homeSnapshot(me);
-  const sa = $('hc_sa'), yp = $('hc_yp');
-  if (sa) sa.innerHTML = `<div class="k">Latest social activity</div>${s.latest.length ? s.latest.map(p => post(p, s.ago)).join('') : `<div class="mut" style="padding:1rem 0;font-size:.85rem">${s.n ? 'No posts yet.' : 'Open Social once to load the feed.'}</div>`}<button class="sm" style="margin-top:.5rem" onclick="window.goTab('social')">Open Social</button>`;
+  const yp = $('hc_yp');
   if (yp) yp.innerHTML = `<div class="k">Your posts</div>${s.mine.length ? s.mine.map(p => post(p, s.ago)).join('') : `<div class="mut" style="padding:1rem 0;font-size:.85rem">You have not posted yet.</div>`}<button class="sm" style="margin-top:.5rem" onclick="window.goTab('social')">Write a post</button>`;
 }
 export function mount() {
