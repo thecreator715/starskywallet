@@ -33,6 +33,14 @@ if (!L.id) { L.id = rid(); L.first = Date.now(); }
 const saveL = () => sv(LK, L);
 
 const E = { txMode: 'unknown' as 'unknown' | 'yes' | 'no', txMiss: 0, ring: [] as Led[], feed: [] as Tx[], types: new Map<string, number>(), last: 0, prevHash: '', lat: null as number | null, latHist: [] as number[], errs: 0, lastErr: '', ok: 0, tot: 0, since: 0, hashMode: 'unknown' as 'unknown' | 'yes' | 'no', sessionVerified: 0, sessionProofs: 0, sessionBad: 0, running: false, topAcc: new Map<string, number>(), failed: 0, okTx: 0, wake: null as any, wakeOn: false };
+const TABS = [
+  ['over', 'Overview', '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>', 'status and rewards'],
+  ['net', 'Network', '<circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 7l3 3M17 7l-3 3M7 17l3-3M17 17l-3-3"/>', 'every live node'],
+  ['light', 'Light node', '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>', 'run it here'],
+  ['mine', 'My nodes', '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/>', 'your fleet'],
+  ['run', 'Setup', '<path d="M4 17l6-6-6-6M12 19h8"/>', 'partial or validator'],
+  ['ana', 'Analytics', '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>', 'trends and uptime'],
+] as const;
 let timer: any = 0, beatT = 0, tickT = 0, mounted = false, tab: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana' = 'over', NETINFO: any = null, OVER: any = null, overAt = 0, lastRenderSeq = -1;
 const which = (): 'main' | 'test' => (ctx.netKey() === 'test' ? 'test' : 'main');
 const pbase = () => RunNode.panelBase(which());
@@ -316,7 +324,7 @@ function draw() {
     <div id="nh_hero_stats" class="nhstats"></div>
     <div id="nh_hero_rw" class="nhrw"></div></div>
     
-  <div class="nhtabs" role="tablist">${([['over', 'Overview'], ['net', 'Network'], ['light', 'Light node'], ['mine', 'My nodes'], ['run', 'Setup'], ['ana', 'Analytics']] as const).map(([k, t], i) => `<button role="tab" title="Shortcut: ${i + 1}" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')">${t}</button>`).join('')}</div>
+  <div class="nhtabs" role="tablist" onkeydown="window.nh.tabKey(event)">${TABS.map(([k, t, ic, sub], i) => `<button role="tab" aria-selected="${tab === k}" tabindex="${tab === k ? 0 : -1}" title="${sub} (shortcut ${i + 1})" class="${tab === k ? 'on' : ''}" onclick="window.nh.tab('${k}')"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg><span class="nht"><b>${t}</b><small>${sub}</small></span></button>`).join('')}</div>
   <div id="nh_body"></div>`;
   body(); paintLive();
 }
@@ -819,6 +827,7 @@ function partialOut(): string {
 const myAddr = () => { try { const a = ctx.account(); return a ? ctx.show(a) : ''; } catch { return ''; } };
 const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /* no toast available */ } };
 (window as any).nh = {
+  tabKey: (e: KeyboardEvent) => { const ks = TABS.map(t => t[0] as string), i = ks.indexOf(tab); let j = i; if (e.key === 'ArrowRight') j = (i + 1) % ks.length; else if (e.key === 'ArrowLeft') j = (i + ks.length - 1) % ks.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = ks.length - 1; else return; e.preventDefault(); (window as any).nh.tab(ks[j]); setTimeout(() => (document.querySelector('#nh .nhtabs button.on') as HTMLElement)?.focus(), 40); },
   _dbg: { E, L, paint: () => { paintLive(); drawOver(); } },
   tab(k: 'over' | 'net' | 'light' | 'mine' | 'run' | 'ana') { tab = k; draw(); },
   collect() { void lrCollect(); },

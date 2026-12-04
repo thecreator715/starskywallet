@@ -1790,3 +1790,22 @@ tr.nwnew td{animation:nwr 1.6s ease-out}
 .nwkv{display:flex;justify-content:space-between;gap:.8rem;padding:.32rem 0;border-bottom:1px solid #ffffff10;font-size:.82rem}.nwkv b{font-weight:600;text-align:right;overflow-wrap:anywhere}
 .nwls{display:grid;grid-template-columns:1fr auto auto auto;gap:.6rem;padding:.3rem 0;border-bottom:1px solid #ffffff10;font-size:.8rem;animation:nwr 1.2s ease-out}
 @media(prefers-reduced-motion:reduce){.nwdot,.nwflash,tr.nwnew td,.nwls{animation:none}}
+
+/* Run a node: LockSafe-style advanced tabs */
+#nh .nhtabs{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr));gap:.45rem!important;padding:.4rem!important;border-radius:20px!important;position:sticky;top:.4rem;z-index:5;backdrop-filter:blur(18px)!important;box-shadow:0 12px 36px #0005,inset 0 1px #ffffff18}
+#nh .nhtabs button{display:flex!important;align-items:center;gap:.6rem;justify-content:flex-start;text-align:left;flex:none!important;padding:.6rem .8rem!important;border-radius:15px!important;position:relative;overflow:hidden;border:1px solid transparent!important}
+#nh .nhtabs button svg{flex:none;padding:.38rem;width:2rem;height:2rem;border-radius:11px;background:#ffffff0f;border:1px solid #ffffff14;transition:.2s}
+#nh .nhtabs button .nht{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+#nh .nhtabs button .nht b{font:700 .84rem Sora,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nh .nhtabs button .nht small{font:500 .68rem Sora,sans-serif;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:.15rem}
+#nh .nhtabs button:hover svg{background:color-mix(in srgb,var(--a) 22%,transparent);transform:translateY(-1px)}
+#nh .nhtabs button.on{border-color:#ffffff33!important}
+#nh .nhtabs button.on svg{background:#ffffff26;border-color:#ffffff44;box-shadow:0 0 16px #ffffff33}
+#nh .nhtabs button.on:after{content:"";position:absolute;left:14%;right:14%;bottom:0;height:2px;border-radius:2px;background:#fff;box-shadow:0 0 12px #fff;animation:nhtab .35s ease-out}
+@keyframes nhtab{from{left:50%;right:50%}}
+#nh .nhtabs button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#nh #nh_body{animation:nhbody .28s ease-out}
+@keyframes nhbody{from{opacity:.4;transform:translateY(6px)}}
+@media(max-width:1100px){#nh .nhtabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){#nh .nhtabs{grid-template-columns:repeat(2,minmax(0,1fr));position:static}#nh .nhtabs button .nht small{display:none}}
+@media(prefers-reduced-motion:reduce){#nh #nh_body,#nh .nhtabs button.on:after{animation:none}}
