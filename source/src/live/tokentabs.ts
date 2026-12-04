@@ -31,6 +31,8 @@ const symOf = (k: string) => (DATA.assets.find(a => a.key === k) || { sym: k ===
 const comps = (): X.Comp[] => IX.comps.map(c => ({ key: c.key, sym: symOf(c.key), w: num(c.w), price: (DATA.assets.find(a => a.key === c.key) || { px: null as any }).px }));
 const px = (b: string) => (b === 'USD' ? 1 : DATA.usdPerNative);   // USD price of one backing unit
 const L2U = () => DATA.usdPerNative;
+// A stablecoin's pool must hold the pair asset worth exactly what the coins are worth ($1 each), and the backing deposit must be worth at least $1.
+const poolPair = (): { on: boolean; key: string; usdPx: number; coins: number; amt: number } => { const on = !!$('tk_pool')?.checked, key = ($('tk_pp')?.value || 'native').trim(), usdPx = key === 'native' ? DATA.usdPerNative : key === DATA.usdKey ? 1 : 0; return { on, key, usdPx, coins: num($('tk_pt')?.value || ''), amt: num($('tk_pa')?.value || '') }; };
 const dxk = (l: string, v: string) => `<div class="dxkv"><span class="mut">${l}</span><b>${v}</b></div>`;
 const bad = (t: string) => `<div style="color:#ff6b7a;font-size:.8rem;margin:.3rem 0">${esc(t)}</div>`, warn = (t: string) => `<div style="color:#ffcf6b;font-size:.8rem;margin:.3rem 0">${esc(t)}</div>`;
 
@@ -69,6 +71,9 @@ function stInner(): string {
     est += dxk('Backing needed for the starting supply', `${fmt(need, 4)} ${ST.b === 'USD' ? 'USD' : esc(nat)}${ST.b === 'LUMA' && L2U() > 0 ? ' · ' + usd(need * L2U()) : ''}`) + dxk('Most coins your first deposit can stand behind', fmt(mx, 2)) + dxk('Backing after you deposit', cov == null ? '–' : fmt(cov, 1) + '% (target ' + fmt(r, 0) + '%)') + dxk('You hold now', `${fmt(have, 4)} ${ST.b === 'USD' ? 'USD' : esc(nat)}`) + dxk('Issuer and vault wallets need for themselves', `about ${fmt(res, 2)} ${esc(nat)}`);
     if (sup > mx + 1e-9 && e0 > 0) est += bad('The first deposit does not cover that many coins at this backing ratio. Raise the deposit or lower the supply.');
     if (e0 > have + 1e-9) est += bad(`You only hold ${fmt(have, 4)} of the first backing.`);
+    const pp = poolPair();
+    if (pp.on) { if (!(pp.usdPx > 0)) est += bad('A stablecoin pool can only be paired with ' + nat + ' or USD, and the pair needs a price.'); else { const need = pp.coins / pp.usdPx; est += dxk('Pool: pair asset worth exactly $1 per coin', `${fmt(need, 4)} ${pp.key === 'native' ? esc(nat) : 'USD'}`) + `<div class="row" style="gap:.4rem"><button class="sm ghost" onclick="window.tk.stPool()">Fill the pool amount to $1 per coin</button></div>`; if (pp.amt > 0 && Math.abs(pp.amt * pp.usdPx - pp.coins) > pp.coins * 0.02) est += bad(`The pool is not at $1 per coin: ${fmt(pp.amt, 4)} is worth ${usd(pp.amt * pp.usdPx)} for ${fmt(pp.coins, 2)} coins.`); } }
+    if (e0 * p < 1) est += bad('The first backing must be worth at least $1.');
     const mq = S.mintQuote(100, peg, p, num(ST.mf)), rq = S.redeemQuote(100, peg, p, num(ST.rf));
     est += `<div class="mut" style="font-size:.76rem;margin-top:.3rem">Minting 100 coins costs ${fmt(mq.pay, 4)} ${ST.b === 'USD' ? 'USD' : esc(nat)} (fee ${fmt(mq.fee, 4)}). Redeeming 100 returns ${fmt(rq.get, 4)} (fee ${fmt(rq.fee, 4)}).</div>`;
   }
@@ -90,6 +95,7 @@ Object.assign(tkApi, {
   ixAdd: () => { const used = new Set(IX.comps.map(c => c.key)), a = DATA.assets.find(x => !used.has(x.key)); if (!a || IX.comps.length >= X.LIMITS.maxComps) return ctx.toast('No more priced assets to add', true); IX.comps.push({ key: a.key, w: '10' }); draw(true); },
   ixDel: (i: number) => { IX.comps.splice(i, 1); draw(true); },
   ixEven: () => { const n = IX.comps.length; if (!n) return; const w = Math.floor((100 / n) * 100) / 100; IX.comps.forEach((c, i) => { c.w = String(i === n - 1 ? Math.round((100 - w * (n - 1)) * 100) / 100 : w); }); draw(true); },
+  stPool: () => { const pp = poolPair(); if (!(pp.usdPx > 0) || !(pp.coins > 0)) return ctx.toast('Enter the coins for the pool first', true); const e = $('tk_pa'); if (e) e.value = String(Math.ceil((pp.coins / pp.usdPx) * 1e6) / 1e6); draw(); },
   stSet: (k: string, v: string) => { (ST as any)[k] = v; if (k === 'b' && v === 'USD' && ST.m === 'burn') ST.m = 'escrow'; draw(k === 'b' || k === 'm'); },
 });
 let VAULT: any = null, NAME = 'Token';
@@ -105,6 +111,9 @@ H.check = async (supply: number) => {
   if (supply > S.maxUnits(num(ST.e0), num(ST.peg), num(ST.r), p) + 1e-9) throw new Error('The first deposit does not cover that many coins at this backing ratio.');
   if (num(ST.e0) > (ST.b === 'USD' ? DATA.usdHave : DATA.native) + 1e-9) throw new Error('You do not hold enough of the first backing.');
   if (ST.b === 'USD' && !DATA.usdKey) throw new Error('USD is not set up on this network yet.');
+  if (num(ST.e0) * p < 1) throw new Error('The first backing must be worth at least $1.');
+  const pp = poolPair();
+  if (pp.on) { if (!(pp.usdPx > 0)) throw new Error('A stablecoin pool can only be paired with LUMA or USD.'); if (pp.coins > supply) throw new Error('The pool cannot hold more coins than the supply.'); if (Math.abs(pp.amt * pp.usdPx - pp.coins) > pp.coins * 0.02) throw new Error(`The pool must be at $1 per coin: ${fmt(pp.amt, 4)} of the pair is worth ${usd(pp.amt * pp.usdPx)} for ${fmt(pp.coins, 2)} coins.`); if (pp.coins > 0 && num(ST.e0) * p + 1e-9 < supply * num(ST.r) / 100) throw new Error('The backing must cover every coin, including the ones in the pool.'); }
 };
 H.steps = (supply: number) => {
   if (H.tab === 'index') return ['Create the vault wallet and keep its key in your vault', 'Fund the vault wallet', 'Record the index rules on the issuer', ...IX.comps.map(c => `Move ${symOf(c.key)} into the vault`)];
@@ -132,3 +141,4 @@ H.run = async ({ issuer, acc, run, supply }) => {
   if (ST.m === 'burn') await run(() => ctx.submit({ TransactionType: 'Payment', Account: acc, Destination: BURN, Amount: String(Math.round(n * 1e6)) }));
   else await run(() => move(ST.b === 'USD' ? DATA.usdKey : 'native', n));
 };
+for (const k of ['pest', 'pool', 'pct'] as const) { const o = tkApi[k]; tkApi[k] = (...a: any[]) => { const r = o(...a); if (H.tab === 'stable') setTimeout(() => draw(), 0); return r; }; }
