@@ -1557,6 +1557,7 @@ export function drawDonut(cv: HTMLCanvasElement) {
 
 // UI Views
 export function renderApp() {
+  document.documentElement.dataset.tab = st.tab;
   Extras.boot();
   const root = document.getElementById('app');
   if (!root) return;

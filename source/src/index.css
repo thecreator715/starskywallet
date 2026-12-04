@@ -1605,3 +1605,32 @@ html:not([data-theme="light"]) main>h2,html:not([data-theme="light"]) .page>h2{b
 html:not([data-theme="light"]) main>h2::after,html:not([data-theme="light"]) .page>h2::after{content:'';display:block;height:2px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,#52e5d6,#5b5cf0,transparent)}
 html:not([data-theme="light"]) :is(table,.mono){font-family:'JetBrains Mono',ui-monospace,monospace}
 html:not([data-theme="light"]) :is(input,select,textarea){background:linear-gradient(135deg,#ffffff0d,#ffffff05)}
+
+html{--pa:#3f8cff;--pb:#5b5cf0;--pc:#52e5d6}
+/* per-page themes (data-tab) */
+html[data-tab="home"],html[data-tab="wallets"],html[data-tab="send"],html[data-tab="receive"],html[data-tab="checks"],html[data-tab="activity"]{--pa:#3f8cff;--pb:#5b5cf0;--pc:#52e5d6}
+html[data-tab="lending"],html[data-tab="vaults"],html[data-tab="supply"],html[data-tab="burn"]{--pa:#ffb547;--pb:#ff7a3d;--pc:#ffe08a}
+html[data-tab="locksafe"],html[data-tab="pools"],html[data-tab="pooldash"]{--pa:#2fd6e6;--pb:#3f8cff;--pc:#7af0c8}
+html[data-tab="indexhub"],html[data-tab="nfts"],html[data-tab="nftmarket"],html[data-tab="social"]{--pa:#a46bff;--pb:#5b5cf0;--pc:#ff6bd6}
+html[data-tab="stablehub"],html[data-tab="claim"],html[data-tab="faucet"],html[data-tab="rewards"],html[data-tab="airdrop"]{--pa:#2fe39a;--pb:#12a5a5;--pc:#c6ff6b}
+html[data-tab="merchant"],html[data-tab="markets"],html[data-tab="mktoken"],html[data-tab="mgtoken"],html[data-tab="holders"]{--pa:#ff8a3d;--pb:#ff4d6d;--pc:#ffd24d}
+html[data-tab="swap"],html[data-tab="dex"],html[data-tab="margin"],html[data-tab="bot"]{--pa:#ff5fa8;--pb:#a46bff;--pc:#ffa56b}
+html[data-tab="bridge"],html[data-tab="network"],html[data-tab="runnode"],html[data-tab="scan"],html[data-tab="api"],html[data-tab="toolkit"]{--pa:#27d3c0;--pb:#2f8fff;--pc:#9bf0ff}
+html[data-tab="more"],html[data-tab="ai"]{--pa:#8aa4d6;--pb:#6b7fd9;--pc:#c9d6ff}
+html:not([data-theme="light"]) body{background-image:radial-gradient(1100px 700px at 92% -8%,color-mix(in srgb,var(--pa) 24%,transparent),transparent 70%),radial-gradient(900px 700px at -8% 34%,color-mix(in srgb,var(--pb) 18%,transparent),transparent 70%),radial-gradient(1000px 700px at 55% 112%,color-mix(in srgb,var(--pc) 15%,transparent),transparent 70%);transition:background-image .4s}
+html:not([data-theme="light"]) :is(.card,.tile,.lpcard){background:linear-gradient(150deg,#ffffff12,#ffffff05 45%,color-mix(in srgb,var(--pa) 9%,transparent));transition:border-color .2s,box-shadow .2s,transform .2s}
+html:not([data-theme="light"]) :is(.card,.tile,.lpcard):not(.fullpg)::before{background:linear-gradient(90deg,transparent,var(--pa),var(--pb),transparent);opacity:.75}
+html:not([data-theme="light"]) :is(.card,.tile,.lpcard):not(.fullpg):hover{border-color:color-mix(in srgb,var(--pa) 55%,transparent);box-shadow:0 18px 50px #0005,0 0 26px color-mix(in srgb,var(--pa) 22%,transparent),inset 0 1px #ffffff14}
+html:not([data-theme="light"]) .top::after{background:linear-gradient(90deg,transparent,var(--pb),var(--pa),var(--pc),transparent)}
+html:not([data-theme="light"]) .top{background:linear-gradient(105deg,color-mix(in srgb,var(--pa) 16%,#0e1220),#10131fe6 50%,color-mix(in srgb,var(--pb) 14%,#0e1220))}
+html:not([data-theme="light"]) aside{background:linear-gradient(180deg,color-mix(in srgb,var(--pa) 14%,#0d1122),#0a0d18f2 60%,color-mix(in srgb,var(--pb) 12%,#0d1122))}
+html:not([data-theme="light"]) main>h2,html:not([data-theme="light"]) .page>h2{background:linear-gradient(90deg,#fff,var(--pa) 60%,var(--pb));-webkit-background-clip:text;background-clip:text;color:transparent}
+html:not([data-theme="light"]) main>h2::after,html:not([data-theme="light"]) .page>h2::after{background:linear-gradient(90deg,var(--pc),var(--pa),transparent)}
+html:not([data-theme="light"]) .nav.on{background:linear-gradient(135deg,color-mix(in srgb,var(--pa) 38%,transparent),color-mix(in srgb,var(--pc) 16%,transparent));border-color:color-mix(in srgb,var(--pa) 55%,transparent);box-shadow:0 4px 16px color-mix(in srgb,var(--pa) 22%,transparent)}
+html:not([data-theme="light"]) button.pri:not(.acc){background:linear-gradient(135deg,var(--pa),var(--pb));box-shadow:0 8px 28px color-mix(in srgb,var(--pa) 40%,transparent)}
+html:not([data-theme="light"]) button.pri.acc{background:linear-gradient(135deg,var(--pc),var(--pa));color:#04121a;box-shadow:0 8px 24px color-mix(in srgb,var(--pc) 32%,transparent)}
+html:not([data-theme="light"]) :is(input,select,textarea):focus{border-color:var(--pa);box-shadow:0 0 0 3px color-mix(in srgb,var(--pa) 25%,transparent);outline:0}
+html:not([data-theme="light"]) .lk{--lka:var(--pa)}
+/* no corner arc / top line on the new LockSafe-style pages */
+html:not([data-theme="light"]) .lk :is(.card,.tile,.lpcard,.pn,.lkp,.hero,.st,.t,.kp,.pc,.gc)::before,html:not([data-theme="light"]) .lk :is(.hero,.pn,.lkp)::after{display:none!important}
+html:not([data-theme="light"]) .lk.fullpg::before{display:none!important}
