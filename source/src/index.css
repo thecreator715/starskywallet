@@ -957,7 +957,7 @@ main{overflow-x:clip}
 .kvt .big2,.big2{font-size:1.35rem;font-weight:700;letter-spacing:-.01em;word-break:break-word;margin:.25rem 0}
 .tile.kvt{background:linear-gradient(160deg,rgba(0,255,140,.06),rgba(155,92,255,.05) 60%,transparent)}
 .tile .k,.card>.k{font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);font-weight:700}
-.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem;margin-top:.6rem}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr));gap:.6rem;margin-top:.6rem}
 .fgrid input{width:100%;min-width:0}
 .tile>div[style*="overflow"],.card>div[style*="overflow"]{max-width:100%;-webkit-overflow-scrolling:touch}
 table{border-collapse:collapse}
@@ -1432,7 +1432,7 @@ html[data-theme="light"] .tabs .nav.on{color:var(--tx)}
 .pcgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(18rem,1fr));gap:.7rem;margin:.6rem 0}
 
 .nmbars{display:flex;gap:3px;align-items:flex-end;height:44px;margin-top:.6rem}.nmbars i{flex:1;border-radius:3px;min-height:6px}
-.tkpg .fgrid{grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+.tkpg .fgrid{grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr))}
 main:has(#tkpg){max-width:none}
 
 /* ---- trading bot v2 ---- */
