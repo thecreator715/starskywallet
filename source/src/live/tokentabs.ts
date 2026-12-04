@@ -32,7 +32,7 @@ const comps = (): X.Comp[] => IX.comps.map(c => ({ key: c.key, sym: symOf(c.key)
 const px = (b: string) => (b === 'USD' ? 1 : DATA.usdPerNative);   // USD price of one backing unit
 const L2U = () => DATA.usdPerNative;
 // A stablecoin's pool must hold the pair asset worth exactly what the coins are worth ($1 each), and the backing deposit must be worth at least $1.
-const poolPair = (): { on: boolean; key: string; usdPx: number; coins: number; amt: number } => { const on = !!$('tk_pool')?.checked, key = ($('tk_pp')?.value || 'native').trim(), usdPx = key === 'native' ? DATA.usdPerNative : key === DATA.usdKey ? 1 : 0; return { on, key, usdPx, coins: num($('tk_pt')?.value || ''), amt: num($('tk_pa')?.value || '') }; };
+const poolPair = (): { on: boolean; key: string; usdPx: number; coins: number; amt: number } => { const on = !!$('tk_pool')?.checked, key = ($('tk_pp')?.value || 'native').trim(), usdPx = key === 'native' ? DATA.usdPerNative : key === DATA.usdKey ? 1 : (DATA.assets.find(x => x.key === key)?.px || 0) * DATA.usdPerNative; return { on, key, usdPx, coins: num($('tk_pt')?.value || ''), amt: num($('tk_pa')?.value || '') }; };
 const dxk = (l: string, v: string) => `<div class="dxkv"><span class="mut">${l}</span><b>${v}</b></div>`;
 const bad = (t: string) => `<div style="color:#ff6b7a;font-size:.8rem;margin:.3rem 0">${esc(t)}</div>`, warn = (t: string) => `<div style="color:#ffcf6b;font-size:.8rem;margin:.3rem 0">${esc(t)}</div>`;
 
@@ -113,7 +113,7 @@ H.check = async (supply: number) => {
   if (ST.b === 'USD' && !DATA.usdKey) throw new Error('USD is not set up on this network yet.');
   if (num(ST.e0) * p < 1) throw new Error('The first backing must be worth at least $1.');
   const pp = poolPair();
-  if (pp.on) { if (!(pp.usdPx > 0)) throw new Error('A stablecoin pool can only be paired with LUMA or USD.'); if (pp.coins > supply) throw new Error('The pool cannot hold more coins than the supply.'); if (Math.abs(pp.amt * pp.usdPx - pp.coins) > pp.coins * 0.02) throw new Error(`The pool must be at $1 per coin: ${fmt(pp.amt, 4)} of the pair is worth ${usd(pp.amt * pp.usdPx)} for ${fmt(pp.coins, 2)} coins.`); if (pp.coins > 0 && num(ST.e0) * p + 1e-9 < supply * num(ST.r) / 100) throw new Error('The backing must cover every coin, including the ones in the pool.'); }
+  if (pp.on) { if (!(pp.usdPx > 0)) throw new Error('That pair token has no pool price yet, so its dollar value is unknown. Pair with LUMA, USD or a token that already trades.'); if (pp.coins > supply) throw new Error('The pool cannot hold more coins than the supply.'); if (Math.abs(pp.amt * pp.usdPx - pp.coins) > pp.coins * 0.02) throw new Error(`The pool must be at $1 per coin: ${fmt(pp.amt, 4)} of the pair is worth ${usd(pp.amt * pp.usdPx)} for ${fmt(pp.coins, 2)} coins.`); if (pp.coins > 0 && num(ST.e0) * p + 1e-9 < supply * num(ST.r) / 100) throw new Error('The backing must cover every coin, including the ones in the pool.'); }
 };
 H.steps = (supply: number) => {
   if (H.tab === 'index') return ['Create the vault wallet and keep its key in your vault', 'Fund the vault wallet', 'Record the index rules on the issuer', ...IX.comps.map(c => `Move ${symOf(c.key)} into the vault`)];

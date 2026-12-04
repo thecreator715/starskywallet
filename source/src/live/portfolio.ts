@@ -126,7 +126,7 @@ const CSS = `<style>
 .pf button{background:var(--b);color:#fff;border:0;border-radius:14px;padding:.55rem 1rem;font-weight:700;cursor:pointer}.pf button.g{background:#ffffff14;color:var(--t)}
 .pf .ring{--p:0;width:74px;height:74px;border-radius:50%;background:conic-gradient(#fff calc(var(--p)*1%),#ffffff33 0);display:grid;place-items:center}.pf .ring i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#1c46a4;font-style:normal;font-weight:800}
 @media (prefers-reduced-motion:no-preference){.pf .vault{animation:pfl 6s ease-in-out infinite}@keyframes pfl{50%{transform:translateY(-4px)}}}
-@media(max-width:700px){.pf .hide{display:none}}
+@media(max-width:700px){.pf .hide{display:none}.pf{overflow-x:hidden}.pf .hero{grid-template-columns:1fr 1fr}.pf .hero .vault{grid-column:1/-1}.pf .vault{padding:1.1rem}.pf .st{padding:.9rem;min-width:0;overflow:hidden}.pf .st .k{letter-spacing:.02em;text-transform:none}.pf .st .v{font-size:1.15rem;overflow-wrap:anywhere}.pf .card{overflow-x:auto;padding:.9rem}.pf table{font-size:.8rem}.pf td,.pf th{padding:.5rem .35rem}}@media(max-width:380px){.pf .hero{grid-template-columns:1fr}}
 </style>`;
 export function shell() { return `${CSS}<div class="pf fullpg" id="pf"></div>`; }
 const usdTxt = (n: number | null) => (n != null && PF.usdPerNative != null ? usd(n * PF.usdPerNative) : '');

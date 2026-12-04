@@ -41,6 +41,7 @@ import { tkApi } from './live/tokens.ts';
 import './live/tokentabs.ts';
 import * as Tc from './live/tokenctl.ts';
 import * as Hub from './live/tokenhub.ts';
+import * as Ms from './live/merchantshop.ts';
 import { ixdApi } from './live/indexdata.ts';
 import * as ActLog from './live/actlog.ts';
 import * as PC from './live/poolcreate.ts';
@@ -326,7 +327,7 @@ export const persistVault = async () => {
 };
 
 export interface AppState {
-  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'faucet' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'portfolio' | 'pooldash' | 'indexhub' | 'stablehub' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
+  tab: 'home' | 'wallets' | 'swap' | 'dex' | 'pools' | 'markets' | 'bridge' | 'network' | 'bot' | 'margin' | 'supply' | 'burn' | 'claim' | 'rewards' | 'faucet' | 'social' | 'nftmarket' | 'send' | 'receive' | 'checks' | 'toolkit' | 'lending' | 'vaults' | 'locksafe' | 'portfolio' | 'pooldash' | 'indexhub' | 'stablehub' | 'merchant' | 'scan' | 'ai' | 'api' | 'airdrop' | 'nfts' | 'activity' | 'holders' | 'runnode' | 'mktoken' | 'mgtoken' | 'more';
   scanSubTab: 'pulse' | 'ledgers' | 'activity' | 'pools' | 'accounts' | 'health';
   walletMode: 'luma' | 'xrpl';
   client: xrpl.Client | null;
@@ -919,7 +920,7 @@ export async function refreshAccount(quiet = false) {
     const sig = JSON.stringify([String(bal.drops), bal.owner, lines, st.hist.length, (st.hist[0] as any)?.tx?.hash || (st.hist[0] as any)?.hash || '', st.px, st.nfts.length, st.mpts.length]);
     const changed = sig !== lastSig;
     lastSig = sig;
-    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'portfolio', 'mgtoken', 'indexhub', 'stablehub', 'pooldash', 'faucet', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
+    if (['swap', 'dex', 'markets', 'network', 'bridge', 'supply', 'burn', 'bot', 'margin', 'nfts', 'nftmarket', 'social', 'send', 'receive', 'checks', 'lending', 'vaults', 'locksafe', 'portfolio', 'mgtoken', 'indexhub', 'stablehub', 'merchant', 'pooldash', 'faucet', 'ai', 'api', 'airdrop', 'toolkit', 'mktoken', 'mgtoken', 'runnode', 'claim'].includes(st.tab)) renderTop();   // social: a price or balance tick must not rebuild the whole feed (that was the flicker)
     else if ((changed || !quiet) && !(quiet && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement as HTMLElement | null)?.tagName || ''))) renderApp();   // never rebuild the page under someone who is typing
     else renderTop();
   } catch (e: any) {
@@ -1196,6 +1197,7 @@ const ICON: Record<string, string> = {
   airdrop: '<path d="M12 3a8 8 0 00-8 8h16a8 8 0 00-8-8z"/><path d="M4 11l8 9 8-9M9 11l3 9 3-9"/>',
   api: '<path d="M8 8l-5 4 5 4M16 8l5 4-5 4M14 5l-4 14"/>',
   checks: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10l1.5 1.5L19 9"/>',
+  merchant: '<path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0"/><path d="M5 12v8h14v-8"/>',
   indexhub: '<path d="M4 18l5-6 4 3 7-9"/><circle cx="9" cy="12" r="1.2"/><circle cx="13" cy="15" r="1.2"/><circle cx="20" cy="6" r="1.2"/>',
   stablehub: '<circle cx="12" cy="12" r="8"/><path d="M8.5 10h7M8.5 14h7"/>',
   pooldash: '<path d="M12 3s6 6.5 6 11a6 6 0 01-12 0c0-4.5 6-11 6-11z"/>',
@@ -1225,6 +1227,7 @@ export const TABS: Array<[AppState['tab'], string]> = [
   ['locksafe', 'LockSafe'],
   ['portfolio', 'Portfolio'],
   ['pooldash', 'Pool dashboard'],
+  ['merchant', 'Merchant Shop'],
   ['indexhub', 'Index tokens'],
   ['stablehub', 'Stablecoins'],
   ['scan', 'LUMA Scan'],
@@ -1724,6 +1727,9 @@ export function renderApp() {
     case 'portfolio':
       body = Pf.shell();
       break;
+    case 'merchant':
+      body = Ms.shell();
+      break;
     case 'indexhub':
       body = Hub.shell('index');
       break;
@@ -1982,6 +1988,7 @@ export function renderApp() {
         ${renderNavItem('locksafe', 'LockSafe')}
         ${renderNavItem('portfolio', 'Portfolio')}
         ${renderNavItem('pooldash', 'Pool dashboard')}
+        ${renderNavItem('merchant', 'Merchant Shop')}
         ${renderNavItem('indexhub', 'Index tokens')}
         ${renderNavItem('stablehub', 'Stablecoins')}
         ${renderNavItem('scan', 'LUMA Scan')}
@@ -2114,6 +2121,8 @@ export function renderApp() {
   else Vt.unmount();
   if (st.tab === 'portfolio') Pf.mount();
   else Pf.unmount();
+  if (st.tab === 'merchant') Ms.mount();
+  else Ms.unmount();
   if (st.tab === 'indexhub') Hub.mount('index');
   else if (st.tab === 'stablehub') Hub.mount('stable');
   else Hub.unmount();
@@ -2574,6 +2583,7 @@ export function initWindowBindings() {
   (window as any).ixd = ixdApi;
   (window as any).tcx = Tc.tcx;
   (window as any).hub = Hub.hubApi;
+  (window as any).ms = Ms.msApi;
   (window as any).xa = xaApi;
   setCtx({
     book: () => CFG.book,

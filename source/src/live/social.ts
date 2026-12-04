@@ -1608,3 +1608,12 @@ export function unmount() { stop(); bound = null; }
 
 /** Post from another page (e.g. a trade card): text plus one picture link. */
 export async function postExternal(text: string, media: string) { S.draft = text; S.media = media; S.nft = null as any; await doPost('', ''); if (S.err) { const e = S.err; S.err = ''; throw new Error(e); } }
+
+// ---- read-only view of the marketplace for the Merchant Shop page ----
+export interface ShopItem { id: string; seller: string; sellerName: string; verified: boolean; title: string; desc: string; price: number; cur: string; iss: string; sym: string; cat: string; cond: string; loc: string; img: string[]; stock: number; t: number; rating: number | null; nRatings: number; link: string }
+export const shopApi = {
+  load: async () => { await pull(); },
+  items: (): ShopItem[] => visible().filter(l => !isSold(l)).map(l => { const rv = MK.rev.get(l.id) || []; return { id: l.id, seller: l.a, sellerName: nameOf(l.a), verified: POL.verified.has(l.a), title: l.ti, desc: l.ds, price: l.pr, cur: l.c, iss: l.i, sym: tokName(l.c), cat: l.cat, cond: l.cd, loc: l.lc, img: l.m.filter(okImg), stock: left(l), t: l.t, rating: rv.length ? rv.reduce((a, r) => a + r.s, 0) / rv.length : null, nRatings: rv.length, link: linkFor('l', l.id) }; }),
+  cats: () => CATS.slice(),
+  newListing: () => { try { (window as any).goTab('social'); setTimeout(() => { try { S.view = { k: 'market' } as any; paint(); void listModal(''); } catch {} }, 900); } catch {} },
+};
