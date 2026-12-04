@@ -1757,3 +1757,5 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 @media(max-width:1120px){.sc{grid-template-columns:72px minmax(0,1fr)!important}}
 @media(max-width:700px){.sc{grid-template-columns:minmax(0,1fr)!important}}
 .sc-main,.sc-feed{max-width:none!important}
+.card.hero>.actions{top:1.25rem!important}
+@media(max-width:900px){.card.hero>.actions{top:auto!important}}
