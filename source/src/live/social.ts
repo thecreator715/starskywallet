@@ -1617,3 +1617,11 @@ export const shopApi = {
   cats: () => CATS.slice(),
   newListing: () => { try { (window as any).goTab('social'); setTimeout(() => { try { S.view = { k: 'market' } as any; paint(); void listModal(''); } catch {} }, 900); } catch {} },
 };
+
+// ---- Home card helper: latest posts and your own, from what this device already holds ----
+export function homeSnapshot(me: string) {
+  if (!EV.length) { try { loadCache(); } catch { /* nothing cached yet */ } }
+  const all = IX.order.map(id => IX.posts.get(id)).filter((p): p is Post => !!p && !p.del && !p.r);
+  const byT = (a: Post, b: Post) => b.t - a.t;
+  return { n: EV.length, latest: all.slice().sort(byT).slice(0, 5), mine: all.filter(p => p.a === me).sort(byT).slice(0, 5), ago };
+}

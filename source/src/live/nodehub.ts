@@ -870,3 +870,7 @@ const toast = (m: string, bad = false) => { try { ctx.toast(m, bad); } catch { /
   rename(id: string) { const m = MINE.find(x => x.id === id); if (!m) return; const n = (prompt('Name for this node', m.name) || '').trim().slice(0, 60); if (!n) return; m.name = n; sv(MK, MINE); drawMine(); },
   rm(id: string) { if (!confirm('Remove this node from this device? The node itself keeps running; you can add it again with its pairing code.')) return; MINE = MINE.filter(m => m.id !== id); sv(MK, MINE); delete MV[id]; drawMine(); },
 };
+
+// ---- Home card helpers: light-node reward tally and collect, read without opening the Run a Node page ----
+export const homeRewards = () => ({ ready: lrNow(), life: LR ? LR.life : null as number | null, paid: LR ? LR.pays.filter(x => x.state === 'paid').reduce((t, x) => t + x.amount, 0) : null as number | null, min: LR ? LR.cfg.minPay : 0, on: !!L.on, loaded: !!LR, err: LRerr, busy: LRbusy });
+export async function homeRewardsLoad() { if (L && L.id && (!LR || Date.now() - LRat > 60000)) await loadLR(false); }

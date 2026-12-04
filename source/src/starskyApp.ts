@@ -15,6 +15,7 @@ import * as PL from './live/poolinfo.ts';
 import * as Bn from './live/burn.ts';
 import * as Ck from './live/checks.ts'
 import * as Ld from './live/lending.ts';
+import * as HC from './live/homecards.ts';
 import * as Ai from './live/ai.ts';
 import * as Dv from './live/devapi.ts';
 import * as Ad from './live/airdrop.ts';
@@ -1621,6 +1622,7 @@ export function renderApp() {
               <tr><td class="mut">Open Offers</td><td class="r">${st.openOrders.length}</td></tr>
             </table>
           </div>
+          ${HC.shell()}
           ${Pages.moversShell()}
           ${Pages.assetsShell()}
           <div class="c12">${Mg.portfolioShell()}</div>
@@ -2148,7 +2150,7 @@ export function renderApp() {
   else Rewards.unmount();
   if (st.tab === 'social') void Social.mount();
   else Social.unmount();
-  if (st.tab === 'home') Pages.assetsMount();
+  if (st.tab === 'home') { Pages.assetsMount(); HC.mount(); }
   if (st.tab === 'send') Xs.afterRender();
   void Claim.welcome();
   Extras.afterRender(st.tab, { unfunded: !!(b && b.unfunded), online: st.status === 'online', lockMin: CFG.lockMin });
