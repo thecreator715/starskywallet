@@ -1680,3 +1680,11 @@ html:not([data-theme="light"]) .top{padding-top:.55rem!important;padding-bottom:
 .row:has(>.tile.kvt){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));align-items:stretch;gap:.7rem}
 .row>.tile.kvt{min-width:0!important;flex:none!important;display:flex;flex-direction:column;height:100%;min-height:7.2rem;box-sizing:border-box;container-type:inline-size;margin:0!important}
 .tile.kvt .big2{font-size:clamp(.95rem,8.5cqw,1.6rem)!important;line-height:1.15;overflow-wrap:anywhere}
+
+/* hero typography: Sora display number, mono tracked label */
+.lk .vault .big,.lk .vault .big *{font-family:'Sora',system-ui,sans-serif!important}
+.lk .vault .big{font-weight:800;font-size:clamp(2.2rem,6vw,4.2rem);line-height:1.05;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.lk .vault .big .un{font-size:.62em;letter-spacing:-.02em;margin-left:.15em;background:linear-gradient(90deg,color-mix(in srgb,var(--a) 55%,#fff),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lk .vault>small:first-child{font-family:'JetBrains Mono',ui-monospace,monospace!important;text-transform:uppercase;letter-spacing:.28em;font-size:.72rem;font-weight:600;opacity:.75}
+.lk .vault>small:not(:first-child){font-family:'Sora',system-ui,sans-serif!important;font-size:1.02rem;font-weight:500;opacity:.95}
+@media(max-width:700px){.lk .vault .big{font-size:clamp(1.8rem,9vw,2.6rem)}.lk .vault>small:first-child{letter-spacing:.18em}}
