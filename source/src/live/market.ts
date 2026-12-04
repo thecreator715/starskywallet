@@ -187,6 +187,8 @@ export async function snapshot(seq?: number): Promise<Snap> {
   if (!seq) return cached('snap.now', 12000, () => snapshotRaw(), { swr: true });
   return snapshotRaw(seq);
 }
+/** a snapshot read right now, never from the cache (used to confirm the price just before a position opens) */
+export const snapshotFresh = () => snapshotRaw();
 async function snapshotRaw(seq?: number): Promise<Snap> {
   const refs = await poolRefs();
   const i = await info();

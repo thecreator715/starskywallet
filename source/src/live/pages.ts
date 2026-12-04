@@ -103,18 +103,23 @@ export async function marketsLoad() {
   const g = ++gen;
   try {
     if (!ctx.online()) return setHtml('mk_tiles', wait('Not connected to a node. Check the node address in Settings.'));
-    const [, regList, bl, found, refs] = await Promise.all([
+    const [, regList, bl, refs] = await Promise.all([
       loadLines(),
       TK.registry().catch(() => [] as TK.TokenMeta[]),
       import('./bridge.ts').then(m => m.laneAssets()).catch(() => [] as Asset[]),
-      M.discoverTokens().catch(() => [] as Asset[]),
       M.poolRefs(),
     ]);
+    const foundP = M.discoverTokens().catch(() => [] as Asset[]);   // slow: runs behind the first paint
     const lineAssets: Asset[] = (MK.bal ? MK.bal.lines : []).map((l: any) => ({ c: l.currency, i: l.account }));
-    const t = await M.tokenTable([...lineAssets, ...regList.map(x => x.a), ...bl, ...found]);
-    const pooled = new Set<string>();
-    for (const p of t.now.pools) { pooled.add(akey(p.a)); pooled.add(akey(p.b)); }
-    MK.other = new Set<string>([...regList.map(x => akey(x.a)), ...bl.map(x => akey(x)), ...found.map(x => akey(x)).filter(k => !pooled.has(k))]);
+    const base = [...lineAssets, ...regList.map(x => x.a), ...bl];
+    // pass 1 (fast): prices and pools only, no history snapshots, so the page is on screen straight away
+    let t = await M.tokenTable(base, true);
+    const setOther = (found: Asset[]) => {
+      const pooled = new Set<string>();
+      for (const p of t.now.pools) { pooled.add(akey(p.a)); pooled.add(akey(p.b)); }
+      MK.other = new Set<string>([...regList.map(x => akey(x.a)), ...bl.map(x => akey(x)), ...found.map(x => akey(x)).filter(k => !pooled.has(k))]);
+    };
+    setOther([]);
     if (!alive(g, 'mk')) return;
     MK.tokens = t;
     const nat = ctx.native();
@@ -141,7 +146,14 @@ export async function marketsLoad() {
     renderTokens(t, refs, acts);
     renderPools(t, refs, acts);
     };
-    paint();   // show prices, tokens and pools right away; swap counts fill in below
+    paint();   // show prices, tokens and pools right away; swap counts and history fill in below
+    // pass 2 (full): history windows, supply and discovered tokens
+    const found = await foundP;
+    t = await M.tokenTable([...base, ...found]);
+    setOther(found);
+    if (!alive(g, 'mk')) return;
+    MK.tokens = t;
+    paint();
     renderPortfolio(g, t);
     renderGrowth(g);
     renderHolders(g, t);

@@ -488,7 +488,16 @@ export async function open(t: Ticket): Promise<{ ok: boolean; msg: string }> {
   const g = await genesis();
   if (!g) return { ok: false, msg: 'The genesis wallet was not found.' };
   askNotify();
-  const r = await ctx.submit({ TransactionType: 'Payment', Account: ctx.account(), Destination: g, Amount: String(Math.round(t.coll * 1e6)), ...memo({ v: 1, op: 'open', pe: markOf(t.key), m: t.key, s: t.long ? 'L' : 'S', x: t.lev, sl: t.sl || 0, tp: t.tp || 0 }) });
+  // confirm the price right now: the order is written at this price, so it must be the one the trader is looking at
+  let pe0 = markOf(t.key);
+  try {
+    const fresh = (await M.snapshotFresh()).px.get(t.key) ?? null;
+    if (fresh != null && fresh > 0) {
+      if (pe0 && Math.abs(fresh / pe0 - 1) > 0.003) { if (MG.px) MG.px.px.set(t.key, fresh); return { ok: false, msg: `The price moved from ${pxk(t.key, pe0)} to ${pxk(t.key, fresh)} (${(Math.abs(fresh / pe0 - 1) * 100).toFixed(2)}%) while you were confirming. Nothing was sent. Review and open again at the new price.` }; }
+      pe0 = fresh;
+    }
+  } catch { /* node busy: fall back to the price on screen */ }
+  const r = await ctx.submit({ TransactionType: 'Payment', Account: ctx.account(), Destination: g, Amount: String(Math.round(t.coll * 1e6)), ...memo({ v: 1, op: 'open', pe: pe0, m: t.key, s: t.long ? 'L' : 'S', x: t.lev, sl: t.sl || 0, tp: t.tp || 0 }) });
   if (!r.ok) return { ok: false, msg: r.msg || 'rejected' };
   MG.at = 0;
   setTimeout(() => refresh(true), 800);
@@ -669,7 +678,7 @@ const stats = (live: Live[], closed: Pos[]) => {
   const used = live.reduce((s, l) => s + l.p.coll, 0);
   const real = closed.filter(p => p.why !== 'reject').reduce((s, p) => s + (p.pay - p.coll), 0);
   const liqs = closed.filter(p => p.why === 'liq').length;
-  const usdv = (v: number) => (MG.px && MG.px.usdPerNative != null ? `<br><small class="mut">${usd(v * MG.px.usdPerNative)}</small>` : '');
+  const usdv = (v: number) => (MG.px && MG.px.usdPerNative != null ? usd(v * MG.px.usdPerNative) : '');
   return [
     ['Open positions', fmt(live.length, 0), ''],
     ['Margin in use', fmt(used, 2) + ' ' + nat(), usdv(used)],
@@ -677,7 +686,7 @@ const stats = (live: Live[], closed: Pos[]) => {
     ['Unrealized PnL', `<span class="${upnl >= 0 ? 'up' : 'dn'}">${upnl >= 0 ? '+' : ''}${fmt(upnl, 4)}</span> ${nat()}`, usdv(upnl)],
     ['Realized PnL', `<span class="${real >= 0 ? 'up' : 'dn'}">${real >= 0 ? '+' : ''}${fmt(real, 4)}</span> ${nat()}`, `${closed.filter(p => p.why !== 'reject').length} closed · ${liqs} liquidated`],
   ]
-    .map(([k, v, s]) => `<div class="tile kvt"><div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.78rem">${s}</div></div>`)
+    .map(([k, v, s]) => `<div class="tile kvt"><div class="k">${k}</div><div class="big2">${v}</div><div class="mut" style="font-size:.78rem;min-height:1.2em">${s || '&nbsp;'}</div></div>`)
     .join('');
 };
 const alertBox = () => (MG.alerts.length ? `<div class="card" style="border-color:rgba(255,176,32,.5);margin-bottom:1rem"><div class="k" style="color:#ffb020">Alerts</div>${MG.alerts.map((a: string) => `<div style="margin:.2rem 0">${esc(a)}</div>`).join('')}</div>` : '');

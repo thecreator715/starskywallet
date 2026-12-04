@@ -1809,3 +1809,17 @@ tr.nwnew td{animation:nwr 1.6s ease-out}
 @media(max-width:1100px){#nh .nhtabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){#nh .nhtabs{grid-template-columns:repeat(2,minmax(0,1fr));position:static}#nh .nhtabs button .nht small{display:none}}
 @media(prefers-reduced-motion:reduce){#nh #nh_body,#nh .nhtabs button.on:after{animation:none}}
+
+/* leverage summary cards: identical size */
+#mg_pf .pgrid.nwk,#mgp .pgrid.nwk,#dx_pos .pgrid.nwk{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:.6rem!important;align-items:stretch}
+#mg_pf .pgrid.nwk .tile,#mgp .pgrid.nwk .tile,#dx_pos .pgrid.nwk .tile{display:flex!important;flex-direction:column;justify-content:space-between;min-height:5.2rem!important;height:100%;flex:none!important;padding:.6rem .8rem!important}
+@media(max-width:900px){#mg_pf .pgrid.nwk,#mgp .pgrid.nwk,#dx_pos .pgrid.nwk{grid-template-columns:repeat(2,minmax(0,1fr))!important}#mg_pf .pgrid.nwk .tile:last-child,#mgp .pgrid.nwk .tile:last-child,#dx_pos .pgrid.nwk .tile:last-child{grid-column:1/-1}}
+
+/* Home gainers/losers: fit the card on phones */
+#mv_g table,#mv_l table,.hc table{width:100%!important;table-layout:fixed}
+@media(max-width:700px){
+  .hc table{font-size:.8rem}.hc table td,.hc table th{padding:.4rem .3rem!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hc table th:first-child,.hc table td:first-child{width:32%}
+  .hc table th:nth-child(2),.hc table td:nth-child(2){width:38%;text-align:right}
+  .hc table th:last-child,.hc table td:last-child{width:30%;text-align:right}
+}
