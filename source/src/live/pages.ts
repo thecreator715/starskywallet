@@ -484,14 +484,14 @@ function heroPaint(rows: any[], t: any) {
   const pL = cnt && thenL > 0 ? (dL! / thenL) * 100 : null, pU = cnt && thenU > 0 ? (dU! / thenU) * 100 : null;
   const tile = (lab: string, big: string, sub: string, c: string) => `<div style="flex:1;min-width:9rem;padding:.45rem .65rem;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(6px)"><div style="font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:#d9ccff">${lab}</div><div style="font-size:clamp(.95rem,1.8vw,1.15rem);font-weight:800;color:${c};margin:.1rem 0">${big}</div><div style="font-size:.74rem;color:#cfc6f0">${sub}</div></div>`;
   const totL = chips.reduce((s: number, z: any) => s + z.vL, 0), totU = un != null ? totL * un : null;
-  const movers = chips.filter((z: any) => !isNative(z.x.r.a) && z.pc != null && isFinite(z.pc)).map((z: any) => ({ n: M.labelOf(z.x.r.a), pc: z.pc as number }));
+  const movers = chips.filter((z: any) => !isNative(z.x.r.a) && z.pc != null && isFinite(z.pc)).map((z: any) => ({ n: M.labelOf(z.x.r.a), pc: z.pc as number, px: z.x.r.nativePx as number | null, bal: z.x.bal as number, vU: z.vU as number | null, vL: z.vL as number }));
   const gain = movers.filter(m => m.pc > 0).sort((a, b) => b.pc - a.pc).slice(0, 5), lose = movers.filter(m => m.pc < 0).sort((a, b) => a.pc - b.pc).slice(0, 5);
-  const mv = (t2: string, list: any[], c: string) => `<div style="flex:1;min-width:13rem;padding:.45rem .65rem;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)"><div style="font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:#d9ccff;margin-bottom:.25rem">${t2}</div>${list.length ? list.map(m => `<div style="display:flex;justify-content:space-between;gap:.6rem;font-size:.8rem;padding:.1rem 0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.n)}</span><b style="color:${c}">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</b></div>`).join('') : '<div style="font-size:.76rem;color:#cfc6f0">None in the last 24h.</div>'}</div>`;
+  const mv = (t2: string, list: any[], c: string) => `<div class="card" style="flex:1;min-width:20rem;overflow-x:auto"><div class="k">${t2}</div><table class="dxt"><thead><tr><th>Token</th><th class="r">Price</th><th class="r">24h</th><th class="r">You hold</th><th class="r">Value</th></tr></thead><tbody>${list.length ? list.map(m => `<tr><td>${esc(m.n)}</td><td class="r">${m.px == null ? '–' : un != null ? usd(m.px * un) : fmt(m.px, 6) + ' ' + esc(nat)}</td><td class="r" style="color:${c};font-weight:700">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</td><td class="r">${fmt(m.bal, 2)}</td><td class="r">${m.vU != null ? usd(m.vU) : fmt(m.vL, 2) + ' ' + esc(nat)}</td></tr>`).join('') : '<tr><td colspan="5" class="mut">None in the last 24h.</td></tr>'}</tbody></table></div>`;
   const html = `<div style="display:flex;gap:.6rem;flex-wrap:wrap">
     ${tile('Portfolio value', totU != null ? usd(totU) : '–', fmt(totL, 2) + ' ' + esc(nat), '#fff')}
     ${tile('Day P&L · ' + esc(nat), sg(dL, n => fmt(n, 2)) + ' ' + esc(nat), pL == null ? 'since 24h ago' : sg(pL, n => n.toFixed(2)) + '% vs 24h ago' + (dL != null && un != null ? ' · ≈ ' + sg(dL * un, n => usd(n)) : ''), col(dL))}
     ${tile('Day P&L · USD', dU == null ? '–' : sg(dU, n => usd(n)), pU == null ? 'since 24h ago' : sg(pU, n => n.toFixed(2)) + '% vs 24h ago', col(dU))}
-    <div id="hero_vol" style="display:contents">${keep.vol || tile('Daily wallet vol', '…', 'payments in + out, 24h', '#fff')}</div>
+    <div id="hero_vol" style="display:contents">${keep.vol || tile('Daily wallet vol', '…', 'transactions in + out, 24h', '#fff')}</div>
   </div>
   <div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.6rem">${mv('Top 5 gainers · 24h %', gain, '#3dffa0')}${mv('Top 5 losers · 24h %', lose, '#ff6b6b')}</div>
 `;
@@ -506,16 +506,22 @@ async function volPaint(t: any, tile: any) {
     const r = (await ctx.req('account_tx', { account: me, limit: 200, ledger_index_min: -1, ledger_index_max: -1 })).transactions || [];
     const since = Date.now() - 864e5; let vol = 0, n = 0;
     const un: number | null = t.now.usdPerNative;
+    const px = (c: string, i: string) => t.now.px.get(c + ':' + i) ?? t.now.px.get(akey({ c, i } as any));
     for (const x of r) {
-      const tx = x.tx_json || x.tx; if (!tx || tx.TransactionType !== 'Payment') continue;
+      const tx = x.tx_json || x.tx; if (!tx) continue;
       const when = typeof tx.date === 'number' ? (tx.date + 946684800) * 1000 : Date.parse(x.close_time_iso || '') || 0;
       if (when < since) continue;
-      const am: any = (x.meta || x.metaData)?.delivered_amount ?? tx.Amount; let v: number | null = null;
-      if (typeof am === 'string') v = Number(am) / 1e6;
-      else if (am && am.currency) { const px = t.now.px.get(am.currency + ':' + am.issuer) ?? t.now.px.get(akey({ c: am.currency, i: am.issuer } as any)); v = px != null ? Number(am.value) * px : null; }
-      if (v != null && isFinite(v)) { vol += v; n++; }
+      const meta = x.meta || x.metaData; if (!meta || meta.TransactionResult !== 'tesSUCCESS') continue;
+      let v = 0;
+      for (const an of meta.AffectedNodes || []) {
+        const nd = an.ModifiedNode; if (!nd) continue;
+        const f = nd.FinalFields, pf = nd.PreviousFields; if (!f || !pf || pf.Balance == null) continue;
+        if (nd.LedgerEntryType === 'AccountRoot' && f.Account === me) { const d = Math.abs(Number(f.Balance) - Number(pf.Balance)) / 1e6; if (d > 0.0000011 && !(tx.Account === me && Math.abs(d - Number(tx.Fee || 0) / 1e6) < 1e-9)) v += d; }
+        else if (nd.LedgerEntryType === 'RippleState' && f.Balance && typeof f.Balance === 'object' && (f.HighLimit?.issuer === me || f.LowLimit?.issuer === me)) { const iss = f.HighLimit?.issuer === me ? f.LowLimit?.issuer : f.HighLimit?.issuer; const p = px(f.Balance.currency, iss); if (p != null) v += Math.abs(Number(f.Balance.value) - Number(pf.Balance.value)) * p; }
+      }
+      if (v > 0) { vol += v; n++; }
     }
-    const h = tile('Daily wallet vol', un != null ? usd(vol * un) : fmt(vol, 2) + ' ' + esc(ctx.native()), n + ' payment' + (n === 1 ? '' : 's') + ' · in + out, 24h', '#fff');
+    const h = tile('Daily wallet vol', un != null ? usd(vol * un) : fmt(vol, 2) + ' ' + esc(ctx.native()), n + ' transaction' + (n === 1 ? '' : 's') + ' · in + out, 24h', '#fff');
     keep.vol = h; const el = $('hero_vol'); if (el) el.innerHTML = h;
   } catch {} finally { volBusy = false; }
 }
