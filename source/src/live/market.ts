@@ -184,6 +184,10 @@ function mkSnap(seq: number, pools: PoolState[]): Snap {
 }
 /** state of every pool now, or at a past ledger */
 export async function snapshot(seq?: number): Promise<Snap> {
+  if (!seq) return cached('snap.now', 12000, () => snapshotRaw(), { swr: true });
+  return snapshotRaw(seq);
+}
+async function snapshotRaw(seq?: number): Promise<Snap> {
   const refs = await poolRefs();
   const i = await info();
   const states = (await pool(refs, 8, r => poolState(r, seq))).filter(Boolean) as PoolState[];

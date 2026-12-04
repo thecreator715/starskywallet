@@ -267,15 +267,27 @@ export const setGenesis = (a: string) => {
   G.addr = a;
   G.at = Date.now() + 365 * 86400e3;
 };
-export async function genesis(): Promise<string> {
-  if (G.addr && Date.now() - G.at < 60000) return G.addr;
+const GKEY = () => 'starsky.genesis.' + ctx.netKey();
+async function scanGenesis(): Promise<string> {
   const h = await header('validated');
   const sn = await M.snapshot().catch(() => null);
   const hold = await M.holders({ c: 'native', i: '' } as Asset, h ? h.total : 0, new Set(sn ? sn.pools.map(p => p.account) : [])).catch(() => null);
   const g = await detectGenesis(h ? h.total : 0, hold);
-  G.addr = g.addr;
-  G.at = Date.now();
-  return G.addr;
+  if (g.addr) { try { localStorage.setItem(GKEY(), g.addr); } catch {} }
+  return g.addr;
+}
+let gScan: Promise<string> | null = null;
+/** The genesis wallet is found at once from the saved address (or the last one detected on this device). The slow scan of every holder only runs in the background to confirm it. */
+export async function genesis(): Promise<string> {
+  if (G.addr && Date.now() - G.at < 60000) return G.addr;
+  let saved = ''; try { saved = TK.genesisAddr() ? ctx.toClassic(TK.genesisAddr()) : ''; } catch {}
+  if (!saved) { try { saved = localStorage.getItem(GKEY()) || ''; } catch {} }
+  if (saved) {
+    G.addr = saved; G.at = Date.now();
+    if (!gScan) gScan = scanGenesis().then(a => { if (a) { G.addr = a; G.at = Date.now(); } return a; }).catch(() => '').finally(() => { gScan = null; });
+    return saved;
+  }
+  const a = await scanGenesis(); G.addr = a; G.at = Date.now(); return a;
 }
 export const MG: any = { stale: false, mine: [] as Pos[], all: [] as Pos[], px: null as M.Snap | null, at: 0, loading: false, alerts: [] as string[], tvl: new Map<string, number>(), op: false, opTimer: null, opLog: [] as string[], opBusy: false, gbal: 0, lastSettle: 0, warned: new Map<string, number>(), err: '' };
 const nat = () => ctx.native();
