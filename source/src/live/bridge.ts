@@ -58,7 +58,7 @@ const xreq = async (command: string, params: any = {}) => { const cl = await xcl
 export const xtry = async (command: string, params: any = {}) => { try { return await xreq(command, params); } catch { return null; } };
 
 /* ---------------------------------- state ---------------------------------- */
-interface Lane { id: 'xrp' | 'luma' | 'usd' | 'mint' | 'magic'; asset: 'XRP' | 'LUMA' | 'USD' | 'MINT' | 'MAGIC'; pri: number; title: string; luma: string; xrpl: string; xiss?: string }
+interface Lane { id: string; asset: string; pri: number; title: string; luma: string; xrpl: string; xiss?: string }
 const OP: any = { snap: null, err: '', at: 0 };            // operator's public feed
 const ST: any = { dir: 'out', lane: 'mint', bal: { L: null, X: {} }, check: [], rep: null, chk: null, busy: false, setup: null, tab: 'activity', dstFor: '', trustAct: [] };
 let gen = 0;
@@ -68,13 +68,15 @@ const miIss = (fromFeed?: string) => (OP.snap && OP.snap.net === 'testnet' && fr
 const xIss = (ln: Lane, c: BCfg) => ln.id === 'luma' ? c.xrplIssuer : ln.xiss ? ln.xiss : (OP.snap && OP.snap.rlusd && OP.snap.rlusd.issuer) || '';
 const lumaIss = async (ln: Lane) => ln.id === 'usd' ? M.MAIN_USD : await issuerOnLuma(ln.luma);
 const showLumax = () => !!(OP.snap && OP.snap.assets && OP.snap.assets.LUMA && OP.snap.assets.LUMA.on);   // LUMA ⇄ LUMAX comes later: only XRP, RLUSD, MINT and MAGIC are bridged for now
+/** every XRPL-token lane the operator publishes (MINT and MAGIC always, then BONSAI, LOVE, AIX, UNION and any other the operator adds) */
+const laneKeys = (): string[] => { const tl = (OP.snap && OP.snap.tokenLanes) || {}; return [...new Set(['MINT', 'MAGIC', ...Object.keys(tl)])]; };
 const lanes = (): Lane[] => {
   const o = OP.snap, codes = (o && o.codes) || { XRP: 'XRPZ', LUMA: 'LUMAX', USD: 'USD' }, rl = (o && o.rlusd && o.rlusd.code) || 'RLUSD';
   return [
     { id: 'xrp', asset: 'XRP', pri: 1, title: `XRP ⇄ ${codes.XRP}`, luma: codes.XRP, xrpl: 'XRP' },
     ...(showLumax() ? [{ id: 'luma' as const, asset: 'LUMA' as const, pri: 2, title: `${ctx.native()} ⇄ ${codes.LUMA}`, luma: ctx.native(), xrpl: codes.LUMA }] : []),
     { id: 'usd', asset: 'USD', pri: 1, title: `${rl} ⇄ ${codes.USD}`, luma: codes.USD, xrpl: rl },
-    ...(['MINT', 'MAGIC'] as const).map(k => { const t = (o && o.tokenLanes && o.tokenLanes[k]) || {}; return { id: k.toLowerCase() as 'mint' | 'magic', asset: k, pri: 1, title: `${t.xrplName || k} ⇄ ${t.luma || k}`, luma: t.luma || k, xrpl: t.xrplName || k, xiss: miIss(t.xrplIssuer) }; }),
+    ...laneKeys().map(k => { const t = (o && o.tokenLanes && o.tokenLanes[k]) || {}; return { id: k.toLowerCase(), asset: k, pri: 1, title: `${t.xrplName || k} ⇄ ${t.luma || k}`, luma: t.luma || k, xrpl: t.xrplName || k, xiss: (k === 'MINT' || k === 'MAGIC') ? miIss(t.xrplIssuer) : (t.xrplIssuer || '') }; }),
   ];
 };
 const laneOf = () => lanes().find(l => l.id === ST.lane) || lanes()[0];
@@ -240,7 +242,7 @@ async function reserves() {
     res.push({ lane: LU, locked, lockedUnit: LU.xrpl, payout: locked, out, outUnit: LU.luma, note: 'RLUSD locked on XRPL backs the bridged USD. Other USD on LUMA is not bridge-backed.' });
   } catch { res.push({ lane: LU, locked: null, out: null }); }
   // MINT / MAGIC lanes
-  for (const ln of L.filter(z => z.id === 'mint' || z.id === 'magic')) {
+  for (const ln of L.filter(z => !['xrp', 'luma', 'usd'].includes(z.id))) {
     try {
       let locked: number | null = null; if (c.xrplVault && ln.xiss) { const al = await xtry('account_lines', { account: c.xrplVault, peer: ln.xiss, ledger_index: 'validated' }); const l = ((al && al.lines) || []).find((z: any) => sameCur(z.currency, ln.xrpl)); locked = al ? (l ? Number(l.balance) : 0) : null; }
       let out: number | null = null; const iss = await issuerOnLuma(ln.luma); if (iss) { const g = await tryReq('gateway_balances', { account: iss, ledger_index: 'validated' }); const ob = (g && g.obligations) || {}; const k = Object.keys(ob).find(x => hexName(x) === ln.luma || sameCur(x, nameToCur(ln.luma))); out = k ? Number(ob[k]) : 0; } else out = null;
@@ -1100,7 +1102,7 @@ export async function xrplLaneAssets(): Promise<{ name: string; code: string; is
   const hx = (n: string) => Array.from(new TextEncoder().encode(n)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase().padEnd(40, '0');
   const rl = o && o.rlusd;
   out.push({ name: (rl && rl.code && rl.code.length <= 20 ? rl.code : 'RLUSD'), code: hx('RLUSD'), issuer: (rl && rl.issuer) || 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De' });
-  for (const k of ['MINT', 'MAGIC']) { const t = tl[k] || {}; out.push({ name: k, code: String(t.xrplCode || hx(k)).toUpperCase(), issuer: miIss(t.xrplIssuer) }); }
+  for (const k of Object.keys(tl)) { if (k === 'RLUSD' || k === 'XRP' || k === 'LUMA' || k === 'USD') continue; const t = tl[k] || {}; if (!t.xrplIssuer && !['MINT','MAGIC'].includes(k)) continue; out.push({ name: k, code: String(t.xrplCode || hx(k)).toUpperCase(), issuer: miIss(t.xrplIssuer) }); }
   return out;
 }
 (window as any).__flowModal = flowModal;
