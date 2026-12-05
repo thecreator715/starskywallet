@@ -142,7 +142,14 @@ const saveStore = (a: string, st: Store) => {
 };
 const stores = new Map<string, Store>();
 /** Every margin memo that touches `account`, kept on disk and topped up incrementally, so old positions never fall off the node's recent-history window. */
-async function events(account: string, maxPages = 250): Promise<Ev[]> {
+const INF = new Map<string, Promise<Ev[]>>();            // one chain read per account at a time: a retry joins the read that is running instead of starting another
+const RES = new Map<string, { marker: any; min: number }>(); // where a cut-short read stopped, so the next one carries on from there
+function events(account: string, maxPages = 400): Promise<Ev[]> {
+  const run = INF.get(account); if (run) return run;
+  const p = eventsRun(account, maxPages).finally(() => { INF.delete(account); });
+  INF.set(account, p); return p;
+}
+async function eventsRun(account: string, maxPages: number): Promise<Ev[]> {
   const st = stores.get(account) || loadStore(account);
   stores.set(account, st);
   const si: any = await tryReq('server_info', {}, 4000);
@@ -150,10 +157,13 @@ async function events(account: string, maxPages = 250): Promise<Ev[]> {
   const min = st.last > 6 ? st.last - 6 : -1;
   const got: Ev[] = [];
   let marker: any;
+  { const rs = RES.get(account); if (rs && rs.min === min) marker = rs.marker; }
   let done = true;
   for (let i = 0; i < maxPages; i++) {
-    const r: any = await tryReq('account_tx', { account, limit: 200, ledger_index_min: min, ledger_index_max: -1, ...(marker ? { marker } : {}) }, 8000);
+    let r: any = null;
+    for (let tr = 0; tr < 3 && !r; tr++) r = await tryReq('account_tx', { account, limit: 400, ledger_index_min: min, ledger_index_max: -1, ...(marker ? { marker } : {}) }, 0);   // up to 3 tries per page, no cache
     if (!r) {
+      if (marker) RES.set(account, { marker, min });
       if (i === 0) {
         MG.stale = true;
         if (st.evs.length || st.last) return st.evs; // node did not answer: keep showing what we saved
@@ -184,7 +194,8 @@ async function events(account: string, maxPages = 250): Promise<Ev[]> {
       if (add) { st.evs = [...hv.values()].sort((a, b) => a.seq - b.seq || a.ms - b.ms); saveStore(account, st); }
     }
     marker = r.marker;
-    if (!marker) break;
+    MG.prog = 'Reading your history from the chain… ' + (i + 1) + ' pages';
+    if (!marker) { RES.delete(account); break; }
     if (i === maxPages - 1) done = false;
   }
   const have = new Map(st.evs.map(e => [e.hash, e]));
@@ -348,11 +359,11 @@ export async function refresh(force = false) {
     if (acc && g) {
       // an empty list with a saved history, or half an hour since the last full read, triggers a full re-read from the chain
       const sv = stores.get(acc);
-      if (sv && sv.last && (Date.now() - lastFull > 1800e3 || (!sv.evs.length && Date.now() - lastFull > 60e3))) {
+      if (sv && sv.last && (Date.now() - lastFull > 6 * 3600e3 || (!sv.evs.length && Date.now() - lastFull > 600e3))) {
         lastFull = Date.now();
         sv.last = 0;
       }
-      MG.mine = await within(events(acc).then(ev => derive(ev, g)), 60000, 'positions');
+      MG.mine = await within(events(acc).then(ev => derive(ev, g)), 240000, 'positions');
     }
     else MG.mine = [];
     MG.err = g ? '' : 'The genesis wallet was not found on this network, so leverage is not available.';
@@ -371,7 +382,7 @@ export async function refresh(force = false) {
     } catch {}
     if (/not connected|timeout|disconnect|websocket|offline/i.test(msg) && retryN < 100000) {
       // a dropped or still-opening link is not an error worth showing: keep the saved data and try again until it is back
-      retryN++; MG.err = retryN > 3 ? 'The node is slow or restarting. Showing the last saved data and retrying' + (retryN > 8 ? ' (try Recall positions from chain once it is back)' : '') + '…' : '';
+      retryN++; MG.err = retryN > 3 ? (INF.size ? (MG.prog || 'Reading your history from the chain…') + ' This takes a minute on a new device; it carries on by itself.' : 'The node is slow or restarting. Showing the last saved data and retrying…') : '';
       setTimeout(() => { MG.loading = false; MG.at = 0; refresh(true).catch(() => {}); }, Math.min(30000, 2500 + retryN * 1500));
     } else MG.err = 'Node API error: ' + msg + '. Showing the last saved data.';
   }
