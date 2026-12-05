@@ -3,6 +3,7 @@
 import * as LK from './lkstyle.ts';
 import * as xrpl from 'xrpl';
 import * as X from './extras.ts';
+import { opRoots } from './oproots.ts';
 import { ctx } from './ctx.ts';
 import * as M from './market.ts';
 import { Asset, NATIVE, amtTx, esc, fmt, fromKey, hexName, nameToCur, short, ago, rippleToMs } from './util.ts';
@@ -109,7 +110,7 @@ const within = <T,>(p: Promise<T>, ms: number, fb: T): Promise<T> => Promise.rac
 /* ---------------------------------- operator link ---------------------------------- */
 async function loadOperator(url: string): Promise<any> {
   const base = url.replace(/\/$/, '');
-  let r: Response; try { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 7000); try { r = await fetch(base + '/api/public/bridge', { cache: 'no-store', signal: ac.signal, headers: { 'ngrok-skip-browser-warning': '1' } }); } finally { clearTimeout(tm); } } catch { throw new Error('Cannot reach ' + base + '. Is the control panel running, and is the address right? (From another computer use an SSH tunnel or Tailscale.)'); }
+  let r: Response; try { const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 20000); try { r = await fetch(base + '/api/public/bridge', { cache: 'no-store', signal: ac.signal, headers: { 'ngrok-skip-browser-warning': '1' } }); } finally { clearTimeout(tm); } } catch { throw new Error('Cannot reach ' + base + '. Is the control panel running, and is the address right? (From another computer use an SSH tunnel or Tailscale.)'); }
   if (!r.ok) throw new Error('The operator answered ' + r.status);
   const txt = await r.text(); let j: any; try { j = JSON.parse(txt); } catch { throw new Error('That address answered with a web page, not the bridge feed. Use the control panel address (for example http://127.0.0.1:8090), and make sure the control panel is the latest version: update it and restart it, then try again.'); }
   if (!j.ok) throw new Error(j.error || 'The operator sent an error');
@@ -120,7 +121,7 @@ async function tryOperator() {
   const sc = (window as any).STARSKY_CONFIG || {};
   const t = ctx.netKey() === 'test' ? 'test' : 'main';
   const tun = String((sc[t] || sc.main || {}).url || '').replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/+$/, '').replace(/\/test$/, '');
-  const cands = [c.opUrl, tun && /^https:/.test(tun) ? tun + '/panel/' + t : '', location.protocol.startsWith('http') ? location.origin : ''].filter(Boolean);
+  const cands = [c.opUrl, tun && /^https:/.test(tun) ? tun + '/panel/' + t : '', ...opRoots().filter(u => !(location.protocol === 'https:' && /^http:\/\/(127\.|localhost)/.test(u))), location.protocol.startsWith('http') ? location.origin : ''].filter(Boolean);
   // every candidate at once, first good answer wins (they used to be tried one after the other)
   await new Promise<void>(done => {
     const list = [...new Set(cands)]; let left = list.length, won = false;
@@ -729,7 +730,9 @@ export async function bridgeLoad() {
   const g = ++gen;
   paintHead(); paintSetup(); paintXfer(); paintClaim();
   try {
-    await within(tryOperator(), 9000, undefined as any);
+    await within(tryOperator(), 22000, undefined as any);
+    if (OP.err && !OP.snap) { await new Promise(r => setTimeout(r, 1500)); await within(tryOperator(), 22000, undefined as any); }
+    if (!OP.snap) setTimeout(() => { if ($('br')) { void tryOperator().then(() => { try { paintHead(); } catch {} }).catch(() => {}); } }, 8000);
     if (g !== gen || !$('br')) return;
     { const c0 = bcfg(); if (OP.snap && OP.snap.set && (!c0.lumaVault || !c0.xrplVault)) { try { applyOperator(); ctx.toast('Bridge linked to the operator automatically'); } catch {} } }   // easy setup: nothing to type when the operator is reachable
     { const c1 = bcfg(), w = OP.snap && OP.snap.xrplWs; const isT = (u: string) => /altnet|testnet|devnet/.test(u || ''); const isPub = (u: string) => /xrplcluster|ripple\.com|rippletest|altnet|testnet\.xrpl|xrpl-labs/.test(u || ''); if (w && c1.opUrl && isPub(c1.xrplUrl) && isT(w) !== isT(c1.xrplUrl)) { saveCfg({ ...c1, xrplUrl: w }); ctx.toast('XRPL node switched to ' + (isT(w) ? 'testnet' : 'mainnet') + ' to match the operator'); } }   // never look for a mainnet wallet on testnet

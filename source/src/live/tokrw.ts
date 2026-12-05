@@ -5,6 +5,7 @@ import { sign } from 'ripple-keypairs';
 import * as xrpl from 'xrpl';
 import { ctx } from './ctx.ts';
 import { esc, fmt, hexName } from './util.ts';
+import { withRetry, autoRetry } from './held2.ts';
 import { opGet } from './oproots.ts';
 import { ensureMyLine } from './trust.ts';
 
@@ -79,7 +80,7 @@ function body(): string {
 }
 const repaint = () => { const el = $('trw'); if (el) el.innerHTML = body(); };
 const rewiz = () => { const el = $('trw_wiz'); if (el) el.innerHTML = wizard(); };
-async function load() { try { S.d = await get(); S.err = S.d.ok ? '' : (S.d.error || ''); if (!S.d.ok) S.d = null; } catch (e: any) { S.err = String(e?.message || e); } repaint(); }
+async function load() { try { S.d = await withRetry(get, 3, 1200); S.err = S.d.ok ? '' : (S.d.error || ''); if (!S.d.ok) S.d = null; } catch (e: any) { S.err = String(e?.message || e); } repaint(); autoRetry('trw', load, () => !!S.err && !S.d); }
 export function mount() { if (!$('trw')) return; repaint(); void load(); void loadMine().then(rewiz); clearInterval(t0); t0 = window.setInterval(() => { if (!$('trw')) { clearInterval(t0); return; } if (!document.hidden && !S.busy) void load(); }, 30000); }
 export const unmount = () => clearInterval(t0);
 async function sig(op: 'collect' | 'end', extra: any) {

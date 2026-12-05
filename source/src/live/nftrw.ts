@@ -2,6 +2,7 @@
 // Like token rewards, the control panel decides what is owed (it reads the chain), this page only shows it, counts it up between refreshes, and signs a one-time message to collect.
 import { sign } from 'ripple-keypairs';
 import * as xrpl from 'xrpl';
+import { loadHeld, withRetry, autoRetry } from './held2.ts';
 import { ctx } from './ctx.ts';
 import { esc, fmt, hexName, usd } from './util.ts';
 import { opGet } from './oproots.ts';
@@ -33,10 +34,7 @@ const RE: Record<string, () => void> = {};
 type Tok = { k: string; name: string; cur: string; iss: string; bal: number };
 let TOKS: Tok[] = [];
 export async function loadToks() {
-  const me = myAddr(); if (!me) return; const out: Tok[] = [{ k: 'native', name: ctx.native(), cur: '', iss: '', bal: 0 }];
-  try { const r = await ctx.req('account_info', { account: me, ledger_index: 'validated' }); out[0].bal = Number(r.account_data.Balance) / 1e6; } catch {}
-  try { const r = await ctx.req('account_lines', { account: me, limit: 400 }); for (const l of r.lines || []) if (+l.balance > 0) out.push({ k: l.currency + '|' + l.account, name: hexName(l.currency), cur: l.currency, iss: l.account, bal: +l.balance }); } catch {}
-  TOKS = out;
+  const me = myAddr(); if (!me) return; const r = await loadHeld(me, hexName, TOKS); TOKS = r.list; if (!r.ok) setTimeout(() => { void loadHeld(me, hexName, TOKS).then(x => { if (x.ok) { TOKS = x.list; for (const k of Object.keys(RE)) { try { RE[k](); } catch { /* closed */ } } } }); }, 5000);
 }
 const tokOf = (c: Cfg) => TOKS.find(t => t.k === c.tok) || TOKS[0] || { k: 'native', name: ctx.native(), cur: '', iss: '', bal: 0 };
 /** one-time: tokens each NFT receives once; either typed directly, or a share (%) of the locked budget split evenly across the whole collection */
@@ -94,9 +92,10 @@ const dt = () => Math.max(0, (Date.now() - S.at) / 1000);
 const earned = (r: any) => Math.min(r.left, r.pending + (r.perDay || 0) / 86400 * dt());
 export async function load(silent = false) {
   if (S.loading) return; S.loading = true;
-  try { S.err = ''; const d = await get(); if (!d.ok) throw new Error(d.error || 'Could not read NFT rewards.'); S.d = d; S.at = Date.now(); }
+  try { S.err = ''; const d = await withRetry(get, 3, 1200); if (!d.ok) throw new Error(d.error || 'Could not read NFT rewards.'); S.d = d; S.at = Date.now(); }
   catch (e: any) { S.err = S.d ? '' : String(e?.message || e); }
   S.loading = false; if (!(silent && S.busy)) repaint();
+  autoRetry('nrw', () => load(true), () => !!S.err && !S.d);
 }
 const repaint = () => { const el = $('nrw'); if (el) el.innerHTML = body(); startTick(); };
 let tk = 0;

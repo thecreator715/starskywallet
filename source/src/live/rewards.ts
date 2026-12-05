@@ -8,6 +8,7 @@ import { esc, fmt, usd } from './util.ts';
 import { base } from './nodelink.ts';
 import * as CAT from './catalog.ts';
 import * as NRW from './nftrw.ts';
+import { withRetry, autoRetry } from './held2.ts';
 import * as TRW from './tokrw.ts';
 
 const $ = (id: string) => document.getElementById(id);
@@ -33,7 +34,7 @@ async function call(p: string, init?: RequestInit): Promise<any> {
       for (let n = 0; n < rs.length; n++) { const i = (RIGHT + n) % rs.length; try { const j = await one(url(rs[i]), init, 40000); RIGHT = i; return j; } catch (e: any) { err = e; if (/Too many/.test(e.message)) throw e; } }
       throw err;
     }
-    return await Promise.any(rs.map((r, i) => one(url(r), init, 7000).then(j => { RIGHT = i; return j; })));   // reads ask every address at once; the first clear answer wins
+    return await withRetry(() => Promise.any(rs.map((r, i) => one(url(r), init, 20000).then(j => { RIGHT = i; return j; }))), 3, 1200);   // reads ask every address at once; the first clear answer wins; a slow node gets two more tries
   } catch (e: any) {
     const m = String(e?.errors?.[0]?.message || e?.message || e);
     throw new Error(/Too many/.test(m) ? m : 'The rewards service did not answer. Tap Reload in a moment.');
@@ -168,6 +169,7 @@ export async function load(silent = false) {
   try { S.err = ''; const a = myAddr(); S.addr = a; S.d = a ? await call('status?addr=' + encodeURIComponent(a)) : null; S.at = Date.now(); if (a && S.d && S.d.ok) { try { localStorage.setItem(ck(a), JSON.stringify({ d: S.d, at: S.at })); } catch {} } }
   catch (e: any) { if (!silent && !S.d) S.d = null; S.err = S.d ? '' : String(e?.message || e); }
   S.loading = false; if (!(silent && S.busy)) paint();
+  autoRetry('rw', () => load(true), () => !!S.err && !S.d);
 }
 
 async function run(only?: string) {

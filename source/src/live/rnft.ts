@@ -1,5 +1,6 @@
 // Redeemable NFTs: design a PNG card, mint it as NFTs, and lock tokens behind each one. Burning a card pays out its tokens.
 // The tokens sit in an escrow wallet run by the control panel operator (custody, not a smart contract).
+import { loadHeld } from './held2.ts';
 import { ctx } from './ctx.ts';
 import { esc, fmt, hexName } from './util.ts';
 import { ensureMyLine, prepareEscrow } from './trust.ts';
@@ -43,10 +44,7 @@ const cardOf = (): CardData => { const t = toks.find(x => x.k === D.tok); return
 async function preview() { try { const b = await drawCard(cardOf()); if (PREV) URL.revokeObjectURL(PREV); PREV = URL.createObjectURL(b); const i = document.getElementById('rd_pv') as HTMLImageElement | null; if (i) i.src = PREV; } catch { /* canvas unavailable */ } }
 const sched = () => { clearTimeout(PT); PT = setTimeout(preview, 120); };
 async function loadToks() {
-  const me = ctx.account(); if (!me) return; const out: typeof toks = [{ k: 'native', name: ctx.native(), cur: '', iss: '', bal: 0 }];
-  try { const r = await ctx.req('account_info', { account: me, ledger_index: 'validated' }); out[0].bal = Number(r.account_data.Balance) / 1e6; } catch { /* ignore */ }
-  try { const r = await ctx.req('account_lines', { account: me, limit: 400 }); for (const l of r.lines || []) if (+l.balance > 0) out.push({ k: l.currency + '|' + l.account, name: hexName(l.currency), cur: l.currency, iss: l.account, bal: +l.balance }); } catch { /* ignore */ }
-  toks = out;
+  const me = ctx.account(); if (!me) return; const r = await loadHeld(me, hexName, toks); toks = r.list; if (!r.ok && !loaded) setTimeout(() => { void loadToks().then(() => { try { re(); } catch { /* page closed */ } }); }, 4000);
 }
 async function load() {
   const me = ctx.account();
