@@ -18,6 +18,19 @@ export function shell(): string {
 export function mount(): void {
   const f = document.getElementById('sc_f') as HTMLIFrameElement | null; if (!f) return;
   const key = JSON.stringify(cfg()); if (f.dataset.k === key) return;
-  f.dataset.k = key; loadedFor = key; f.srcdoc = doc();
+  f.dataset.k = key; loadedFor = key; f.dataset.ready = ''; f.onload = () => { f.dataset.ready = '1'; };
+  f.srcdoc = doc();
 }
 export function unmount(): void { loadedFor = ''; }
+
+/** Open the explorer page on a result: an address, a transaction hash, a ledger number or a token name. */
+let QID = 0;
+export function query(q: string): void {
+  const id = ++QID; let n = 0;
+  const t = setInterval(() => {
+    const f = document.getElementById('sc_f') as HTMLIFrameElement | null;
+    if (id !== QID) { clearInterval(t); return; }
+    if (f && f.dataset.ready === '1' && f.contentWindow) { clearInterval(t); try { f.contentWindow.postMessage({ scanQ: q }, '*'); } catch { /* frame gone */ } }
+    else if (++n > 80) clearInterval(t);
+  }, 250);
+}

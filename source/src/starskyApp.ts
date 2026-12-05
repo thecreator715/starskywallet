@@ -1320,12 +1320,11 @@ export function renderNetStrip() {
 (window as any).globalSearch = async (v: string) => {
   v = String(v || '').trim();
   if (!v) return;
-  if (/^[0-9A-Fa-f]{64}$/.test(v)) return showTxModal(v.toUpperCase());
+  if (/^[0-9A-Fa-f]{64}$/.test(v) || /^\d{1,10}$/.test(v)) { (window as any).goTab('scan'); Scan.query(v); return; }   // a transaction or ledger opens as a full explorer page
   let a = v;
   try { a = /^[LT]/.test(v) ? LumaAddr.normalize(v) : v; } catch {}
-  if (!/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(a)) return toast('Enter a 64-character transaction hash or a wallet address (L… / T… / r…)', true);
-  (window as any).goTab('holders');
-  setTimeout(() => (window as any).hd.view(a), 150);
+  if (!/^r[1-9A-HJ-NP-Za-km-z]{24,34}$/.test(a)) return toast('Enter a 64-character transaction hash, a ledger number or a wallet address (L… / T… / r…)', true);
+  (window as any).goTab('scan'); Scan.query(v);   // an account opens as a full page: balance, tokens, issued supply, recent activity
 };
 async function showTxModal(h: string) {
   modal(`<h2>Transaction</h2><div class="mut" id="gtx">loading…</div><div class="row" style="margin-top:1rem"><button class="grow" onclick="window.closeModal()">Close</button></div>`);
