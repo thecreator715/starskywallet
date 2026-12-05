@@ -1908,3 +1908,14 @@ aside .socl a:hover{opacity:1;transform:translateY(-1px);background:#ffffff14;bo
 /* Portfolio grid: text that was green or red is white (chart line and top edge keep the colour) */
 .pgc :is(b,.pgp,.pgp.up,.pgp.dn,.pgpx,.pgs b,.pgs b *,.pos,.neg,.up,.dn,.grn,.red,.g,.r,.good,.bad,.ok){color:#fff!important}
 .pgc .pgp{border-color:#ffffff55!important;background:#ffffff14!important}
+/* Top gainers / losers: the table wrapper fills the whole card on every screen */
+#mv_g>div:last-child,#mv_l>div:last-child{width:100%!important;min-width:0;flex:1 1 100%!important;overflow-x:visible!important}
+#mv_g .dxt,#mv_l .dxt{width:100%!important;min-width:100%!important;table-layout:fixed}
+@media(max-width:720px){
+#mv_g .dxt,#mv_l .dxt{font-size:.9rem}
+#mv_g .dxt td,#mv_l .dxt td,#mv_g .dxt th,#mv_l .dxt th{padding:.55rem .45rem!important}
+#mv_g .dxt tbody tr,#mv_l .dxt tbody tr{height:auto}
+#mv_g .dxt th:first-child,#mv_l .dxt th:first-child,#mv_g .dxt td:first-child,#mv_l .dxt td:first-child{width:34%}
+#mv_g .dxt th:nth-child(2),#mv_l .dxt th:nth-child(2),#mv_g .dxt td:nth-child(2),#mv_l .dxt td:nth-child(2){width:36%}
+#mv_g .dxt th:last-child,#mv_l .dxt th:last-child,#mv_g .dxt td:last-child,#mv_l .dxt td:last-child{width:30%}
+}
