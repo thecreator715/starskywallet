@@ -106,7 +106,9 @@ const pay = async (cur: string, value: string, memoType: string, memo: any) => {
   async create() {
     if (W.busy || !W.ok) return; const s = sel(); if (!s) return; W.busy = 'Setting up the escrow…'; W.err = ''; rewiz();
     try {
-      const a = me(); const pr = await post('prepare', { cur: s.cur, iss: a }); if (!pr.ok) throw new Error(pr.error || 'The escrow could not be prepared.');
+      const a = me();
+      try { const ai = await ctx.req('account_info', { account: a, ledger_index: 'validated' }); if (!(Number(ai.account_data.Flags || 0) & 0x00800000)) { W.busy = 'Enabling payouts on your token…'; rewiz(); const r0 = await ctx.submit({ TransactionType: 'AccountSet', Account: a, SetFlag: 8 }); if (!r0.ok) throw new Error('Could not enable rippling on your token account (needed so holders can be paid): ' + (r0.msg || '')); } } catch (e: any) { if (/rippling/.test(String(e?.message))) throw e; }   // payouts move between holders through the issuer, which needs DefaultRipple
+      const pr = await post('prepare', { cur: s.cur, iss: a }); if (!pr.ok) throw new Error(pr.error || 'The escrow could not be prepared.');
       W.busy = 'Locking the pool…'; rewiz();
       const hash = await pay(s.cur, String(num(W.pool)), 'luma-tokrw-create', { v: 1, t: s.cur, i: a, m: W.mode, p: W.per, a: num(W.rate), h: W.mode === 'fixed' ? num(W.minHold) : 0, nm: W.title || s.name + ' rewards' });
       W.busy = 'Registering the program…'; rewiz(); await retry('create', { hash });
