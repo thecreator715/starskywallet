@@ -8,6 +8,7 @@ import * as PM from './procmodal.ts';
 import { amtTx, esc, fmt, hexName, small } from './util.ts';
 import { ipfsAdd, mintFromImage } from './nft.ts';
 import * as CAM from './camera.ts';
+import * as LV from './live.ts';
 import { base } from './nodelink.ts';
 
 const MT = 'luma-social';
@@ -158,7 +159,7 @@ const ytId = (t: string): string => { const m = String(t || '').match(/https?:\/
 const ytCard = (id: string): string => `<div class="sc-yt" data-yt="${id}"><button class="sc-ytb" data-act="ytplay" data-v="${id}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"><span class="sc-ytp"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 5v14l11-7z" fill="#fff"/></svg></span><span class="sc-ytl">YouTube</span></button></div>`;
 const playing = (): boolean => !!document.querySelector('#sc .sc-yt iframe');
 let PICKING = 0;
-function paintSoft() { if (!playing() && S.view.k !== 'editprof' && !PP.isOpen() && !(PICKING && Date.now() - PICKING < 120000)) paint(); }
+function paintSoft() { if (S.view.k !== 'live' && !playing() && S.view.k !== 'editprof' && !PP.isOpen() && !(PICKING && Date.now() - PICKING < 120000)) paint(); }
 
 function rebuild() {
   const ix = blank(); EV.sort((x, y) => x.l - y.l || x.i - y.i);
@@ -264,7 +265,7 @@ async function verifyTips() {
 }
 
 // ---------- state ----------
-type View = { k: 'home' } | { k: 'explore' } | { k: 'notif' } | { k: 'bm' } | { k: 'dash' } | { k: 'profile'; a: string; tab?: string } | { k: 'thread'; id: string } | { k: 'tag'; tag: string } | { k: 'search'; q: string } | { k: 'market' } | { k: 'stats' } | { k: 'listing'; id: string } | { k: 'editprof' } | { k: 'top' } | { k: 'settings' } | { k: 'compare' };
+type View = { k: 'home' } | { k: 'explore' } | { k: 'notif' } | { k: 'bm' } | { k: 'dash' } | { k: 'profile'; a: string; tab?: string } | { k: 'thread'; id: string } | { k: 'tag'; tag: string } | { k: 'search'; q: string } | { k: 'market' } | { k: 'stats' } | { k: 'listing'; id: string } | { k: 'editprof' } | { k: 'top' } | { k: 'settings' } | { k: 'compare' } | { k: 'live' };
 const S: { view: View; tab: 'foryou' | 'following'; xtab: 'hot' | 'new' | 'tipped'; draft: string; media: string; poll: string[]; pollOn: boolean; quote: string; busy: boolean; step: string; loaded: boolean; hubErr: string; shown: number; q: string; err: string; lb: string; deep: boolean; pend: string; noCard: Set<string>; nft: { id: string; img: string; name: string } | null; rev: Set<string> } =
   { view: { k: 'home' }, tab: 'foryou', xtab: 'hot', draft: '', media: '', poll: ['', ''], pollOn: false, quote: '', busy: false, step: '', loaded: false, hubErr: '', shown: 25, q: '', err: '', lb: '', deep: false, pend: '', noCard: new Set(), nft: null, rev: new Set() };
 const hist: View[] = [];
@@ -793,6 +794,7 @@ function center(): string {
     return `<div class="sc-head">Explore</div><div class="sc-box" style="margin:10px 0"><input class="sc-in" id="sc-q2" placeholder="Search posts, #tags, $tokens, @people" value="${esc(S.q)}" style="margin:0"></div><div class="sc-tabs">${([['hot', 'Trending'], ['new', 'Latest'], ['tipped', 'Tipped']] as const).map(([x, l]) => `<button class="${S.xtab === x ? 'on' : ''}" data-act="xtab" data-v="${x}">${l}</button>`).join('')}</div>${feedList(list.slice(0, S.shown), list.length > S.shown, S.xtab === 'tipped' ? 'Posts that people tip show up here.' : undefined)}`;
   }
   if (v.k === 'notif') { const n = notifications(); return `<div class="sc-head">Notifications</div>${n.length ? n.map(x => `<div class="sc-nrow"><span class="sc-nic" style="color:${x.col}">${ic(x.ic, 18)}</span><div class="sc-body"><div>${x.html}</div><div class="sc-m">${ago(x.t)} ago</div></div></div>`).join('') : '<div class="sc-empty">Likes, replies, follows, mentions, reactions and tips show up here.</div>'}`; }
+  if (v.k === 'live') return `<div class="sc-head">Live<span class="sc-sub">watch, share and go live</span></div><div id="sc-live"></div>`;
   if (v.k === 'compare') return compareView();
   if (v.k === 'top') { if (!TOPC[TOPD]) void topLoad(); return topView(); }
   if (v.k === 'settings') return need0() ? settingsView() : '<div class="sc-empty">Open a LUMA wallet to see settings.</div>';
@@ -824,9 +826,9 @@ function paint() {
   const keep = document.activeElement as HTMLElement | null, kid = keep && keep.id, ss = (keep as any)?.selectionStart;
   const un = unread(), v = S.view, on = (x: string) => (v.k === x ? 'on' : ''); if (v.k === 'editprof') EDP = true;
   const nb = (id: string, icon: string, label: string, extra = '', cls = '') => `<button class="${cls}" data-act="nav" data-v="${id}" aria-label="${label}">${ic(icon, 21)}<span class="t">${label}</span>${extra}</button>`;
-  root.innerHTML = `<div class="sc-rail"><div class="sc-brand">${LOGO}<span>LUMA Social<small>on-chain, owned by you</small></span></div>${miniProfile()}<div class="sc-nav">${nb('home', 'home', 'Home', '', on('home'))}${nb('explore', 'search', 'Explore', '', on('explore') || on('search') || on('tag'))}${nb('notif', 'bell', 'Notifications', un ? `<span class="sc-badge">${un > 99 ? '99+' : un}</span>` : '', on('notif'))}${nb('top', 'zap', 'Top posts', '', on('top'))}${nb('bm', 'bm', 'Bookmarks', '', on('bm'))}${nb('settings', 'more', 'Settings', '', on('settings'))}${nb('market', 'shop', 'Marketplace', '', on('market') || on('listing'))}${nb('dash', 'chart', 'Creator', '', on('dash'))}${nb('me', 'user', 'Profile', '', v.k === 'profile' && v.a === me() ? 'on' : '')}${nb('compose', 'pen', 'Post', '', 'sc-big')}</div></div>
+  root.innerHTML = `<div class="sc-rail"><div class="sc-brand">${LOGO}<span>LUMA Social<small>on-chain, owned by you</small></span></div>${miniProfile()}<div class="sc-nav">${nb('home', 'home', 'Home', '', on('home'))}${nb('explore', 'search', 'Explore', '', on('explore') || on('search') || on('tag'))}${nb('notif', 'bell', 'Notifications', un ? `<span class="sc-badge">${un > 99 ? '99+' : un}</span>` : '', on('notif'))}${nb('live', 'zap', 'Live', '', on('live'))}${nb('top', 'zap', 'Top posts', '', on('top'))}${nb('bm', 'bm', 'Bookmarks', '', on('bm'))}${nb('settings', 'more', 'Settings', '', on('settings'))}${nb('market', 'shop', 'Marketplace', '', on('market') || on('listing'))}${nb('dash', 'chart', 'Creator', '', on('dash'))}${nb('me', 'user', 'Profile', '', v.k === 'profile' && v.a === me() ? 'on' : '')}${nb('compose', 'pen', 'Post', '', 'sc-big')}</div></div>
   <div class="sc-col">${POL.banner ? `<div class="sc-note">${esc(POL.banner)}</div>` : ''}${S.hubErr ? `<div class="sc-warn">${esc(S.hubErr)}</div>` : ''}${S.err ? `<div class="sc-warn">${esc(S.err)}</div>` : ''}${center()}</div>${sidebar()}`;
-  const ta = document.getElementById('sc-txt') as HTMLTextAreaElement | null; if (ta) grow(ta); void fillNft(); { const st = SET(); root.style.fontSize = st.fs + '%'; root.classList.toggle('sc-compact', st.compact); } vwObserve(); PP.restore();
+  const ta = document.getElementById('sc-txt') as HTMLTextAreaElement | null; if (ta) grow(ta); void fillNft(); { const st = SET(); root.style.fontSize = st.fs + '%'; root.classList.toggle('sc-compact', st.compact); } vwObserve(); PP.restore(); { const lv = document.getElementById('sc-live'); if (lv) LV.mount(lv, { me, name: (a: string) => nameOf(a), posts: () => Array.from(IX.posts.values()).filter(p => !p.del).map(p => ({ id: p.id, a: p.a, t: p.t, x: p.x })), announce: async (t: string) => { await postExternal(t, ''); ctx.toast('You are announced on the feed', false); }, thread: (id: string) => go({ k: 'thread', id }), toast: (m: string, b?: boolean) => ctx.toast(m, b) }); else LV.unmount(); }
   if (kid) { const el = document.getElementById(kid) as HTMLInputElement | null; if (el) { el.focus(); try { if (ss != null) el.setSelectionRange(ss, ss); } catch {} } }
 }
 const grow = (t: HTMLTextAreaElement) => { t.style.height = 'auto'; t.style.height = Math.min(360, Math.max(64, t.scrollHeight)) + 'px'; };
