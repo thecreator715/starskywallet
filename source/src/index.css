@@ -1577,8 +1577,8 @@ body.panelmode .fullpg{left:0}
 .nfst{position:absolute;top:.5rem;right:2.9rem;z-index:2;font-size:.62rem;font-weight:700;letter-spacing:.02em;padding:.14rem .45rem;border-radius:999px;background:rgba(10,8,24,.78);backdrop-filter:blur(4px);border:1px solid rgba(255,255,255,.18);color:#c9c4e8;pointer-events:none}
 .nfst.ok{color:#34f5a4;border-color:rgba(52,245,164,.55)}.nfst.rs{color:#7aa2ff;border-color:rgba(122,162,255,.5)}.nfst.no{color:#a7a3c2}
 /* full-page views are fixed to the area right of the menu: never wider than that area, scroll vertically inside it */
-.fullpg.pf,.fullpg.hub,.fullpg.ms,.fullpg.tcp{width:auto;max-width:none;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
-.fullpg.pf *,.fullpg.hub *,.fullpg.ms *,.fullpg.tcp *{box-sizing:border-box}
+.fullpg.pf,.fullpg.hub,.fullpg.ms,.fullpg.tcp,.fullpg.sb{width:auto;max-width:none;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.fullpg.pf *,.fullpg.hub *,.fullpg.ms *,.fullpg.tcp *,.fullpg.sb *{box-sizing:border-box}
 /* desktop mouse hover effects: lift, glow and highlight so the pages feel alive under the pointer */
 @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
   button,.btn,.sm,[role=button]{transition:transform .14s ease,box-shadow .14s ease,filter .14s ease,background .14s ease}
