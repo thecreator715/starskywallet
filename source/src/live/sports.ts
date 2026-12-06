@@ -7,7 +7,7 @@ import { base } from './nodelink.ts';
 import * as LK from './lkstyle.ts';
 
 type Mk = { home?: number; away?: number; over?: number; under?: number; line?: number; p?: { home: number; away: number } };
-type Team = { id: string; abbr: string; name: string; score: number | null; logo: string; rec: string; winner: boolean };
+type Team = { id: string; abbr: string; name: string; score: number | null; logo: string; rec: string; winner: boolean; color?: string };
 type Game = { id: string; league: string; start: number; state: 'pre' | 'in' | 'post' | 'void'; clock: string; period: number; detail: string; home: Team; away: Team; markets: { ml?: Mk; sp?: Mk; tot?: Mk }; title: string; weight: string; stale?: boolean };
 type Leg = { g: string; m: 'ml' | 'sp' | 'tot'; p: string; l: number | null; o: number; o0?: number; label?: string };
 type Bet = { id: string; t: number; asset: 'USD' | 'LUMA'; stake: number; odds: number; payoutIfWin: number; state: string; outcome: string; payout: number; pay: string; settledAt: number; reason: string; legs: Leg[]; res: string[]; payHash: string; refundHash: string };
@@ -18,7 +18,7 @@ const LG: Record<string, { n: string; sport: string; c: string; ico: string }> =
   nfl: { n: 'Football', sport: 'NFL', c: '#38bdf8', ico: '🏈' }, nba: { n: 'Basketball', sport: 'NBA', c: '#fb923c', ico: '🏀' },
   mlb: { n: 'Baseball', sport: 'MLB', c: '#f87171', ico: '⚾' }, nhl: { n: 'Hockey', sport: 'NHL', c: '#67e8f9', ico: '🏒' }, ufc: { n: 'UFC', sport: 'UFC', c: '#f43f5e', ico: '🥊' },
 };
-const S = { tab: 'board' as 'board' | 'bets' | 'dash' | 'how', lg: 'all', games: [] as Game[], cfg: null as Cfg | null, house: null as any, updated: 0, err: '', loaded: false, busy: false,
+const S = { flash: {} as Record<string, number>, carX: 0, raf: 0, carHover: false, tab: 'board' as 'board' | 'bets' | 'dash' | 'how', lg: 'all', games: [] as Game[], cfg: null as Cfg | null, house: null as any, updated: 0, err: '', loaded: false, busy: false,
   slip: [] as Leg[], mode: 'parlay' as 'single' | 'parlay', asset: 'USD' as 'USD' | 'LUMA', stake: '', stakes: {} as Record<string, string>, fmt: 'dec' as 'dec' | 'am' | 'imp', view: 'grid' as 'list' | 'grid', bets: [] as Bet[], stats: null as any, betsErr: '', placing: false, msg: '', bal: { USD: null, LUMA: null } as Record<string, number | null>, tx: null as any, game: '' as string, detail: null as any, detErr: '', dAsset: 'USD' as 'USD' | 'LUMA', filter: 'all' as 'all' | 'open' | 'won' | 'lost' | 'refund', q: '', tm: 0 as any, betTm: 0 as any, open: false };
 try { const j = JSON.parse(localStorage.getItem('sb.prefs2') || '{}'); if (j.fmt) S.fmt = j.fmt; if (j.asset) S.asset = j.asset; if (j.mode) S.mode = j.mode; if (j.view) S.view = j.view; } catch { /* */ }
 const pref = () => { try { localStorage.setItem('sb.prefs2', JSON.stringify({ fmt: S.fmt, asset: S.asset, mode: S.mode, view: S.view })); } catch { /* */ } };
@@ -49,7 +49,7 @@ const priceOf = (g: Game, m: string, p: string): number | undefined => { const m
 const parlay = (legs: Array<{ o: number }>) => Math.floor(legs.reduce((a, l) => a * l.o, 1) * 100) / 100;
 
 // ---------------- data ----------------
-async function loadLines() { try { const j = await call('lines'); S.games = j.games; S.cfg = j.cfg; S.house = j.house; S.updated = j.updated; S.err = j.error || ''; S.loaded = true; for (const l of S.slip) { const g = gameOf(l.g), o = g && priceOf(g, l.m, l.p); if (o) l.o = o; } } catch (e: any) { S.err = String(e.message || e); S.loaded = true; } }
+async function loadLines() { try { const j = await call('lines'); const prev: Record<string, number | null> = {}; if (S.loaded) for (const g of S.games) { prev[g.id + 'home'] = g.home.score; prev[g.id + 'away'] = g.away.score; } S.games = j.games; if (S.loaded) for (const g of S.games) for (const sd of ['home', 'away'] as const) { const k = g.id + sd, was = prev[k], now = g[sd].score; if (k in prev && now != null && was != null && now !== was) S.flash[k] = Date.now() + 4200; else if (k in prev && now != null && was == null && g.state === 'in') S.flash[k] = Date.now() + 4200; } S.cfg = j.cfg; S.house = j.house; S.updated = j.updated; S.err = j.error || ''; S.loaded = true; for (const l of S.slip) { const g = gameOf(l.g), o = g && priceOf(g, l.m, l.p); if (o) l.o = o; } } catch (e: any) { S.err = String(e.message || e); S.loaded = true; } }
 async function loadBets() { const a = ctx.account(); if (!a) { S.bets = []; S.stats = null; return; } try { const j = await call('bets?addr=' + encodeURIComponent(a)); S.bets = j.bets; S.stats = j.stats; S.betsErr = ''; } catch (e: any) { S.betsErr = String(e.message || e); } }
 function focusing() { const a = document.activeElement as HTMLElement | null; return !!(a && a.tagName === 'INPUT' && $('sb') && $('sb')!.contains(a)); }
 async function refresh(all = false) { if (S.busy) return; S.busy = true; try { await loadLines(); if (all || S.bal.USD == null) await loadBal(); if (all || S.tab === 'bets' || S.tab === 'dash' || S.bets.some(b => b.state === 'open')) await loadBets(); } finally { S.busy = false; } if (!focusing() && $('sb')) paint(); }
@@ -147,14 +147,17 @@ function slipPanel(): string {
 const logo = (t: Team, s = 44) => `<span class="sb-lg" style="width:${s}px;height:${s}px">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<b>${esc(t.abbr.slice(0, 3))}</b></span>`;
 const chip = (g: Game, m: string, p: string, top: string, sub: string) => { const o = priceOf(g, m, p), on = S.slip.some(l => key(l.g, l.m, l.p) === key(g.id, m, p)), dis = !o || g.state !== 'pre'; return `<button class="sb-o ${on ? 'on' : ''}" ${dis ? 'disabled' : ''} onclick="sb.pick('${esc(g.id)}','${m}','${p}')"><span class="a">${top}</span><span class="b">${dis ? '–' : odd(o)}</span></button>`; };
 const closedBox = (g: Game) => `<div class="sb-cl"><b>${g.state === 'in' ? 'Live now' : g.state === 'post' ? 'Final' : 'Not available'}</b><span>${g.state === 'in' ? esc(g.detail || '') + ' · ' : ''}${esc(g.away.abbr)} ${g.away.score ?? 0} – ${g.home.score ?? 0} ${esc(g.home.abbr)}</span><small>Betting closes when the game starts</small></div>`;
+const PAL = ['#ef4444', '#f59e0b', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6'];
+function tcol(t: Team): string { if (t.color) return t.color; let h = 0; const k = t.abbr + t.name; for (let i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) >>> 0; return PAL[h % PAL.length]; }
+function flashStyle(g: Game, t: Team, side: string): string { const f = S.flash[g.id + side]; if (!f) return ''; const left = f - Date.now(); if (left <= 0) return ''; return ` style="--tc:${tcol(t)};animation-delay:-${4200 - left}ms"`; }
 function card(g: Game): string {
   const L = LG[g.league] || LG.all, live = g.state === 'in', fin = g.state === 'post', ml = g.markets.ml, sp = g.markets.sp, tot = g.markets.tot, hp = ml && ml.p ? ml.p : null;
   const st = live ? `<span class="sb-live"><i></i>${esc(g.detail || 'LIVE')}</span>` : fin ? '<span class="sb-fin">Final</span>' : g.state === 'void' ? '<span class="sb-fin">Postponed</span>' : `<span class="sb-t">${when(g.start)}</span>`;
-  const row = (t: Team, side: 'home' | 'away') => `<div class="sb-tm">${logo(t)}<div class="sb-n"><b>${esc(t.name)}</b><span>${esc(t.rec || (side === 'home' ? 'Home' : 'Away'))}</span></div><div class="sb-sc ${fin && t.winner ? 'w' : ''}">${t.score == null ? (g.state === 'pre' ? '' : '–') : t.score}</div></div>`;
+  const row = (t: Team, side: 'home' | 'away') => `<div class="sb-tm">${logo(t)}<div class="sb-n"><b>${esc(t.name)}</b><span>${esc(t.rec || (side === 'home' ? 'Home' : 'Away'))}</span></div><div class="sb-sc ${fin && t.winner ? 'w' : ''} ${S.flash[g.id + side] > Date.now() ? 'fl' : ''}"${flashStyle(g, t, side)}>${t.score == null ? (g.state === 'pre' ? '' : '–') : t.score}</div></div>`;
   const mkt = (sd: 'away' | 'home') => `<div class="sb-r">${chip(g, 'ml', sd, ml ? (hp ? hp[sd] + '%' : 'Win') : 'Win', '')}${chip(g, 'sp', sd, sp ? ((sd === 'home' ? sp.line! : -sp.line!) > 0 ? '+' : '') + (sd === 'home' ? sp.line : -sp.line!) : '—', '')}${chip(g, 'tot', sd === 'away' ? 'over' : 'under', tot ? (sd === 'away' ? 'O ' : 'U ') + tot.line : '—', '')}</div>`;
   const gl = `<div class="sb-gl"><i style="background:linear-gradient(90deg,${L.c},var(--b),var(--c))"></i></div>`; const bar = hp ? `<div class="sb-bar"><i style="width:${hp.away}%;background:${L.c}"></i></div><div class="sb-pb"><span>${esc(g.away.abbr)} ${Math.round(hp.away)}%</span><span>${esc(g.home.abbr)} ${Math.round(hp.home)}%</span></div>` : '';
   const none = g.state === 'pre' && !ml && !sp && !tot ? `<div class="sb-none">No line yet. Lines appear closer to the start.</div>` : '';
-  return `<div class="sb-card" style="--lc:${L.c}"><div class="sb-ch"><span class="sb-tag">${L.ico} ${L.sport}${g.title ? ' · ' + esc(g.title) : ''}</span>${st}</div>${gl}<div class="sb-gr"><div class="sb-teams tap" onclick="sb.game('${esc(g.id)}')">${row(g.away, 'away')}${row(g.home, 'home')}${bar}</div>${g.state !== 'pre' ? closedBox(g) : `<div class="sb-mk"><div class="sb-mh"><span>Winner</span><span>Spread</span><span>Total</span></div>${mkt('away')}${mkt('home')}</div>`}</div>${none}${g.stale ? '<div class="sb-none">Last known line. Waiting for the next update.</div>' : ''}</div>`;
+  const fa = S.flash[g.id + 'away'] > Date.now(), fh = S.flash[g.id + 'home'] > Date.now(), fc = fa ? tcol(g.away) : fh ? tcol(g.home) : ''; return `<div class="sb-card${fc ? ' fl' : ''}" style="--lc:${L.c}${fc ? ';--tc:' + fc : ''}"><div class="sb-ch"><span class="sb-tag">${L.ico} ${L.sport}${g.title ? ' · ' + esc(g.title) : ''}</span>${st}</div>${gl}<div class="sb-gr"><div class="sb-teams tap" onclick="sb.game('${esc(g.id)}')">${row(g.away, 'away')}${row(g.home, 'home')}${bar}</div>${g.state !== 'pre' ? closedBox(g) : `<div class="sb-mk"><div class="sb-mh"><span>Winner</span><span>Spread</span><span>Total</span></div>${mkt('away')}${mkt('home')}</div>`}</div>${none}${g.stale ? '<div class="sb-none">Last known line. Waiting for the next update.</div>' : ''}</div>`;
 }
 function row(g: Game): string {
   const L = LG[g.league] || LG.all, live = g.state === 'in', fin = g.state === 'post', ml = g.markets.ml, sp = g.markets.sp, tot = g.markets.tot;
@@ -380,6 +383,9 @@ const CSS = `<style>
 .sb-lg:has(img) b{display:none}
 @media(max-width:920px){#sb.sb{padding:14px 14px 80px!important}}@media(max-width:640px){#sb.sb{padding-top:54px!important}.sb-top{margin-top:0!important}}
 .sb-cl{border-radius:14px;padding:12px 14px;background:#ffffff0a;border:1px dashed #ffffff26;display:flex;flex-direction:column;gap:3px;text-align:center}.sb-cl b{font-weight:800;color:#fb7185}.sb-cl span{font:800 1.05rem 'JetBrains Mono',monospace}.sb-lr .sb-cl{flex-direction:row;justify-content:space-between;align-items:center;text-align:left;gap:10px;flex-wrap:wrap}
+@keyframes sbfl{0%{text-shadow:0 0 0 transparent;transform:scale(1)}12%{text-shadow:0 0 18px var(--tc),0 0 36px var(--tc);transform:scale(1.28);color:#fff}70%{text-shadow:0 0 14px var(--tc);color:#fff}100%{text-shadow:0 0 0 transparent;transform:scale(1)}}@keyframes sbcf{0%{box-shadow:0 0 0 0 transparent}15%{box-shadow:0 0 0 2px var(--tc),0 0 42px 4px var(--tc)}100%{box-shadow:0 0 0 0 transparent}}
+.sb-sc.fl{animation:sbfl 4.2s ease-out both;transform-origin:right center}.sb-card.fl{animation:sbcf 4.2s ease-out both}
+.sb-car{scroll-behavior:auto!important;scroll-snap-type:none!important}
 .sb-calm *{animation:none!important}
 </style>`;
 function injectCss() { let st = document.getElementById('sb-css') as HTMLStyleElement | null; if (!st) { st = document.createElement('style'); st.id = 'sb-css'; document.head.appendChild(st); } const c = CSS.replace(/^<style>/, '').replace(/<\/style>$/, ''); if (st.textContent !== c) st.textContent = c; if (!document.getElementById('lk-css')) { const t = document.createElement('div'); t.innerHTML = LK.LK_CSS; const e = t.firstElementChild as HTMLElement; if (e) { e.id = 'lk-css'; document.head.appendChild(e); } } }
@@ -392,21 +398,24 @@ function paint() {
   if (S.game) body = detailPage();
   else if (S.tab === 'board') body = bank() + `<div class="sb-main"><div>${board()}</div>${mob ? '' : `<aside class="sb-slip" id="sb_slip">${slipPanel()}</aside>`}</div>`;
   else if (S.tab === 'bets') body = bank() + myBets(); else if (S.tab === 'dash') body = dash(); else body = how();
-  const a = document.activeElement as HTMLInputElement | null, id = a && a.id, ss = a && (a as any).selectionStart, sy = el.scrollTop; el.innerHTML = top + body;
+  const a = document.activeElement as HTMLInputElement | null, id = a && a.id, ss = a && (a as any).selectionStart, sy = el.scrollTop; const oc = el.querySelector('.sb-car') as HTMLElement | null; if (oc && S.carHover) S.carX = oc.scrollLeft; el.innerHTML = top + body;
   const showSlip = mob && S.open && !S.tx && (S.tab === 'board' || !!S.game);
   layer('sb_ov', showSlip ? `<div class="sb-bkd" onclick="sb.close()"></div><div class="sb-sheet"><div class="sb-grab" onclick="sb.close()"></div><div id="sb_slip">${slipPanel()}</div></div>` : null, 'sb-ovl');
   layer('sb_fab', mob && S.slip.length && !S.open && !S.tx && (S.tab === 'board' || !!S.game) ? `<button class="sb-fab2" onclick="sb.openSlip()"><span class="n">${S.slip.length}</span><span>Bet slip</span><b>${S.mode === 'parlay' && S.slip.length > 1 ? odd(parlay(S.slip)) + (S.fmt === 'dec' ? 'x' : '') : S.slip.length === 1 ? odd(S.slip[0].o) : ''}</b></button>` : null, 'sb-fabl');
   layer('sb_md', S.tx ? txModal() : null, 'sb-mdl');
   if (id) { const n = $(id) as HTMLInputElement | null; if (n && document.activeElement !== n) { n.focus(); try { n.setSelectionRange(ss, ss); } catch { /* */ } } }
-  el.scrollTop = sy;
+  el.scrollTop = sy; const cr = el.querySelector('.sb-car') as HTMLElement | null; if (cr) { cr.scrollLeft = S.carX; cr.onmouseenter = () => { S.carHover = true; }; cr.onmouseleave = () => { S.carX = cr.scrollLeft; S.carHover = false; }; cr.ontouchstart = () => { S.carHover = true; }; cr.ontouchend = () => { setTimeout(() => { S.carX = cr.scrollLeft; S.carHover = false; }, 2500); }; }
 }
 export function shell() { return `${LK.LK_CSS}<div id="sb" class="sb lk lk-violet fullpg"><div class="card c12"><div class="k">Sportsbook</div><div class="muted" style="margin-top:.4rem">Loading the board…</div></div></div>`; }
 let rz: any = 0; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if ($('sb')) paint(); }, 150); });
 export function mount() {
   unmount(); paint(); void refresh(true);
+  if (S.raf) cancelAnimationFrame(S.raf); let last = 0, hold = 0;
+  const step = (t: number) => { S.raf = requestAnimationFrame(step); const c = document.querySelector('#sb .sb-car') as HTMLElement | null; if (!c) return; const dt = Math.min(64, t - last); last = t; if (S.carHover || document.hidden || c.scrollWidth <= c.clientWidth + 4) return; if (hold > 0) { hold -= dt; return; } S.carX += dt * 0.022; if (S.carX >= c.scrollWidth - c.clientWidth - 1) { S.carX = 0; hold = 2500; } c.scrollLeft = S.carX; };
+  S.raf = requestAnimationFrame(step);
   S.tm = setInterval(() => { if (!$('sb')) { unmount(); return; } if (!document.hidden) void refresh(false); }, 12000);
 }
-export function unmount() { if (S.tm) clearInterval(S.tm); S.tm = 0; for (const i of ['sb_ov', 'sb_fab', 'sb_md']) document.getElementById(i)?.remove(); }
+export function unmount() { if (S.raf) cancelAnimationFrame(S.raf); S.raf = 0; if (S.tm) clearInterval(S.tm); S.tm = 0; for (const i of ['sb_ov', 'sb_fab', 'sb_md']) document.getElementById(i)?.remove(); }
 (window as any).sb = {
   tab: (t: any) => { S.tab = t; paint(); if (t !== 'board') void loadBets().then(paint); }, lg: (k: string) => { S.lg = k; paint(); }, q: (v: string) => { S.q = v; paint(); }, fmt: (f: any) => { S.fmt = f; pref(); paint(); },
   pick: (g: string, m: string, p: string) => toggle(g, m, p), mode: (m: any) => { S.mode = m; if (m === 'parlay') { const seen = new Set<string>(); S.slip = S.slip.filter(l => (seen.has(l.g) ? false : (seen.add(l.g), true))); } pref(); paint(); },
