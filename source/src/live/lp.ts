@@ -146,6 +146,7 @@ export async function deposit(btn: HTMLButtonElement) {
       ctx.closeModal();
       ctx.toast('✓ Liquidity deposited');
       clearCache();
+      ctx.afterLiquidity();
       ctx.rerender();
     } else say('Rejected: ' + r.msg);
   } catch (e: any) {
@@ -213,6 +214,7 @@ export async function withdraw(btn: HTMLButtonElement) {
       ctx.closeModal();
       ctx.toast('✓ Liquidity withdrawn');
       clearCache();
+      ctx.afterLiquidity();
       ctx.rerender();
     } else say('Rejected: ' + r.msg);
   } catch (e: any) {

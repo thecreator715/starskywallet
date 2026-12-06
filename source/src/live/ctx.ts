@@ -11,6 +11,7 @@ export interface Ctx {
   submit: (tx: any) => Promise<{ ok: boolean; msg?: string; hash?: string }>;
   toast: (m: string, bad?: boolean) => void;
   rerender: () => void;
+  afterLiquidity: () => void; // call after a pool deposit/withdrawal so balances, LP tokens and pool sizes are re-read
   wallets: () => Array<{ label: string; address: string; seed: string; type: 'luma' | 'xrpl' }>; // classic addresses
   nodeUrl: () => string;
   submitAs: (seed: string, tx: any) => Promise<{ ok: boolean; msg?: string; hash?: string }>;
@@ -40,6 +41,7 @@ export const ctx: Ctx = {
   submit: nope as any,
   toast: () => {},
   rerender: () => {},
+  afterLiquidity: () => {},
   wallets: () => [],
   nodeUrl: () => '',
   submitAs: nope as any,

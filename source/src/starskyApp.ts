@@ -1165,6 +1165,18 @@ export async function discoverPools() {
   } catch {}
 }
 
+// Re-read everything a liquidity change touches: balances and LP-token lines, the pool list and the Pool dashboard.
+let liqBusy = false;
+export async function refreshLiquidity() {
+  if (liqBusy || !VAULT || st.status !== 'online') return;
+  liqBusy = true;
+  try { await refreshAccount(true); } catch {}
+  try { await discoverPools(); } catch {}
+  try { (window as any).lpd?.reload?.(); } catch {}
+  liqBusy = false;
+}
+setInterval(() => { if (st.tab === 'pools' || st.tab === 'pooldash') void refreshLiquidity(); }, 30000);
+
 // DOM Rendering
 const ICON: Record<string, string> = {
   margin: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
@@ -2643,6 +2655,7 @@ export function initWindowBindings() {
     },
     toast: (m: string, bad?: boolean) => toast(m, !!bad),
     rerender: () => renderApp(),
+    afterLiquidity: () => { void refreshLiquidity(); for (const ms of [3500, 9000, 20000]) setTimeout(() => { void refreshLiquidity(); }, ms); },   // the ledger needs a few seconds to validate, so read again a few times
     wallets: () => (VAULT?.data.accounts || []).map(x => ({ label: x.label, address: x.address, seed: x.seed, type: x.type })),
     nodeUrl: () => getNet().url,
     submitAs: async (seed: string, tx: any) => {

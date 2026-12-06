@@ -60,12 +60,15 @@ const TV = 'luma.pool.tvl', CF = 'luma.pool.cfg';
 const tvlMem = (): Record<string, { v: number; t: number }> => { try { return JSON.parse(localStorage.getItem(TV) || '{}') || {}; } catch { return {}; } };
 const cfgLoad = (): Cfg => { try { const o = JSON.parse(localStorage.getItem(CF) || '{}'); return { driftPct: Number(o.driftPct) > 0 ? Number(o.driftPct) : DEF.driftPct, tvlDropPct: Number(o.tvlDropPct) > 0 ? Number(o.tvlDropPct) : DEF.tvlDropPct }; } catch { return { ...DEF }; } };
 async function load() {
-  const me = ctx.account(); if (!me || ST.busy) return;
+  const me = ctx.account(); if (!me) return;
+  if (ST.busy) { ST.again = true; return; }   // a read is already running: read once more right after it, so a fresh deposit is never missed
   if (ST.acct !== me) { ST.acct = me; ST.pos = []; }
   ST.busy = true; ST.err = ''; ST.cfg = cfgLoad(); paint();
   try {
     await PFm.hist.load(false);
-    const ln: any = await ctx.req('account_lines', { account: me, limit: 400 });
+    let all: any[] = [], mk: any, pg = 0;
+    do { let r: any; for (let t = 0; t < 3; t++) { try { r = await ctx.req('account_lines', { account: me, limit: 400, ...(mk ? { marker: mk } : {}) }); break; } catch (e) { if (t === 2) throw e; await new Promise(z => setTimeout(z, 800 * (t + 1))); } } all = all.concat(r.lines || []); mk = r.marker; pg++; } while (mk && pg < 25);
+    const ln: any = { lines: all };
     const lps = (ln.lines || []).filter((l: any) => /^03[0-9A-F]{38}$/i.test(l.currency) && Number(l.balance) > 0);
     const out: Pos[] = [];
     for (const l of lps) {
@@ -80,6 +83,7 @@ async function load() {
     ST.loadedAt = Date.now();
   } catch (e: any) { ST.err = String(e?.message || e); }
   ST.busy = false; paint();
+  if (ST.again) { ST.again = false; void load(); }
 }
 const cls = (n: number | null) => (n == null ? 'mut' : n >= 0 ? 'up' : 'dn');
 const sg = (n: number | null, d = 4) => (n == null ? '–' : (n >= 0 ? '+' : '') + fmt(n, d));
