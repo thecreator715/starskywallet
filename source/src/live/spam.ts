@@ -23,5 +23,6 @@ export function scorePayment(p: PayFacts): Verdict {
   return { score: s, spam: s >= 5, reasons: r };
 }
 const KEY = (addr: string) => 'starsky.spamhide.' + addr;
-export const hidden = (addr: string): Set<string> => { try { return new Set(JSON.parse(localStorage.getItem(KEY(addr)) || '[]')); } catch { return new Set(); } };
-export const hide = (addr: string, key: string, on = true) => { const h = hidden(addr); on ? h.add(key) : h.delete(key); try { localStorage.setItem(KEY(addr), JSON.stringify([...h])); } catch {} };
+const one = (a: string): string[] => { try { return JSON.parse(localStorage.getItem(KEY(a)) || '[]') || []; } catch { return []; } };
+export const hidden = (addr: string): Set<string> => new Set([...one(addr), ...one('*')]);   // '*' = removed on this device for every wallet
+export const hide = (addr: string, key: string, on = true) => { const h = new Set(one(addr)); on ? h.add(key) : h.delete(key); try { localStorage.setItem(KEY(addr), JSON.stringify([...h])); } catch {} };

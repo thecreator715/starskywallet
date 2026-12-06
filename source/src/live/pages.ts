@@ -574,13 +574,29 @@ async function volPaint(t: any, tile: any) {
     keep.vol = h; mvSave(); const el = $('hero_vol'); if (el) el.innerHTML = h;
   } catch {} finally { volBusy = false; }
 }
+// Pool-share (LP) tokens whose pool the page did not recognise show up as a string of hex. Ask the ledger which pool they belong to and name them.
+const LPN = new Map<string, string>(), LPQ = new Set<string>();
+const LPRE = /^03[0-9A-F]{38}$/i;
+function lpResolve(keys: { key: string; c: string; i: string }[]) {
+  for (const k of keys) {
+    if (LPN.has(k.key) || LPQ.has(k.key) || !LPRE.test(k.c)) continue; LPQ.add(k.key);
+    void (async () => {
+      const nm1 = (x: any) => (typeof x === 'string' ? ctx.native() : hexName(x.currency));
+      try { const r: any = await ctx.req('amm_info', { amm_account: k.i, ledger_index: 'validated' }); const a = r.amm; LPN.set(k.key, a ? `LP: ${nm1(a.amount)} / ${nm1(a.amount2)}` : 'LP token (pool not found)'); }
+      catch { LPN.set(k.key, 'LP token (pool closed)'); }
+      if ($('pa')) renderAssets();
+    })();
+  }
+}
 function renderAssets() {
   const D = PA.data;
   if (!D || !$('pa')) return;
   const t: { rows: M.TokenRow[]; now: M.Snap } = D.t;
   const reg: Map<string, TK.TokenMeta> = D.reg;
   const nat = ctx.native();
-  const rows = t.rows.filter(r => isNative(r.a) || (!M.lpPoolOf({ c: r.a.c, i: r.a.i }) && !M.isOldUsd(r.a))).map(r => {
+  lpResolve(t.rows.filter(r => !isNative(r.a)).map(r => ({ key: r.key, c: r.a.c, i: r.a.i })));
+  const rows = t.rows.filter(r => isNative(r.a) || (!M.lpPoolOf({ c: r.a.c, i: r.a.i }) && !M.isOldUsd(r.a))).map(r0 => {
+    const r = LPN.has(r0.key) ? { ...r0, name: LPN.get(r0.key)! } : r0;
     const l = isNative(r.a) ? null : lineOf(r.a);
     const bal = isNative(r.a) ? (MK.bal ? MK.bal.native : 0) : l ? Number(l.balance) : 0;
     return { r, l, bal, cat: catOf(r, reg) };
@@ -684,7 +700,7 @@ function renderAssets() {
       const val = r.nativePx != null ? bal * r.nativePx : null;
       const act = isNative(r.a)
         ? '<button class="sm pri acc" onclick="window.goTab(\'send\')">Send</button>'
-        : `${l ? '<span class="tag ok" title="Trust line is set">trusted</span>' : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this);setTimeout(window.pa.reload,2500)">Trust</button>`} <button class="sm" onclick="window.pa.trade('${esc(r.key)}')">Trade</button>${others ? ` <button class="sm" onclick="window.tk.openPool('${esc(r.key)}')">Pool</button>` : ''}`;
+        : `${l ? '<span class="tag ok" title="Trust line is set">trusted</span>' : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this);setTimeout(window.pa.reload,2500)">Trust</button>`} <button class="sm" onclick="window.pa.trade('${esc(r.key)}')">Trade</button>${others ? ` <button class="sm" onclick="window.tk.openPool('${esc(r.key)}')">Pool</button>` : ''}${!l && !(bal > 0) && !isNative(r.a) ? ` <button class="sm" title="Remove from my list" onclick="window.pa.removeTok('${esc(r.key)}')">✕</button>` : ''}`;
       const sub = isNative(r.a) ? 'native coin' : meta ? `by ${esc(short(ctx.show(meta.creator), 6, 4))}${meta.ms ? ' · ' + ago(Date.now() - meta.ms) : ''}` : esc(short(ctx.show(r.issuer), 8, 5));
       return `${head}<tr ondblclick="window.pa.open('trade','${esc(r.key)}')" title="Double-click to open"><td><div class="coin">${star('t:' + r.key)}${coinIcon(r.key, r.name)}<div><b>${esc(r.name)}</b>${meta && (meta as any).st ? '<span class="tag" style="margin-left:.4rem;background:#34d39930;color:#34d399" title="A stablecoin backed by a vault">STABLE</span>' : ''}${meta && (meta as any).ix ? '<span class="tag" style="margin-left:.4rem;background:#2f7bff30;color:#7fb0ff" title="Backed by a basket of ' + (meta as any).ix.c.length + ' assets">INDEX</span>' : ''}${spamTag(spRow(r.key), r.key)}${CAT.labelOf(r.name) ? `<span class="tag" style="margin-left:.4rem">${esc(CAT.labelOf(r.name))}</span>` : ''}<div class="mut mono" style="font-size:.7rem">${sub}</div>${others && meta && (meta.desc || meta.site) ? `<div class="mut" style="font-size:.72rem;max-width:18rem;white-space:normal">${esc(meta.desc)} ${meta.site ? `<a href="${esc(meta.site)}" target="_blank" rel="noopener noreferrer">site</a>` : ''}</div>` : ''}</div></div></td><td class="r">${r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + esc(nat) : '<span class="mut">no pool</span>'}</td><td class="r">${pctHtml(r.chg['24h'])}${r.partial['24h'] ? '<small class="mut" title="Since listing">*</small>' : ''}</td><td class="r">${l || isNative(r.a) ? fmt(bal) : '<span class="mut">–</span>'}</td><td class="r">${val != null && (l || isNative(r.a)) ? (px != null ? usd(val * px) : fmt(val) + ' ' + esc(nat)) : '<span class="mut">–</span>'}</td><td class="r">${r.supply != null ? fmt(r.supply) : '–'}</td><td class="r">${r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative) + ' ' + esc(nat) : '–'}</td><td class="r">${r.tvlUsd != null ? usd(r.tvlUsd) : r.tvlNative ? fmt(r.tvlNative) : '–'}<div class="mut" style="font-size:.7rem">${r.pools} pool${r.pools === 1 ? '' : 's'}</div></td><td class="r" style="white-space:nowrap">${act}</td></tr>`;
     })
@@ -698,7 +714,7 @@ function renderAssets() {
       const hasUsd = r.usdPx != null;
       const act = isNative(r.a)
         ? '<button class="sm pri acc" onclick="window.goTab(\'send\')">Send</button>'
-        : `${l ? '<span class="tag ok" title="Trust line is set">trusted</span>' : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this);setTimeout(window.pa.reload,2500)">Trust</button>`} <button class="sm" onclick="window.pa.trade('${esc(r.key)}')">Trade</button>`;
+        : `${l ? '<span class="tag ok" title="Trust line is set">trusted</span>' : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this);setTimeout(window.pa.reload,2500)">Trust</button>`} <button class="sm" onclick="window.pa.trade('${esc(r.key)}')">Trade</button>${!l && !(bal > 0) && !isNative(r.a) ? ` <button class="sm" title="Remove from my list" onclick="window.pa.removeTok('${esc(r.key)}')">✕</button>` : ''}`;
       const st = (k: string, v: string) => `<div class="pgs"><span>${k}</span><b>${v}</b></div>`;
       return `<div class="pgc ${bal > 0 ? 'held' : ''} ${up ? 'up' : 'dn'}" data-k="${esc(r.key)}" data-up="${up ? 1 : 0}" ondblclick="window.pa.open('trade','${esc(r.key)}')">
         <div class="pgh"><div class="coin">${star('t:' + r.key)}${coinIcon(r.key, r.name)}<div><b>${esc(r.name)}</b>${meta && (meta as any).st ? '<span class="tag" style="margin-left:.4rem;background:#34d39930;color:#34d399">STABLE</span>' : ''}<div class="mut mono" style="font-size:.7rem">${sub}</div></div></div><span class="pgp ${up ? 'up' : 'dn'}">${ch == null ? '–' : (ch >= 0 ? '▲ ' : '▼ ') + Math.abs(ch).toFixed(2) + '%'}</span></div>
@@ -741,6 +757,7 @@ export const paApi = {
     } catch {}
     renderAssets();
   },
+  removeTok(k: string) { SP.hide('*', k, true); ctx.toast('Removed from your list. Tap "Showing hidden" to bring it back.'); renderAssets(); },
   hideTok(k: string) { SP.hide(ctx.account() || '', k, !SP.hidden(ctx.account() || '').has(k)); renderAssets(); },
   page(n: number) { PA.page = Math.max(0, n); renderAssets(); },
   psize(v: string) { PA.size = Number(v) || 25; PA.page = 0; renderAssets(); },
