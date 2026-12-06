@@ -4,6 +4,7 @@
 import { ctx } from './ctx.ts';
 import { esc } from './util.ts';
 import { base } from './nodelink.ts';
+import * as LK from './lkstyle.ts';
 
 type Mk = { home?: number; away?: number; over?: number; under?: number; line?: number; p?: { home: number; away: number } };
 type Team = { id: string; abbr: string; name: string; score: number | null; logo: string; rec: string; winner: boolean };
@@ -154,8 +155,14 @@ function dash(): string {
   <div class="sb-kg">${kp('Total staked', amt(a.staked, as), a.n + ' settled bets')}${kp('Total returned', amt(a.back, as), 'winnings plus pushes')}${kp('Open bets', String(a.open), amt(a.atRisk, as) + ' at risk', 'b')}${kp('Could win', amt(a.toWin, as), 'if every open bet lands', 'g')}${kp('Biggest win', amt(a.bestWin, as), 'single best payout profit')}${kp('Average odds', a.n ? a.avgOdds.toFixed(2) + 'x' : '–', 'across settled bets')}${kp('Average stake', amt(a.avgStake, as), 'all bets')}${kp('Streak', st.streak.cur ? st.streak.cur + (st.streak.type === 'won' ? ' W' : ' L') : '–', 'best win run ' + (st.streak.best || 0))}${kp('Peak profit', amt(peak, as), 'highest point reached')}${kp('Max drawdown', amt(dd, as), 'biggest fall from a peak', dd > 0 ? 'r' : '')}${kp('Volume', amt(a.volume, as), 'staked incl. open')}${kp('Lowest point', money(tr, as), 'worst running total')}</div>
   <div class="sb-pan"><div class="sb-pt">Profit over time</div>${area(best, pnlC)}</div>
   <div class="sb-two"><div class="sb-pan"><div class="sb-pt">By sport</div>${hbars(st.byLeague, as)}</div><div class="sb-pan"><div class="sb-pt">By bet type</div>${hbars(st.byMarket, as)}<div class="sb-pt" style="margin-top:14px">Singles vs parlays</div><div class="sb-sv"><div><b>Singles</b><span>${sd(sz.single)}</span></div><div><b>Parlays</b><span>${sd(sz.parlay)}</span></div></div></div></div>
-  ${S.house && S.house.assets ? `<div class="sb-pan"><div class="sb-pt">The book</div><div class="sb-sv"><div><b>Bets taken</b><span>${S.house.bets}</span></div><div><b>Open now</b><span>${S.house.open}</span></div>${Object.keys(S.house.assets).map(k => `<div><b>${k} volume</b><span>${amt(S.house.assets[k].volume, k)}</span></div>`).join('')}</div></div>` : ''}
+  ${bank()}${S.house && S.house.assets ? `<div class="sb-pan"><div class="sb-pt">The book</div><div class="sb-sv"><div><b>Bets taken</b><span>${S.house.bets}</span></div><div><b>Open now</b><span>${S.house.open}</span></div>${Object.keys(S.house.assets).map(k => `<div><b>${k} volume</b><span>${amt(S.house.assets[k].volume, k)}</span></div>`).join('')}</div></div>` : ''}
   <div class="sb-pan"><div class="sb-pt">Latest settled</div>${S.bets.filter(b => b.outcome && b.asset === as).slice(0, 8).map(b => `<div class="sb-row"><span class="sb-pill ${b.outcome === 'won' ? 'gr' : b.outcome === 'lost' ? 'rd' : 'am'}">${b.outcome === 'won' ? 'Won' : b.outcome === 'lost' ? 'Lost' : 'Push'}</span><span class="sb-rl">${esc(b.legs.map(l => l.label).join(' + '))}</span><b class="${b.outcome === 'won' ? 'g' : b.outcome === 'lost' ? 'r' : 'a'}">${money(b.payout - b.stake, as)}</b></div>`).join('') || '<div class="sb-empty" style="padding:14px 0">Nothing settled yet.</div>'}</div>`;
+}
+function bank(): string {
+  const c = S.cfg, h = S.house, b = h && h.bankroll; if (!c || !c.wallet) return '';
+  const l = (k: string) => (h && h.assets && h.assets[k] ? h.assets[k].liability || 0 : 0);
+  const card = (k: 'USD' | 'LUMA') => `<div><span>${k} bankroll</span><b>${b ? amt(b[k] || 0, k) : '–'}</b><small>${l(k) ? amt(l(k), k) + ' owed on open bets' : 'no open liability'}</small></div>`;
+  return `<div class="sb-pan"><div class="sb-pt">SPORTS BOOK WALLET · live balance</div><div class="sb-bk">${card('USD')}${card('LUMA')}<div><span>Wallet</span><code>${esc(c.wallet)}</code><small>Public on the ledger: every bet, payout and refund</small></div></div></div>`;
 }
 function how(): string {
   const c = S.cfg; return `<div class="sb-how"><h3>How the book works</h3><ol><li><b>Pick.</b> Tap prices on the board. Singles are one bet each; a parlay combines picks from different games and pays the product of the prices if every pick wins.</li><li><b>Pay on-chain.</b> Your stake is a normal payment of USD or LUMA to the SPORTS BOOK WALLET${c && c.wallet ? ` <code>${esc(c.wallet)}</code>` : ''}. Your picks travel in the memo, so the bet is public and permanent.</li><li><b>Checked automatically.</b> The book re-prices your picks. If a price or line moved, betting has closed, or it can't cover the payout, your stake is sent straight back with the reason.</li><li><b>Settled from final scores.</b> Winners are paid from the same wallet automatically. A pushed or postponed pick counts as 1.00 inside a parlay; a single push returns your stake.</li></ol><h3>Rules</h3><ul><li>USD and LUMA only. No same-game parlays.${c ? ` Up to ${c.maxLegs} legs. Betting closes ${c.cutoffMin} min before the start. Price tolerance ${c.tolPct}%.` : ''}</li>${c ? Object.keys(c.assets).map(k => `<li>${k}: bets ${amt(c.assets[k].min, k)} to ${amt(c.assets[k].max, k)}; one bet can win at most ${amt(c.assets[k].maxPayout, k)}.</li>`).join('') : ''}<li>Spread and total pushes return the stake. Moneyline for tied games (no overtime) pushes.</li><li>Lines come from public consensus odds plus the house margin${c ? ` (${(c.margin * 100).toFixed(1)}%)` : ''}.</li></ul><h3>Be aware</h3><ul><li>This book is run by the network operator's wallet, which pays winners from its own bankroll. It is transparent but not trustless.</li><li>Gambling carries risk. Only bet what you can afford to lose. Check that betting is allowed where you live.</li></ul>${c && c.note ? `<p class="sb-fine">${esc(c.note)}</p>` : ''}</div>`;
@@ -163,7 +170,7 @@ function how(): string {
 
 // ---------------- shell ----------------
 const CSS = `<style>
-.sb{--bg:#0a0d16;--l:#ffffff17;--m:#8b929e;--a:#8b5cf6;--b:#22d3ee;color:#f4f7fb;font-family:Sora,system-ui,sans-serif;position:relative}
+.sb{position:relative;padding:14px;border-radius:24px}
 .sb *{box-sizing:border-box}.sb button{font-family:inherit;cursor:pointer}.sb b{font-weight:700}.sb small{color:var(--m);font-size:.74rem;font-weight:400}
 .sb-top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;padding:18px 20px;border-radius:20px;background:radial-gradient(700px 240px at 90% -40%,#8b5cf655,transparent 70%),radial-gradient(520px 220px at -5% 130%,#22d3ee33,transparent 70%),linear-gradient(180deg,#121729,#0c1020);border:1px solid var(--l);margin-bottom:14px}
 .sb-top h2{margin:0;font-size:1.55rem;background:linear-gradient(90deg,#fff,#c4b5fd 55%,#67e8f9);-webkit-background-clip:text;background-clip:text;color:transparent}.sb-top .st{flex:1;min-width:220px}.sb-st2{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;padding:4px 11px;border-radius:99px;border:1px solid var(--l);background:#ffffff0a}.sb-st2 i{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 10px #34d399}.sb-st2.off i{background:#f59e0b;box-shadow:0 0 10px #f59e0b}
@@ -195,19 +202,32 @@ const CSS = `<style>
 .sb-hb{display:grid;grid-template-columns:110px 1fr 88px;gap:10px;align-items:center;margin:9px 0;font-size:.86rem}.sb-hb .l small{display:block}.sb-hb .t{height:10px;border-radius:6px;background:#ffffff10;overflow:hidden}.sb-hb i{display:block;height:100%;border-radius:6px}.sb-hb i.up{background:linear-gradient(90deg,#10b981,#34d399)}.sb-hb i.dn{background:linear-gradient(90deg,#ef4444,#f87171)}.sb-hb b{text-align:right;font:700 .84rem 'JetBrains Mono',monospace}
 .sb-sv{display:grid;gap:8px}.sb-sv div{display:flex;justify-content:space-between;padding:9px 12px;border-radius:12px;background:#ffffff08;font-size:.86rem}.sb-sv span{color:#cbd5e1}.sb-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--l);font-size:.86rem}.sb-rl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-row b{font:700 .84rem 'JetBrains Mono',monospace}
 .sb-how{max-width:760px;line-height:1.6}.sb-how h3{margin:18px 0 6px}.sb-how li{margin:6px 0;color:#d6dbe6}.sb-how code{font-size:.78rem;word-break:break-all;color:#a78bfa}
+
+.sb :is(.sb-top,.sb-hero){background:linear-gradient(120deg,#ffffff14,color-mix(in srgb,var(--a) 24%,transparent) 45%,color-mix(in srgb,var(--b) 26%,transparent) 75%,color-mix(in srgb,var(--c) 16%,transparent))!important;border:1px solid #ffffff22!important;box-shadow:0 18px 50px #0006,inset 0 1px #ffffff1c;backdrop-filter:blur(18px) saturate(140%)}
+.sb :is(.sb-card,.sb-pan,.sb-k,.sb-tk,.sb-slip,.sb-leg,.sb-sum){background:linear-gradient(150deg,#ffffff12,#ffffff05 45%,color-mix(in srgb,var(--b) 9%,transparent))!important;border:1px solid #ffffff17!important;box-shadow:0 18px 50px #0005,inset 0 1px #ffffff14;backdrop-filter:blur(18px) saturate(140%)}
+.sb :is(.sb-card,.sb-pan,.sb-k,.sb-tk)::before{content:'';position:absolute;left:12px;right:12px;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--a),var(--c),transparent);opacity:.75;pointer-events:none}
+.sb :is(.sb-k,.sb-tk,.sb-pan){position:relative}
+.sb :is(.sb-card,.sb-tk):hover{border-color:color-mix(in srgb,var(--a) 60%,transparent)!important}
+.sb .kick{font:600 11px 'JetBrains Mono',monospace;letter-spacing:.2em;color:var(--a);text-transform:uppercase}
+.sb-top h2::after{content:'';display:block;height:2px;margin-top:5px;border-radius:2px;background:linear-gradient(90deg,var(--c),var(--b),transparent)}
+.sb-tabs button.on,.sb-seg button.on,.sb-lgb.on{background:linear-gradient(135deg,var(--a),var(--b) 70%)!important;color:#fff!important;box-shadow:0 6px 22px color-mix(in srgb,var(--a) 35%,transparent),inset 0 1px #ffffff44}
+.sb-go,.sb-o.on,.sb-fab,.sb-cnt{background:linear-gradient(135deg,var(--a),var(--b))!important;box-shadow:0 6px 20px color-mix(in srgb,var(--a) 35%,transparent)}.sb-go[disabled]{background:#ffffff14!important;box-shadow:none}
+.sb-in{background:linear-gradient(135deg,#ffffff0d,#ffffff05)!important;border:1px solid #ffffff1c!important}
+.sb-hb i.up{background:linear-gradient(90deg,var(--b),var(--c))}.sb-pb,.sb-bar{opacity:.95}
+.sb-bk{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}.sb-bk>div{border-radius:16px;padding:13px 14px}.sb-bk span{display:block;font-size:.72rem;color:var(--m)}.sb-bk b{display:block;font:700 1.35rem 'JetBrains Mono',monospace;margin:3px 0}.sb-bk code{font-size:.7rem;word-break:break-all;color:var(--c)}
 .sb-calm *{animation:none!important}
 </style>`;
 function paint() {
   const el = $('sb'); if (!el) return; const c = S.cfg, open = !!(c && c.open);
   const tabs = (['board', 'bets', 'dash', 'how'] as const).map(k => `<button class="${S.tab === k ? 'on' : ''}" onclick="sb.tab('${k}')">${{ board: 'Board', bets: 'My bets' + (S.bets.filter(b => b.state === 'open').length ? ' · ' + S.bets.filter(b => b.state === 'open').length : ''), dash: 'Dashboard', how: 'How it works' }[k]}</button>`).join('');
-  const top = `<div class="sb-top"><div class="st"><h2>Sportsbook</h2><small>Football · Basketball · Baseball · Hockey · UFC · parlays. Paid in USD or LUMA only.</small></div><span class="sb-st2 ${open ? '' : 'off'}"><i></i>${!S.loaded ? 'Connecting' : open ? 'Book open' : c && c.wallet ? 'Book closed' : 'Not live yet'}</span><div class="sb-tabs">${tabs}</div></div>`;
+  const top = `<div class="sb-top"><div class="st"><div class="kick">LUMA mainnet</div><h2>Sportsbook</h2><small>Football · Basketball · Baseball · Hockey · UFC · parlays. Paid in USD or LUMA only.</small></div><span class="sb-st2 ${open ? '' : 'off'}"><i></i>${!S.loaded ? 'Connecting' : open ? 'Book open' : c && c.wallet ? 'Book closed' : 'Not live yet'}</span><div class="sb-tabs">${tabs}</div></div>`;
   let body = '';
-  if (S.tab === 'board') body = `<div class="sb-main"><div>${board()}</div><aside class="sb-slip ${S.open ? 'open' : ''}" id="sb_slip">${slipPanel()}</aside></div>${S.slip.length ? `<button class="sb-fab" onclick="sb.openSlip()"><span>Bet slip · ${S.slip.length} pick${S.slip.length > 1 ? 's' : ''}</span><span>${S.mode === 'parlay' && S.slip.length > 1 ? odd(parlay(S.slip)) + (S.fmt === 'dec' ? 'x' : '') : ''}</span></button>` : ''}`;
-  else if (S.tab === 'bets') body = myBets(); else if (S.tab === 'dash') body = dash(); else body = how();
+  if (S.tab === 'board') body = bank() + `<div class="sb-main"><div>${board()}</div><aside class="sb-slip ${S.open ? 'open' : ''}" id="sb_slip">${slipPanel()}</aside></div>${S.slip.length ? `<button class="sb-fab" onclick="sb.openSlip()"><span>Bet slip · ${S.slip.length} pick${S.slip.length > 1 ? 's' : ''}</span><span>${S.mode === 'parlay' && S.slip.length > 1 ? odd(parlay(S.slip)) + (S.fmt === 'dec' ? 'x' : '') : ''}</span></button>` : ''}`;
+  else if (S.tab === 'bets') body = bank() + myBets(); else if (S.tab === 'dash') body = dash(); else body = how();
   const a = document.activeElement as HTMLInputElement | null, id = a && a.id, ss = a && (a as any).selectionStart; el.innerHTML = CSS + top + body;
   if (id) { const n = $(id) as HTMLInputElement | null; if (n) { n.focus(); try { n.setSelectionRange(ss, ss); } catch { /* */ } } }
 }
-export function shell() { return `<div id="sb" class="sb"><div class="card c12"><div class="k">Sportsbook</div><div class="muted" style="margin-top:.4rem">Loading the board…</div></div></div>`; }
+export function shell() { return `${LK.LK_CSS}<div id="sb" class="sb lk lk-violet fullpg"><div class="card c12"><div class="k">Sportsbook</div><div class="muted" style="margin-top:.4rem">Loading the board…</div></div></div>`; }
 export function mount() {
   unmount(); paint(); void refresh(true);
   S.tm = setInterval(() => { if (!$('sb')) { unmount(); return; } if (!document.hidden) void refresh(false); }, 12000);
