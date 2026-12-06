@@ -29,7 +29,7 @@ async function call(p: string): Promise<any> {
   const all = roots().filter(r => !(location.protocol === 'https:' && /^http:\/\/(127\.|localhost)/.test(r))); let err = 'The sportsbook service did not answer.';
   for (const r of all.length ? all : roots()) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
-    try { const x = await fetch(`${r}/api/public/sports/${p}`, { cache: 'no-store', signal: ac.signal }); const j = await x.json().catch(() => null); if (j && j.ok) return j; err = (j && j.error) || (x.status === 404 ? 'This node has no sportsbook yet (update the control panel to the latest lumanet).' : 'answered ' + x.status); } catch (e: any) { err = e && e.name === 'AbortError' ? 'The node is slow to answer. Trying again…' : String((e && e.message) || e); } finally { clearTimeout(t); }
+    try { const x = await fetch(`${r}/api/public/sports/${p}`, { cache: 'no-store', signal: ac.signal }); const j = await x.json().catch(() => null); if (j && j.ok) return j; err = (j && j.error) || (x.status === 403 ? 'blocked' : x.status === 404 ? 'This node has no sportsbook yet (update the control panel to the latest lumanet).' : 'answered ' + x.status); } catch (e: any) { err = e && e.name === 'AbortError' ? 'The node is slow to answer. Trying again…' : String((e && e.message) || e); } finally { clearTimeout(t); }
   }
   throw new Error(err);
 }
@@ -200,7 +200,7 @@ function board(): string {
 // ---------------- game page ----------------
 async function openGame(id: string) {
   S.game = id; S.detail = null; S.detErr = ''; paint(); const el = $('sb'); if (el) el.scrollTop = 0;
-  try { const j = await call('game?id=' + encodeURIComponent(id)); if (S.game === id) S.detail = j; } catch (e: any) { if (S.game === id) S.detErr = String(e.message || e); }
+  try { const j = await call('game?id=' + encodeURIComponent(id)); if (S.game === id) S.detail = j; } catch (e: any) { if (S.game === id) S.detErr = /blocked|403/.test(String(e.message || e)) ? 'GATEWAY' : String(e.message || e); }
   if (S.game === id) paint();
 }
 function detailPage(): string {
@@ -210,6 +210,7 @@ function detailPage(): string {
   const side = (t: Team) => `<div class="sb-ds">${logo(t, 84)}<b>${esc(t.name)}</b><small>${esc(t.rec || '')}</small>${g.state === 'pre' ? '' : `<span class="sc ${fin && t.winner ? 'w' : ''}">${t.score ?? 0}</span>`}</div>`;
   const head = `<div class="sb-dhero" style="--lc:${L.c}"><button class="sb-back" onclick="sb.back()">‹ Board</button><div class="sb-fh"><span class="sb-tag">${L.ico} ${L.sport}${g.title ? ' · ' + esc(g.title) : ''}</span>${live ? `<span class="sb-live"><i></i>${esc(g.detail || 'LIVE')}</span>` : fin ? '<span class="sb-fin">Final</span>' : `<span class="sb-t">${when(g.start)}</span>`}</div><div class="sb-dm">${side(g.away)}<div class="sb-vs">${live ? 'LIVE' : fin ? 'FINAL' : 'VS'}</div>${side(g.home)}</div>${hp ? `<div class="sb-bar big"><i style="width:${hp.away}%;background:linear-gradient(90deg,${L.c},var(--c))"></i></div><div class="sb-pb"><span>${esc(g.away.abbr)} ${Math.round(hp.away)}%</span><span>Win chance</span><span>${esc(g.home.abbr)} ${Math.round(hp.home)}%</span></div>` : ''}${d && (d.venue || d.broadcast || d.weather) ? `<div class="sb-meta">${[d.venue, d.broadcast && 'TV ' + d.broadcast, d.weather].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div>`;
   const mk = `<div class="sb-pan"><div class="sb-pt">Bet on this game</div><div class="sb-fo">${chip(g, 'ml', 'away', esc(g.away.abbr) + ' win', '')}${chip(g, 'ml', 'home', esc(g.home.abbr) + ' win', '')}${chip(g, 'sp', 'away', esc(g.away.abbr) + ' ' + spl('away'), '')}${chip(g, 'sp', 'home', esc(g.home.abbr) + ' ' + spl('home'), '')}${chip(g, 'tot', 'over', tot ? 'Over ' + tot.line : '—', '')}${chip(g, 'tot', 'under', tot ? 'Under ' + tot.line : '—', '')}</div>${g.state !== 'pre' ? '<small class="sb-fine">Betting is closed once a game starts.</small>' : ''}</div>`;
+  if (!d && S.detErr === 'GATEWAY') return head + mk + `<div class="sb-pan"><div class="sb-pt">Players and injuries</div><div class="sb-empty" style="padding:20px 6px">The detailed stats for this game aren't reachable from this node yet. Betting on this game works as normal. Players, injury reports and box scores appear here once the node's public gateway is updated to the latest version.<br><button class="sb-lgb" style="margin-top:12px" onclick="sb.game('${esc(g.id)}')">Check again</button></div></div>`;
   if (!d) return head + mk + `<div class="sb-empty">${S.detErr ? esc(S.detErr) + '<br><button class="sb-lgb" style="margin-top:10px" onclick="sb.game(\'' + esc(g.id) + '\')">Try again</button>' : 'Loading the matchup…'}</div>`;
   if (!d.ok) return head + mk + `<div class="sb-empty">${esc(d.error || 'No details yet.')}</div>`;
   const sec = (t: string, b: string) => (b ? `<div class="sb-pan"><div class="sb-pt">${t}</div>${b}</div>` : '');
@@ -375,6 +376,8 @@ const CSS = `<style>
 .sb-fm5{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid #ffffff10}.sb-fm5 span{display:flex;gap:5px}.sb-fm5 i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:800 .76rem sans-serif;font-style:normal}.sb-fm5 .w{background:#34d39933;color:#34d399}.sb-fm5 .l{background:#f8717133;color:#f87171}.sb-fm5 .d{background:#ffffff14}
 .sb-tbl{overflow-x:auto;font-size:.78rem}.sb-tbl>div{display:grid;grid-template-columns:minmax(120px,1.6fr) repeat(8,minmax(38px,1fr));gap:4px;padding:5px 0;border-top:1px solid #ffffff10;font-weight:600}.sb-tbl .hh{color:#8b929e;border-top:0;font-weight:700}.sb-pl{display:grid;grid-template-columns:90px 1fr auto;gap:10px;padding:8px 0;border-top:1px solid #ffffff10;font-size:.84rem}.sb-pl .pt2{color:#8b929e;font-weight:700}.sb-pl em{font:800 .84rem 'JetBrains Mono',monospace;font-style:normal}.sb-nw{padding:8px 0;border-top:1px solid #ffffff10;font-weight:600}
 @media(max-width:640px){.sb-ds .sc{font-size:2rem}.sb-cmp .h,.sb-cmp .r{grid-template-columns:56px 1fr 56px}}
+.sb-lg:has(img) b{display:none}
+@media(max-width:640px){.sb{padding-top:54px!important}.sb-top{margin-top:0!important}}
 .sb-calm *{animation:none!important}
 </style>`;
 function injectCss() { let st = document.getElementById('sb-css') as HTMLStyleElement | null; if (!st) { st = document.createElement('style'); st.id = 'sb-css'; document.head.appendChild(st); } const c = CSS.replace(/^<style>/, '').replace(/<\/style>$/, ''); if (st.textContent !== c) st.textContent = c; if (!document.getElementById('lk-css')) { const t = document.createElement('div'); t.innerHTML = LK.LK_CSS; const e = t.firstElementChild as HTMLElement; if (e) { e.id = 'lk-css'; document.head.appendChild(e); } } }
