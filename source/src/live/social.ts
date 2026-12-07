@@ -157,7 +157,7 @@ const cardSym = (txt: string, comp = false): string => { const m = txt.match(/\$
 function updCard() { const el = document.getElementById('sc-card'); if (el) el.innerHTML = cardSyms(S.draft, true).map(t => priceCard(t, { close: true })).join(''); const y = document.getElementById('sc-yt'), id = ytId(S.draft); if (y && y.dataset.id !== id) { y.dataset.id = id; y.innerHTML = id ? ytCard(id) : ''; } }
 const ytId = (t: string): string => { const m = String(t || '').match(/https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i); return m ? m[1] : ''; };
 const ytCard = (id: string): string => `<div class="sc-yt" data-yt="${id}"><button class="sc-ytb" data-act="ytplay" data-v="${id}" aria-label="Play video"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none'"><span class="sc-ytp"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M8 5v14l11-7z" fill="#fff"/></svg></span><span class="sc-ytl">YouTube</span></button></div>`;
-const playing = (): boolean => !!document.querySelector('#sc .sc-yt iframe');
+const playing = (): boolean => !!document.querySelector('#sc .sc-yt iframe, #sc .sc-lvx iframe, #sc .sc-lvx video');
 let PICKING = 0;
 function paintSoft() { if (S.view.k !== 'live' && !playing() && S.view.k !== 'editprof' && !PP.isOpen() && !(PICKING && Date.now() - PICKING < 120000)) paint(); }
 
@@ -666,6 +666,7 @@ function profileView(a: string, tab = 'posts'): string {
   let list: Post[] = [];
   if (tab === 'posts') list = posts.filter(x => !x.r); else if (tab === 'replies') list = posts.filter(x => x.r); else if (tab === 'media') list = posts.filter(x => x.m.length); else if (tab === 'likes') list = Array.from(IX.likes.entries()).filter(([, s]) => s.has(a)).map(([id]) => IX.posts.get(id)!).filter(x => x && !x.del && !isMuted(x.a));
   list = list.sort((x, y) => y.t - x.t);
+  const lvn = tab === 'posts' ? LV.liveOn(posts.filter(x => !x.r).map(x => ({ id: x.id, t: x.t, x: x.x }))) : null; if (lvn) list = list.filter(x => x.id !== lvn.id);
   const pinId = IX.pin.get(a), pinned = tab === 'posts' && pinId ? IX.posts.get(pinId) : undefined; if (pinned && !pinned.del) list = list.filter(x => x.id !== pinId);
   const joined = posts[0], got = IX.tipsTo.get(a) || [], sup = new Set(got.map(t => t.by)).size, accent = p.c || '#6366f1';
   const banner = p.k && okImg(p.k) ? `background:#0d1020 url('${esc(p.k)}') center/cover` : `background:linear-gradient(135deg,${accent},#312e81 60%,#0e7490)`;
@@ -685,7 +686,7 @@ function profileView(a: string, tab = 'posts'): string {
   ${mut.length ? `<div class="sc-m" style="margin-top:8px">Followed by ${mut.slice(0, 2).map(x => esc(nameOf(x))).join(', ')}${mut.length > 2 ? ' and ' + (mut.length - 2) + ' more you follow' : ''}</div>` : ''}
   ${got.length ? `<div class="sc-jar" data-act="supu" data-v="${a}">${ic('coin', 20)}<div><b style="color:#fcd34d">Tip jar</b><div class="sc-m">${totalStr(got)} from ${sup} supporter${sup === 1 ? '' : 's'}</div></div></div>` : ''}
   ${isMuted(a) ? `<div class="sc-warn" style="margin-bottom:0">You muted this account. <a class="sc-l" data-act="unmute" data-v="${a}">Unmute</a></div>` : ''}${POL.banned.has(a) ? `<div class="sc-warn" style="margin-bottom:0">This account is suspended by the network operator.</div>` : ''}</div></div>${shine}
-  <div class="sc-tabs">${tabs.map(([t, l]) => `<button class="${tab === t ? 'on' : ''}" data-act="ptab" data-v="${t}">${l}</button>`).join('')}</div>${pinned && !pinned.del && tab === 'posts' ? postCard(pinned, { pinned: true }) : ''}${body}`;
+  <div class="sc-tabs">${tabs.map(([t, l]) => `<button class="${tab === t ? 'on' : ''}" data-act="ptab" data-v="${t}">${l}</button>`).join('')}</div>${lvn ? lvn.html : ''}${pinned && !pinned.del && tab === 'posts' ? postCard(pinned, { pinned: true }) : ''}${body}`;
 }
 function flistModal(a: string, kind: string) {
   const set = Array.from((kind === 'followers' ? IX.followers.get(a) : IX.follows.get(a)) || []);

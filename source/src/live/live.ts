@@ -69,6 +69,14 @@ function record() {
 function snap() { const v = document.getElementById('lv_prev') as HTMLVideoElement | null; if (!v || !v.videoWidth) return; const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d')!.drawImage(v, 0, 0); c.toBlob(b => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'snapshot.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000); }); }
 function toggle(kind: 'mic' | 'cam') { if (!L.stream) return; const tr = kind === 'mic' ? L.stream.getAudioTracks() : L.stream.getVideoTracks(); L[kind] = !L[kind]; tr.forEach(t => (t.enabled = L[kind])); paint(); }
 
+/** The stream a person is running right now: their newest #live post of the last 6 hours, drawn as the first post on their profile. */
+export function liveOn(posts: Array<{ id: string; t: number; x: string }>): { id: string; html: string } | null {
+  const now = Math.floor(Date.now() / 1000);
+  const p = posts.filter(x => now - x.t <= LIVEAGO && /#live\b/i.test(x.x) && urlIn(x.x)).sort((a, b) => b.t - a.t)[0]; if (!p) return null;
+  const u = urlIn(p.x)!, e = embedOf(u)!, title = p.x.replace(/https?:\/\/\S+/g, '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Live now';
+  const box = e.kind === 'video' ? `<video src="${esc(e.src)}" controls autoplay muted playsinline style="width:100%;height:100%;background:#000"></video>` : `<iframe src="${esc(e.src)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="width:100%;height:100%;border:0"></iframe>`;
+  return { id: p.id, html: `<div class="sc-box sc-lvx" style="margin:10px 0;border-color:#f43f5e88"><div class="sc-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div style="min-width:0"><span style="color:#f43f5e;font-weight:800">● LIVE NOW</span> <b>${esc(title)}</b><div class="sc-m">${esc(e.label)} · ${new Date(p.t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div></div><div class="sc-row" style="gap:6px"><button class="sc-btn sm" data-act="open" data-v="${esc(p.id)}">Chat</button><a class="sc-btn sm ghost" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open site</a></div></div><div style="position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#000"><div style="position:absolute;inset:0">${box}</div></div></div>` };
+}
 const cards = (): Array<{ id: string; a: string; t: number; u: string; title: string }> => {
   const now = Math.floor(Date.now() / 1000); const out: any[] = [];
   for (const p of (API?.posts() || [])) { if (now - p.t > LIVEAGO || !/#live\b/i.test(p.x)) continue; const u = urlIn(p.x); if (u) out.push({ id: p.id, a: p.a, t: p.t, u, title: p.x.replace(/https?:\/\/\S+/g, '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90) || 'Live' }); }
@@ -82,8 +90,8 @@ const player = (): string => {
 };
 const srcBtn = (k: Src, l: string, d: string) => `<button class="sc-btn sm ${L.src === k ? '' : 'ghost'}" style="flex:1 1 9rem;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;text-align:left" onclick="window.lv.src('${k}')"><b>${l}</b><span style="font-weight:400;font-size:.76rem;opacity:.85;color:inherit">${d}</span></button>`;
 function body(): string {
-  const tabs = `<div class="sc-tabs"><button class="${L.tab === 'watch' ? 'on' : ''}" onclick="window.lv.tab('watch')">Watch</button><button class="${L.tab === 'go' ? 'on' : ''}" onclick="window.lv.tab('go')">${L.stream ? '<span style="color:#f43f5e">●</span> ' : ''}Go live</button></div>`;
-  if (L.tab === 'watch') {
+  const tabs = '';
+  if (false as boolean) {
     const cs = cards(), sv = saved();
     return `${tabs}<div style="margin-top:12px">${player()}</div>
     <div class="sc-box" style="margin:12px 0"><h4>Watch a stream</h4><div class="sc-row" style="gap:8px"><input class="sc-in" id="lv_url" placeholder="twitch.tv/name · kick.com/name · a YouTube live link" value="${esc(L.watch)}" style="margin:0;flex:1" onkeydown="if(event.key==='Enter')window.lv.play()"><button class="sc-btn sm" onclick="window.lv.play()">Watch</button></div>
@@ -101,7 +109,7 @@ function body(): string {
     <div class="sc-box" style="margin:12px 0"><h4>2. Broadcast to your audience</h4><div class="sc-m" style="margin-bottom:8px">A browser can show and record your stream but cannot push it to Twitch, Kick or YouTube by itself. Start the stream there (or in OBS, which is free), paste the channel link here, and announce it. Your stream key stays with them, this app never sees it.</div>
     ${dest('Twitch', 'https://dashboard.twitch.tv/stream-manager', 'Stream manager, or copy the server and key into OBS')}${dest('Kick', 'https://kick.com/dashboard/stream', 'Dashboard, then Stream URL and key into OBS')}${dest('YouTube Live', 'https://studio.youtube.com/', 'Create, then Go live, from a phone or computer')}
     <div class="sc-row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="sc-in" id="lv_title" placeholder="Title" value="${esc(L.title)}" style="margin:0;flex:1 1 11rem" oninput="window.lv.f('title',this.value)"><input class="sc-in" id="lv_link" placeholder="Your channel or live link" value="${esc(L.link)}" style="margin:0;flex:1 1 14rem" oninput="window.lv.f('link',this.value)"></div>
-    <div class="sc-row" style="gap:8px;margin-top:8px"><button class="sc-btn sm" onclick="window.lv.announce()">Announce on LUMA Social</button><span class="sc-m">Posts a #live card to the feed. Viewers watch from the Live page and chat in the post's replies. Posting uses the usual post fee.</span></div></div>`;
+    <div class="sc-row" style="gap:8px;margin-top:8px"><button class="sc-btn sm" onclick="window.lv.announce()">Announce on LUMA Social</button><span class="sc-m">Posts your stream as the first post on your profile. Viewers open your profile to watch it and chat in the post's replies. Posting uses the usual post fee.</span></div></div>`;
 }
 function paint() { if (!root) return; const keep = document.activeElement as HTMLInputElement | null, id = keep && keep.id, ss = keep && (keep as any).selectionStart; root.innerHTML = body(); const v = document.getElementById('lv_prev') as HTMLVideoElement | null; if (v && L.stream) { v.srcObject = L.stream; void v.play().catch(() => {}); } if (id) { const e = document.getElementById(id) as HTMLInputElement | null; if (e) { e.focus(); try { if (ss != null) e.setSelectionRange(ss, ss); } catch {} } } stats(); }
 export const busy = () => !!L.stream || L.tab === 'watch' && !!L.watch;   // the Social page must not repaint over a running preview or player
