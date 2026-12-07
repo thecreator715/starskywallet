@@ -161,6 +161,7 @@ function paint() {
   <div class="card"><b>How this is worked out</b><ul class="mut" style="line-height:1.6;font-size:.85rem;margin:.5rem 0 0 1.1rem"><li>A <b>buy</b> is a trade where ${esc(nat)} left your account and a token arrived. The cost is the exact ${esc(nat)} amount from the ledger, with fees counted separately.</li><li>A <b>sale</b> uses the oldest purchases first (first in, first out).</li><li>Tokens that were <b>received</b> without a trade (a gift, an airdrop, a transfer from another account) have no cost on record, so they are shown as unknown and left out of profit and loss. Nothing is guessed.</li><li>A <b>token-for-token swap or pool deposit</b> has no ${esc(nat)} price in the ledger, so its cost carries over to what you got instead of being counted as a gain or loss.</li><li>The ${esc(nat)} coin itself is shown at its own value. Dollar figures use today’s ${esc(nat)} price, so they are approximate for older trades.</li><li>This is a record to help you, not tax advice.</li></ul></div>`;
 }
 export const pfApi = {
+  async shareAny(k: string) { if (PF.acct !== ctx.account() || !PF.evs.length) await loadMore(); else await prices(); pfApi.share(k); },
   share(k: string) {
     const R = build(PF.evs), H = holdings(R, PF.bal, PF.price), h = H.find(x => x.key === k); if (!h) return;
     const nat = ctx.native(), un = PF.usdPerNative as number | null, tv = H.reduce((a, x) => a + (x.value ?? 0), 0), name = nameOf(k), isN = k === 'native';
