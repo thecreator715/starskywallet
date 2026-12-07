@@ -357,7 +357,7 @@ const badge = (a: string) => (POL.verified.has(a) ? `<span class="sc-chk" title=
 const ago = (t: number) => { const s = Math.max(1, Math.floor(Date.now() / 1000 - t)); if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; if (s < 86400 * 30) return Math.floor(s / 86400) + 'd'; return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
 const full = (t: number) => new Date(t * 1000).toLocaleString();
 const TOK = /(https:\/\/[^\s<>"']+|#[\p{L}\p{N}_]{1,40}|@[A-Za-z0-9_]{3,15}|\$[A-Za-z][A-Za-z0-9]{1,9})/gu;
-const rich = (txt: string) => txt.split(TOK).map((part, i) => {
+const rich = (txt: string) => txt.replace(/\s*live:luma-live-[a-z0-9-]+/g, '').split(TOK).map((part, i) => {
   if (i % 2 === 0) return esc(part).replace(/\n/g, '<br>');
   if (part[0] === '#') return `<a class="sc-l" data-act="tag" data-v="${esc(part.slice(1).toLowerCase())}">${esc(part)}</a>`;
   if (part[0] === '$') return `<a class="sc-l sc-cash" data-act="tag" data-v="${esc(part.toLowerCase())}">${esc(part)}</a>`;
@@ -702,7 +702,8 @@ function threadView(id: string): string {
   const chain: Post[] = []; let cur: Post | undefined = p; while (cur && cur.r && chain.length < 12) { cur = IX.posts.get(cur.r); if (cur) chain.unshift(cur); }
   const replies = (IX.replies.get(id) || []).map(x => IX.posts.get(x)!).filter(x => x && !x.del && !isMuted(x.a)).sort((a, b) => score(b) - score(a) || b.t - a.t);
   const likers = Array.from(IX.likes.get(id) || []).slice(0, 8), tips = IX.tipsRef.get(id) || [];
-  return `${chain.map(c => postCard(c)).join('')}<div style="border-bottom:1px solid var(--sl)">${postCard(p, { full: true })}${likers.length ? `<div class="sc-m" style="padding:0 12px 14px">Liked by ${likers.map(a => esc(nameOf(a))).join(', ')}${likeN(id) > likers.length ? ' and ' + (likeN(id) - likers.length) + ' more' : ''}</div>` : ''}${tips.length ? `<div class="sc-m" style="padding:0 12px 14px;color:#fcd34d">${ic('coin', 14)} ${totalStr(tips)} tipped by ${new Set(tips.map(t => t.by)).size} people</div>` : ''}</div>${composer({ reply: id })}${tips.filter(x => !isMuted(x.by) && !SET().hideTipc).sort((x, y) => y.t - x.t).map(tipComment).join('')}${replies.length ? replies.map(r => postCard(r)).join('') : (tips.length ? '' : '<div class="sc-empty">No replies yet.</div>')}`;
+  const lvp = LV.liveOn([{ id: p.id, t: p.t, x: p.x }]);
+  return `${chain.map(c => postCard(c)).join('')}${lvp ? lvp.html.replace(/<button class="sc-btn sm" data-act="chat"[^>]*>Chat<\/button>/, '') : ''}<div style="border-bottom:1px solid var(--sl)">${postCard(p, { full: true })}${likers.length ? `<div class="sc-m" style="padding:0 12px 14px">Liked by ${likers.map(a => esc(nameOf(a))).join(', ')}${likeN(id) > likers.length ? ' and ' + (likeN(id) - likers.length) + ' more' : ''}</div>` : ''}${tips.length ? `<div class="sc-m" style="padding:0 12px 14px;color:#fcd34d">${ic('coin', 14)} ${totalStr(tips)} tipped by ${new Set(tips.map(t => t.by)).size} people</div>` : ''}</div>${composer({ reply: id })}${tips.filter(x => !isMuted(x.by) && !SET().hideTipc).sort((x, y) => y.t - x.t).map(tipComment).join('')}${replies.length ? replies.map(r => postCard(r)).join('') : (tips.length ? '' : '<div class="sc-empty">No replies yet.</div>')}`;
 }
 function searchView(q: string): string {
   const needle = q.trim().toLowerCase().replace(/^[#@]/, ''); if (!needle) return '<div class="sc-empty">Type something to search.</div>';
@@ -1378,6 +1379,7 @@ async function onClick(el: HTMLElement, ev: Event) {
     case 'xtab': S.xtab = v as any; S.shown = 25; paint(); break;
     case 'more': S.shown += 25; paint(); break;
     case 'open': go({ k: 'thread', id: v }); break;
+    case 'chat': { go({ k: 'thread', id: v }); const t0 = Date.now(), f = () => { const c = document.getElementById('sc-comp'), ta = document.getElementById('sc-txt') as HTMLTextAreaElement | null; if (c && ta) { c.scrollIntoView({ block: 'center', behavior: 'smooth' }); ta.focus({ preventScroll: true }); } else if (Date.now() - t0 < 3000) setTimeout(f, 150); }; setTimeout(f, 120); break; }
     case 'user': go({ k: 'profile', a: v }); break;
     case 'handle': { const o = IX.owner.get(v); if (o) go({ k: 'profile', a: o }); else ctx.toast('Nobody has @' + v + ' yet'); break; }
     case 'tag': go({ k: 'tag', tag: v }); break;
