@@ -8,7 +8,7 @@ export interface ShTeam { name: string; abbr: string; logo: string; rec: string;
 export interface ShPrice { line: string; p: string; am: string }
 export interface ShOpen { label: string; stake: string; stakeUsd: string; price: string; toWin: string; toWinUsd: string; kind: string; parlay: number }
 export interface ShGame { id: string; sport: string; ico: string; title: string; when: string; whenLong: string; state: 'pre' | 'in' | 'post'; detail: string; away: ShTeam; home: ShTeam; ml: [ShPrice, ShPrice] | null; sp: [ShPrice, ShPrice] | null; tot: [ShPrice, ShPrice] | null; chance: [number, number] | null; accent: string; fmt: string; open: ShOpen[]; openMore: number; lumaPx: string }
-export interface ShLeg { label: string; match: string; kind: string; price: string; res: string; color: string; logo: string; status: string }
+export interface ShLeg { label: string; match: string; kind: string; price: string; res: string; color: string; logo: string; status: string; g: { away: ShTeam; home: ShTeam; state: 'pre' | 'in' | 'post'; detail: string } | null }
 export interface ShBet { id: string; asset: string; stake: string; priceTxt: string; toWin: string; payout: string; status: string; tone: 'win' | 'lose' | 'open' | 'push'; when: string; legs: ShLeg[]; link: string; chance: string; settled: string; american: string; stakeUsd: string; toWinUsd: string; payoutUsd: string; lumaPx: string }
 export const linkFor = (gameId: string) => 'https://www.starsky-luma.org/#sb=' + gameId;
 export const rr = (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
@@ -74,6 +74,30 @@ export async function drawGame(d: ShGame): Promise<Blob> {
 export async function drawBet(d: ShBet): Promise<Blob> {
   const W = 1200, H = 675, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d') as CanvasRenderingContext2D;
   const tone = { win: '#34f5a4', lose: '#ff5c6c', open: '#8fa8ff', push: '#fbbf24' }[d.tone];
+  if (d.legs.length === 1 && d.legs[0].g) {
+    const l = d.legs[0], gm = l.g!, [ia, ih] = await Promise.all([img(gm.away.logo), img(gm.home.logo)]);
+    bg2(c, W, H, gm.away.color, gm.home.color, ia, ih);
+    chip(c, d.status.toUpperCase(), W - 80 - 104, 62, tone, 19); await qrSmall(c, d.link, W - 80 - 78, 56, 78);
+    const by = 200, br = 62, ny = by + br + 34;
+    badge(c, ia, gm.away, 230, by, br); badge(c, ih, gm.home, 970, by, br);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff';
+    fit(c, gm.away.name, 34, 340); c.fillText(gm.away.name, 230, ny); fit(c, gm.home.name, 34, 340); c.fillText(gm.home.name, 970, ny);
+    if (gm.state !== 'pre') { c.fillStyle = '#fff'; c.font = `900 82px ${F}`; c.fillText(String(gm.away.score ?? 0), 470, by - 6); c.fillText(String(gm.home.score ?? 0), 730, by - 6); c.fillStyle = 'rgba(255,255,255,.5)'; c.font = `900 38px ${F}`; c.fillText('–', 600, by - 8); } else { c.fillStyle = '#fff'; c.font = `900 58px ${F}`; c.fillText('VS', 600, by - 8); }
+    c.fillStyle = gm.state === 'post' ? '#fbbf24' : gm.state === 'in' ? '#fb7185' : '#e3e7ff'; c.font = `800 21px ${F}`; c.fillText(gm.state === 'post' ? 'FINAL' : gm.state === 'in' ? '● LIVE · ' + gm.detail : l.status, 600, by + 56);
+    // the pick, glowing in the outcome color
+    const pk = (l.res === 'win' ? '✓ ' : l.res === 'lose' ? '✕ ' : '') + l.label + ' · ' + l.price, py = ny + 52; c.font = `900 30px ${F}`; const pw = Math.min(760, c.measureText(pk).width + 70);
+    rr(c, 600 - pw / 2, py - 28, pw, 56, 28); c.fillStyle = hexA(tone, .2); c.fill(); c.lineWidth = 2.5; c.strokeStyle = tone; c.stroke(); c.fillStyle = tone; fit(c, pk, 30, pw - 50, 900); c.fillText(pk, 600, py + 1);
+    // four glass boxes
+    const bx = 90, gap = 14, bw = (W - 180 - gap * 3) / 4, byy = py + 48, bh = 128, tl = d.tone === 'win' ? 'PAID' : d.tone === 'lose' ? 'LOST' : 'TO WIN';
+    const box = (i: number, k: string, v: string, u: string, col = '#fff') => { const x = bx + i * (bw + gap); rr(c, x, byy, bw, bh, 20); c.fillStyle = 'rgba(255,255,255,.075)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1.5; c.stroke(); c.textAlign = 'left'; c.fillStyle = '#aab2dc'; c.font = `800 14px ${F}`; c.fillText(k, x + 20, byy + 26); c.fillStyle = col; fit(c, v, 32, bw - 36, 900); c.fillText(v, x + 20, byy + 66); if (u) { c.fillStyle = '#9fe9c8'; fit(c, u, 17, bw - 36, 700); c.fillText(u, x + 20, byy + 100); } };
+    box(0, 'STAKE', d.stake, d.stakeUsd ? '≈ ' + d.stakeUsd : '');
+    box(1, 'PRICE', d.priceTxt, `${d.american.replace(' American', '')} · ${d.chance} chance`, '#c4b5fd');
+    box(2, tl, d.tone === 'lose' ? '−' + d.stake : d.tone === 'win' ? d.payout : d.toWin, d.tone === 'lose' ? (d.stakeUsd ? '≈ ' + d.stakeUsd : '') : d.tone === 'win' ? (d.payoutUsd ? '≈ ' + d.payoutUsd : '') : (d.toWinUsd ? '≈ ' + d.toWinUsd : ''), tone);
+    box(3, d.tone === 'open' ? 'PAYS IF IT WINS' : 'PAYOUT', d.tone === 'lose' ? '–' : d.payout, d.tone === 'lose' ? '' : d.payoutUsd ? '≈ ' + d.payoutUsd : '');
+    c.textAlign = 'left'; c.fillStyle = 'rgba(210,216,245,.8)'; c.font = `600 15px ${F}`; { const t1 = `${d.when} · Ticket ${d.id.slice(0, 10)}… · ${d.asset}${d.lumaPx ? ' · ' + d.lumaPx : ''}`; fit(c, t1, 15, 820, 600); c.fillText(t1, 90, H - 70); }
+    c.fillStyle = 'rgba(210,216,245,.75)'; c.font = `500 15px ${F}`; c.fillText('On-chain ticket · paid in USD or LUMA · 18+ and where legal', 90, H - 46); c.textAlign = 'right'; c.fillStyle = '#62f2b4'; c.font = `800 18px ${F}`; c.fillText('starsky-luma.org', W - 90, H - 46); c.textAlign = 'left';
+    return png(cv);
+  }
   const shown = d.legs.slice(0, 5), ims = await Promise.all(shown.map(l => img(l.logo))), first = shown[0], last = shown[shown.length - 1];
   bg2(c, W, H, first ? first.color : tone, last && shown.length > 1 ? last.color : '#7c6cff', ims[0], shown.length > 1 ? ims[shown.length - 1] : null);
   chip(c, d.status.toUpperCase(), W - 80 - 104, 62, tone, 19); await qrSmall(c, d.link, W - 80 - 78, 56, 78);
@@ -95,10 +119,14 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
   ctx.modal(`<h2>${esc(title)}</h2><div class="mut" style="padding:1rem">Drawing the card…</div>`);
   try {
     const blob = await make(); if (CUR) URL.revokeObjectURL(CUR.url); CUR = { blob, url: URL.createObjectURL(blob), text, link, name };
-    ctx.modal(`<h2>${esc(title)}</h2><img src="${CUR.url}" style="width:100%;border-radius:14px;display:block;margin:.5rem 0" alt="Share card">
-      <div class="row" style="gap:.5rem;flex-wrap:wrap"><button class="pri acc grow" onclick="window.sbShare.x()">Share to X</button><button class="pri grow" onclick="window.sbShare.social(this)">Post to LUMA Social</button><button class="grow" onclick="window.sbShare.copy()">Copy link</button><button class="grow" onclick="window.sbShare.save()">Save PNG</button></div>
-      <div id="shr_msg" class="mut" style="font-size:.78rem;margin-top:.5rem;min-height:1.2rem">On a phone, Share to X opens your share sheet with the picture attached. On a computer it saves the picture and opens X with the text and link ready: attach the saved picture to your post.</div>
-      <div class="row" style="margin-top:.5rem"><button class="grow" onclick="window.closeModal()">Close</button></div>`);
+    ctx.modal(`<h2 style="margin:0 0 .6rem">${esc(title)}</h2><img src="${CUR.url}" style="width:100%;border-radius:16px;display:block;margin:0 0 .8rem;box-shadow:0 14px 44px #0008,0 0 0 1px #ffffff22" alt="Share card">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.55rem">
+        <button class="pri acc" style="min-height:3rem;font-weight:800" onclick="window.sbShare.x()">𝕏 &nbsp;Share to X</button>
+        <button class="pri" style="min-height:3rem;font-weight:800" onclick="window.sbShare.social(this)">✦ &nbsp;LUMA Social</button>
+        <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.copy()">🔗 &nbsp;Copy link</button>
+        <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.save()">⬇ &nbsp;Save PNG</button></div>
+      <div id="shr_msg" class="mut" style="font-size:.76rem;margin:.65rem 0 .5rem;min-height:1.1rem;line-height:1.4">Phone: Share to X opens your share sheet with the picture attached. Computer: it saves the picture and opens X with the text and link ready, so attach the saved picture to your post.</div>
+      <button style="width:100%;min-height:2.6rem" onclick="window.closeModal()">Close</button>`);
   } catch (e: any) { ctx.modal(`<h2>${esc(title)}</h2><div class="crit">${esc(String(e?.message || e))}</div><button class="grow" onclick="window.closeModal()">Close</button>`); }
 }
 (window as any).sbShare = {
