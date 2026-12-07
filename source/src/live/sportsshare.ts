@@ -125,7 +125,7 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
         <button class="pri" style="min-height:3rem;font-weight:800" onclick="window.sbShare.social(this)">✦ &nbsp;LUMA Social</button>
         <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.copy()">🔗 &nbsp;Copy link</button>
         <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.save()">⬇ &nbsp;Save PNG</button></div>
-      <div id="shr_msg" class="mut" style="font-size:.76rem;margin:.65rem 0 .5rem;min-height:1.1rem;line-height:1.4">Phone: Share to X opens your share sheet with the picture attached. Computer: it saves the picture and opens X with the text and link ready, so attach the saved picture to your post.</div>
+      <div id="shr_msg" class="mut" style="font-size:.76rem;margin:.65rem 0 .5rem;min-height:1.1rem;line-height:1.4">Computer: Share to X opens X with your text and link filled in and copies the picture, so press Cmd+V in the post box to add it. Phone: it opens your share sheet with the picture attached.</div>
       <button style="width:100%;min-height:2.6rem" onclick="window.closeModal()">Close</button>`);
   } catch (e: any) { ctx.modal(`<h2>${esc(title)}</h2><div class="crit">${esc(String(e?.message || e))}</div><button class="grow" onclick="window.closeModal()">Close</button>`); }
 }
@@ -133,9 +133,18 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
   save,
   copy() { if (!CUR) return; try { void navigator.clipboard.writeText(CUR.link); say('Link copied: ' + CUR.link); } catch { say(CUR.link); } },
   async x() {
-    if (!CUR) return; const f = new File([CUR.blob], CUR.name, { type: 'image/png' }), n: any = navigator;
-    try { if (n.canShare && n.canShare({ files: [f] })) { await n.share({ files: [f], text: CUR.text, url: CUR.link }); return; } } catch (e: any) { if (e && e.name === 'AbortError') return; }
-    save(); window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(CUR.text) + '&url=' + encodeURIComponent(CUR.link), '_blank', 'noopener'); say('Picture saved. Attach it to your post on X.');
+    if (!CUR) return; const n: any = navigator, phone = /iPhone|iPad|iPod|Android/i.test(n.userAgent) || (n.maxTouchPoints > 1 && /Mac/.test(n.platform));
+    const url = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent(CUR.text) + '&url=' + encodeURIComponent(CUR.link);
+    if (phone) {   // phones: the share sheet has X in it and takes the picture along
+      const f = new File([CUR.blob], CUR.name, { type: 'image/png' });
+      try { if (n.canShare && n.canShare({ files: [f] })) { await n.share({ files: [f], text: CUR.text, url: CUR.link }); return; } } catch (e: any) { if (e && e.name === 'AbortError') return; }
+    }
+    // computers: open X's post box with the text and link filled in and put the picture on the clipboard, so one paste adds it
+    const w = window.open('about:blank', '_blank'); let copied = false;
+    try { await n.clipboard.write([new (window as any).ClipboardItem({ 'image/png': CUR.blob })]); copied = true; } catch { /* falls back to saving the file */ }
+    if (w) w.location.href = url; else window.open(url, '_blank');
+    if (!copied) save();
+    say(copied ? 'X is open with your text and link. Click in the post box and press Cmd+V (Ctrl+V on Windows) to add the picture, then Post.' : 'X is open with your text and link. The picture was saved to your downloads: attach it to the post.');
   },
   async social(b: HTMLButtonElement) {
     if (!CUR) return; b.disabled = true; say('Uploading the picture…');
