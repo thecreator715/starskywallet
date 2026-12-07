@@ -6,7 +6,7 @@ import { esc } from './util.ts';
 
 export interface LiveApi { me: () => string; name: (a: string) => string; posts: () => Array<{ id: string; a: string; t: number; x: string }>; announce: (text: string) => Promise<void>; thread: (id: string) => void; toast: (m: string, bad?: boolean) => void }
 type Src = 'cam' | 'screen' | 'both' | 'file' | 'mic';
-const L = { src: 'cam' as Src, stream: null as MediaStream | null, rec: null as MediaRecorder | null, chunks: [] as Blob[], recT: 0, title: '', link: (() => { try { return localStorage.getItem('starsky.live.link') || ''; } catch { return ''; } })(), q: '720', mic: true, cam: true, err: '', t0: 0, watch: '', fileUrl: '', raf: 0, extra: [] as MediaStream[], tab: 'watch' as 'watch' | 'go' };
+const L = { src: 'cam' as Src, stream: null as MediaStream | null, rec: null as MediaRecorder | null, chunks: [] as Blob[], recT: 0, title: '', link: (() => { try { return localStorage.getItem('starsky.live.link') || ''; } catch { return ''; } })(), q: '720', mic: true, cam: true, err: '', t0: 0, watch: '', fileUrl: '', raf: 0, extra: [] as MediaStream[], tab: 'watch' as 'watch' | 'go', live: false, peer: null as any, calls: [] as any[] };
 let API: LiveApi | null = null, root: HTMLElement | null = null, tick = 0;
 const LSK = 'sc.live.saved';
 const saved = (): string[] => { try { return JSON.parse(localStorage.getItem(LSK) || '[]'); } catch { return []; } };
@@ -24,7 +24,9 @@ export function embedOf(u: string): { kind: 'iframe' | 'video'; src: string; lab
 const urlIn = (x: string) => (x.match(/https?:\/\/[^\s]+/g) || []).find(u => embedOf(u));
 const LIVEAGO = 6 * 3600;
 
+function endHost() { try { for (const c of L.calls) c.close(); L.peer && L.peer.destroy(); } catch { /* */ } L.peer = null; L.calls = []; L.live = false; }
 function stopStream() {
+  endHost();
   cancelAnimationFrame(L.raf); L.raf = 0; if (L.rec && L.rec.state !== 'inactive') try { L.rec.stop(); } catch {}
   for (const s of [L.stream, ...L.extra]) s && s.getTracks().forEach(t => t.stop()); L.stream = null; L.extra = []; clearInterval(tick); tick = 0;
 }
@@ -72,10 +74,9 @@ function toggle(kind: 'mic' | 'cam') { if (!L.stream) return; const tr = kind ==
 /** The stream a person is running right now: their newest #live post of the last 6 hours, drawn as the first post on their profile. */
 export function liveOn(posts: Array<{ id: string; t: number; x: string }>): { id: string; html: string } | null {
   const now = Math.floor(Date.now() / 1000);
-  const p = posts.filter(x => now - x.t <= LIVEAGO && /#live\b/i.test(x.x) && urlIn(x.x)).sort((a, b) => b.t - a.t)[0]; if (!p) return null;
-  const u = urlIn(p.x)!, e = embedOf(u)!, title = p.x.replace(/https?:\/\/\S+/g, '').replace(/#\w+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Live now';
-  const box = e.kind === 'video' ? `<video src="${esc(e.src)}" controls autoplay muted playsinline style="width:100%;height:100%;background:#000"></video>` : `<iframe src="${esc(e.src)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" style="width:100%;height:100%;border:0"></iframe>`;
-  return { id: p.id, html: `<div class="sc-box sc-lvx" style="margin:10px 0;border-color:#f43f5e88"><div class="sc-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div style="min-width:0"><span style="color:#f43f5e;font-weight:800">● LIVE NOW</span> <b>${esc(title)}</b><div class="sc-m">${esc(e.label)} · ${new Date(p.t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div></div><div class="sc-row" style="gap:6px"><button class="sc-btn sm" data-act="open" data-v="${esc(p.id)}">Chat</button><a class="sc-btn sm ghost" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open site</a></div></div><div style="position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#000"><div style="position:absolute;inset:0">${box}</div></div></div>` };
+  const p = posts.filter(x => now - x.t <= LIVEAGO && /#live\b/i.test(x.x) && /live:luma-live-[a-z0-9-]+/.test(x.x)).sort((a, b) => b.t - a.t)[0]; if (!p) return null;
+  const pid = (/live:(luma-live-[a-z0-9-]+)/.exec(p.x) || [])[1] || '', title = p.x.split('\n')[0].replace(/#\w+/g, '').trim().slice(0, 120) || 'Live now';
+  return { id: p.id, html: `<div class="sc-box sc-lvx" style="margin:10px 0;border-color:#f43f5e88"><div class="sc-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px"><div style="min-width:0"><span style="color:#f43f5e;font-weight:800">● LIVE NOW</span> <b>${esc(title)}</b><div class="sc-m">started ${new Date(p.t * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div></div><button class="sc-btn sm" data-act="open" data-v="${esc(p.id)}">Chat</button></div><div style="position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#05070b"><video data-peer="${esc(pid)}" autoplay playsinline controls muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video><div id="lvs_${esc(pid)}" class="sc-m" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem">Connecting to the stream…</div></div><div class="sc-m" style="margin-top:6px">Tap the speaker on the player to turn the sound on.</div></div>` };
 }
 const cards = (): Array<{ id: string; a: string; t: number; u: string; title: string }> => {
   const now = Math.floor(Date.now() / 1000); const out: any[] = [];
@@ -104,21 +105,46 @@ function body(): string {
   const fileIn = L.src === 'file' ? `<div style="margin-top:10px"><input type="file" accept="video/*,audio/*" onchange="window.lv.file(this)"><video id="lv_file" playsinline style="display:none"></video></div>` : '';
   const prev = `<div style="position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;background:#05070b;margin-top:12px"><video id="lv_prev" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain"></video>${live ? '' : `<div class="sc-m" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem">Your preview shows here. Nothing leaves your device until you share it.</div>`}${live ? `<span style="position:absolute;left:10px;top:10px;background:#f43f5e;color:#fff;font-weight:700;font-size:.74rem;padding:3px 8px;border-radius:6px">LIVE PREVIEW</span><span id="lv_stats" style="position:absolute;right:10px;top:10px;background:rgba(0,0,0,.6);color:#fff;font-size:.74rem;padding:3px 8px;border-radius:6px"></span>` : ''}</div>`;
   const dest = (n: string, url: string, tip: string) => `<div class="sc-box" style="margin:8px 0"><div class="sc-row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div style="min-width:0"><b>${n}</b><div class="sc-m">${tip}</div></div><a class="sc-btn sm ghost" href="${url}" target="_blank" rel="noopener noreferrer">Open dashboard</a></div></div>`;
-  return `${tabs}<div class="sc-box" style="margin:12px 0;border-color:#f43f5e88"><div class="sc-row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0;flex:1 1 16rem"><b>Go live right away</b><div class="sc-m">Starts your preview and posts your stream as the first post on your profile in one tap. Uses the channel link below, saved for next time.</div></div><button class="sc-btn" style="background:#f43f5e" onclick="window.lv.goNow()">● Go live now</button></div></div><div class="sc-box" style="margin:12px 0"><h4>1. Choose what to share</h4><div class="sc-row" style="gap:8px;flex-wrap:wrap">${srcBtn('cam', 'Camera', 'Front or back camera and mic')}${srcBtn('screen', 'Screen', 'A window, tab or whole screen')}${srcBtn('both', 'Screen + camera', 'Your face over your screen')}${srcBtn('file', 'Video file', 'A video from this device')}${srcBtn('mic', 'Audio only', 'Talk or music, no picture')}</div>${fileIn}
-    <div class="sc-row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label class="sc-m">Quality <select class="sc-in" style="width:auto;margin:0" onchange="window.lv.q(this.value)"><option value="480" ${L.q === '480' ? 'selected' : ''}>480p, saves data</option><option value="720" ${L.q === '720' ? 'selected' : ''}>720p</option><option value="1080" ${L.q === '1080' ? 'selected' : ''}>1080p</option></select></label>${live ? '' : '<button class="sc-btn sm" onclick="window.lv.start()">Start preview</button>'}</div>${L.err ? `<div class="sc-warn" style="margin-top:8px">${esc(L.err)}</div>` : ''}${prev}${ctl}</div>
-    <div class="sc-box" style="margin:12px 0"><h4>2. Broadcast to your audience</h4><div class="sc-m" style="margin-bottom:8px">A browser can show and record your stream but cannot push it to Twitch, Kick or YouTube by itself. Start the stream there (or in OBS, which is free), paste the channel link here, and announce it. Your stream key stays with them, this app never sees it.</div>
-    ${dest('Twitch', 'https://dashboard.twitch.tv/stream-manager', 'Stream manager, or copy the server and key into OBS')}${dest('Kick', 'https://kick.com/dashboard/stream', 'Dashboard, then Stream URL and key into OBS')}${dest('YouTube Live', 'https://studio.youtube.com/', 'Create, then Go live, from a phone or computer')}
-    <div class="sc-row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><input class="sc-in" id="lv_title" placeholder="Title" value="${esc(L.title)}" style="margin:0;flex:1 1 11rem" oninput="window.lv.f('title',this.value)"><input class="sc-in" id="lv_link" placeholder="Your channel or live link" value="${esc(L.link)}" style="margin:0;flex:1 1 14rem" oninput="window.lv.f('link',this.value)"></div>
-    <div class="sc-row" style="gap:8px;margin-top:8px"><button class="sc-btn sm" onclick="window.lv.announce()">Announce on LUMA Social</button><span class="sc-m">Posts your stream as the first post on your profile. Viewers open your profile to watch it and chat in the post's replies. Posting uses the usual post fee.</span></div></div>`;
+  return `${tabs}<div class="sc-box" style="margin:12px 0;border-color:#f43f5e88"><div class="sc-row" style="justify-content:space-between;gap:10px;flex-wrap:wrap"><div style="min-width:0;flex:1 1 16rem"><b>${esc(API ? API.name(API.me()) : 'You')} · go live</b><div class="sc-m">${L.live ? 'You are live. People who open your profile see this stream as your first post and can chat in its replies. Keep this page open while you stream.' : 'Starts your camera or screen and posts the stream as the first post on your profile. Viewers watch it straight from your profile, no other service needed.'}</div></div>${L.live ? '<button class="sc-btn" style="background:#f43f5e" onclick="window.lv.stop()">End stream</button>' : '<button class="sc-btn" style="background:#f43f5e" onclick="window.lv.goNow()">● Go live now</button>'}</div></div><div class="sc-box" style="margin:12px 0"><h4>What to share</h4><div class="sc-row" style="gap:8px;flex-wrap:wrap">${srcBtn('cam', 'Camera', 'Front or back camera and mic')}${srcBtn('screen', 'Screen', 'A window, tab or whole screen')}${srcBtn('both', 'Screen + camera', 'Your face over your screen')}${srcBtn('file', 'Video file', 'A video from this device')}${srcBtn('mic', 'Audio only', 'Talk or music, no picture')}</div>${fileIn}
+    <div class="sc-row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><label class="sc-m">Quality <select class="sc-in" style="width:auto;margin:0" onchange="window.lv.q(this.value)"><option value="480" ${L.q === '480' ? 'selected' : ''}>480p, saves data</option><option value="720" ${L.q === '720' ? 'selected' : ''}>720p</option><option value="1080" ${L.q === '1080' ? 'selected' : ''}>1080p</option></select></label>${live ? '' : '<button class="sc-btn sm" onclick="window.lv.start()">Start preview</button>'}</div>${L.err ? `<div class="sc-warn" style="margin-top:8px">${esc(L.err)}</div>` : ''}${prev}${ctl}</div>`;
 }
 function paint() { if (!root) return; const keep = document.activeElement as HTMLInputElement | null, id = keep && keep.id, ss = keep && (keep as any).selectionStart; root.innerHTML = body(); const v = document.getElementById('lv_prev') as HTMLVideoElement | null; if (v && L.stream) { v.srcObject = L.stream; void v.play().catch(() => {}); } if (id) { const e = document.getElementById(id) as HTMLInputElement | null; if (e) { e.focus(); try { if (ss != null) e.setSelectionRange(ss, ss); } catch {} } } stats(); }
 export const busy = () => !!L.stream || L.tab === 'watch' && !!L.watch;   // the Social page must not repaint over a running preview or player
 export function mount(el: HTMLElement, api: LiveApi) { root = el; API = api; paint(); }
 export function unmount() { stopStream(); root = null; }
+const PEERCFG = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] } };
+async function host(): Promise<string> {
+  const { Peer } = await import('peerjs'), base = 'luma-live-' + String(API?.me() || 'x').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 7);
+  return new Promise((res, rej) => { const p = new Peer(base, PEERCFG as any); L.peer = p; const t = setTimeout(() => rej(new Error('Could not reach the connection broker. Check your internet and try again.')), 12000);
+    p.on('open', id => { clearTimeout(t); res(id); }); p.on('error', e => { clearTimeout(t); rej(e); });
+    p.on('call', c => { if (!L.stream) return; c.answer(L.stream); L.calls.push(c); c.on('close', () => { L.calls = L.calls.filter(x => x !== c); paint(); }); paint(); }); });
+}
+const VW = new Map<string, MediaStream>(), VT = new Map<string, number>();
+function dummy(): MediaStream { const c = document.createElement('canvas'); c.width = c.height = 2; c.getContext('2d')!.fillRect(0, 0, 2, 2); const st = (c as any).captureStream(1) as MediaStream; try { const ac = new AudioContext(), d = ac.createMediaStreamDestination(); d.stream.getAudioTracks().forEach(t => st.addTrack(t)); } catch { /* */ } return st; }
+/** Called after a profile paints: connects any live-stream card on the page to its streamer, straight from their browser. */
+export function attach() {
+  document.querySelectorAll<HTMLVideoElement>('video[data-peer]').forEach(v => {
+    const id = v.dataset.peer || '', st = document.getElementById('lvs_' + id), have = VW.get(id);
+    if (have) { if (v.srcObject !== have) { v.srcObject = have; void v.play().catch(() => {}); } if (st) st.style.display = 'none'; return; }
+    if (VT.has(id) && Date.now() - (VT.get(id) || 0) < 20000) return; VT.set(id, Date.now());
+    void (async () => { try {
+      const { Peer } = await import('peerjs'), me = new Peer(PEERCFG as any); const kill = window.setTimeout(() => { try { me.destroy(); } catch { /* */ } if (st) st.textContent = 'This stream is offline right now.'; }, 14000);
+      me.on('error', () => { clearTimeout(kill); if (st) st.textContent = 'This stream is offline right now.'; });
+      me.on('open', () => { const call = me.call(id, dummy()); call.on('stream', ms => { clearTimeout(kill); VW.set(id, ms); const vv = document.querySelector<HTMLVideoElement>(`video[data-peer="${id}"]`); if (vv) { vv.srcObject = ms; void vv.play().catch(() => {}); } const s2 = document.getElementById('lvs_' + id); if (s2) s2.style.display = 'none'; }); call.on('close', () => { VW.delete(id); VT.delete(id); const s2 = document.getElementById('lvs_' + id); if (s2) { s2.style.display = ''; s2.textContent = 'The stream ended.'; } }); });
+    } catch { if (st) st.textContent = 'Could not connect to this stream.'; } })();
+  });
+}
 (window as any).lv = {
   tab: (t: 'watch' | 'go') => { L.tab = t; paint(); }, src: (s: Src) => { if (L.stream) stopStream(); L.src = s; L.err = ''; paint(); }, q: (q: string) => { L.q = q; if (L.stream) void start(); }, start: () => start(), stop, rec: record, snap, toggle,
   f: (k: 'title' | 'link', v: string) => { (L as any)[k] = v; if (k === 'link') { try { localStorage.setItem('starsky.live.link', v); } catch { /* */ } } },
   goNow: async () => {
+    try {
+      if (!L.stream) await start(); if (!L.stream) return;
+      if (L.live) return; const id = await host(); L.live = true;
+      await API!.announce(`${API!.name(API!.me())} is live\n#live live:${id}`); API?.toast('You are live. Your stream is the first post on your profile.', false); paint();
+    } catch (e: any) { endHost(); API?.toast(String(e?.message || e), true); paint(); }
+  },
+  goNowOld: async () => {
     if (!embedOf(L.link.trim())) { API?.toast('Paste your Twitch, Kick or YouTube channel link once below. It is saved, so next time Go live is one tap.', true); (document.getElementById('lv_link') as HTMLInputElement | null)?.focus(); return; }
     if (!L.stream) await start().catch(() => {});
     await (window as any).lv.announce();
