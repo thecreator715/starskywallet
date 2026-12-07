@@ -38,6 +38,7 @@ import * as Bio from './live/bio.ts';
 import * as XDex from './live/xdex.ts';
 import * as Nft from './live/nft.ts';
 import * as Hist from './live/history.ts';
+import * as WAct from './live/walletact.ts';
 import * as Hold from './live/holders.ts';
 import { tkApi } from './live/tokens.ts';
 import './live/tokentabs.ts';
@@ -1603,7 +1604,7 @@ export function renderApp() {
     case 'home':
       body = `
         <div class="grid">
-          <div class="card hero c12">
+          <div class="card hero c12 lk lk-violet whero">
             <div class="k" style="color:#d9ccff">Total Balance (${st.walletMode === 'luma' ? 'LUMA Network' : 'XRPL Network'})</div>
             <div class="big"><span>${fq(nativeBal())}</span><small>${esc(n.native)}</small></div>
             <div class="mut" style="color:#d9ccff;margin-top:.3rem">
@@ -1612,19 +1613,20 @@ export function renderApp() {
             ${Pages.heroShell()}
             ${b && b.unfunded ? `<div class="warn" style="margin-top:.7rem;position:relative;z-index:1">${n.faucet ? `This account is not activated yet. Click 'Get Test ${esc(n.native)}' below to fund it from the faucet.` : `This account is not activated yet. Send it at least ${fq(reserveBase())} ${esc(n.native)} (the network reserve) from any funded wallet. You can do that from your other wallet on the <a href="#" onclick="window.goTab('wallets');return false" style="color:inherit;text-decoration:underline">Wallets page</a>.`}</div>` : ''}
             <div class="actions">
-              <button class="pri" onclick="window.goTab('send')">Send</button>
-              <button onclick="window.goTab('receive')">Receive</button>
-              <button class="pri acc" onclick="window.goTab('dex')">DEX</button>
-              <button onclick="window.goTab('swap')">Swap</button>
-              <button onclick="window.goTab('bridge')">Bridge</button>
-              <button onclick="window.goTab('nfts')">My NFTs</button>
-              <button onclick="window.goTab('rewards')">Rewards</button>
-              <button onclick="window.goTab('locksafe')">LockSafe</button>
+              <button class="pri" onclick="window.goTab('send')"><i>↗</i>Send</button>
+              <button onclick="window.goTab('receive')"><i>↙</i>Receive</button>
+              <button class="pri acc" onclick="window.goTab('dex')"><i>⇄</i>Trade</button>
+              <button onclick="window.goTab('swap')"><i>⟲</i>Swap</button>
+              <button onclick="window.goTab('bridge')"><i>⛓</i>Bridge</button>
+              <button onclick="window.goTab('nfts')"><i>◆</i>NFTs</button>
+              <button onclick="window.goTab('rewards')"><i>★</i>Rewards</button>
+              <button onclick="window.goTab('locksafe')"><i>🔒</i>LockSafe</button>
               ${n.faucet ? `<button onclick="window.requestFaucet(this)">Get Test ${esc(n.native)}</button>` : ''}
             </div>
           </div>
           ${HC.shell(Pages.moversShell())}
           ${Pages.assetsShell()}
+          ${WAct.shell()}
           <div class="c12">${Mg.portfolioShell()}</div>
         </div>
       `;
@@ -2160,7 +2162,7 @@ export function renderApp() {
   else Rewards.unmount();
   if (st.tab === 'social') void Social.mount();
   else Social.unmount();
-  if (st.tab === 'home') { Pages.assetsMount(); HC.mount(); }
+  if (st.tab === 'home') { Pages.assetsMount(); HC.mount(); WAct.mount(); }
   if (st.tab === 'send') Xs.afterRender();
   void Claim.welcome();
   Extras.afterRender(st.tab, { unfunded: !!(b && b.unfunded), online: st.status === 'online', lockMin: CFG.lockMin });

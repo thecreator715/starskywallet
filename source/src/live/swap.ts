@@ -205,6 +205,7 @@ export async function mount() {
   await loadBase(); paintEst(); void requote();
   tick = setInterval(() => { if (!$('sw_root')) { clearInterval(tick); clearInterval(timer); return; } if (S.rows.length < 2 && ctx.account() && !S.loading) { S.loading = true; void loadBase().then(() => { S.loading = false; paintEst(); void requote(); }); } S.age++; if (S.age >= 10 && num(S.amt) > 0 && !S.busy && !document.hidden && !document.querySelector('.pm')) void requote(); else if (S.routes.length) { const s = $('sw_stat'); if (s && !S.spin) s.textContent = `${S.routes.length} route${S.routes.length > 1 ? 's' : ''} found · updated ${S.age}s ago`; } }, 1000);
 }
+export function wantTo(a: Asset | null) { if (a) { S.to = a; S.from = NATIVE as Asset; S.amt = ''; S.routes = []; } }
 export function unmount() { clearInterval(timer); clearInterval(tick); clearInterval(ruleTimer); }
 const rq = () => { clearTimeout(S.tq); S.tq = setTimeout(requote, 350); };
 async function goSplit() {

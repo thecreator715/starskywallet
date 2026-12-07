@@ -3,7 +3,7 @@ import { ctx } from './ctx.ts';
 import { req } from './chain.ts';
 import { esc, fmt, hexName, rippleToMs, short } from './util.ts';
 
-interface Row {
+export interface Row {
   hash: string; ms: number; ledger: number; type: string; res: string; ok: boolean; fee: number; seq: number;
   from: string; to: string; cp: string; out: boolean; amt: string; amtN: number; cur: string; sum: string; raw: any; meta: any;
 }
@@ -18,7 +18,7 @@ function amtOf(a: any): { s: string; n: number; c: string } {
   return { s: '', n: 0, c: '' };
 }
 const PLAIN: Record<string, string> = { AccountSet: 'Changed account settings', SetRegularKey: 'Set a regular signing key', SignerListSet: 'Changed multi-signature signers', EscrowCreate: 'Locked funds in escrow', EscrowFinish: 'Released an escrow', EscrowCancel: 'Cancelled an escrow', CheckCreate: 'Wrote a check', CheckCash: 'Cashed a check', CheckCancel: 'Cancelled a check', PaymentChannelCreate: 'Opened a payment channel', PaymentChannelFund: 'Funded a payment channel', PaymentChannelClaim: 'Claimed from a payment channel', DepositPreauth: 'Changed who may pay this account', AccountDelete: 'Deleted the account', TicketCreate: 'Reserved sequence tickets', Clawback: 'Clawback', MPTokenIssuanceCreate: 'Created a multi-purpose token', MPTokenAuthorize: 'Opted in to a token', DIDSet: 'Updated identity (DID)', CredentialCreate: 'Issued a credential', OracleSet: 'Published an oracle price', Batch: 'Batch of transactions' };
-function toRow(x: any, me: string): Row | null {
+export function toRow(x: any, me: string): Row | null {
   const t = x.tx_json || x.tx || {};
   const m = x.meta || x.metaData || {};
   const hash = x.hash || t.hash;
