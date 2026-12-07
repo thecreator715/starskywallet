@@ -2163,6 +2163,7 @@ export function renderApp() {
   if (st.tab === 'social') void Social.mount();
   else Social.unmount();
   if (st.tab === 'home') { Pages.assetsMount(); HC.mount(); WAct.mount(); }
+  if (st.tab === 'wallets') { Pages.assetsMount(); WAct.mount(); }
   if (st.tab === 'send') Xs.afterRender();
   void Claim.welcome();
   Extras.afterRender(st.tab, { unfunded: !!(b && b.unfunded), online: st.status === 'online', lockMin: CFG.lockMin });
@@ -2265,7 +2266,7 @@ function renderWalletsView(a: AccountData | undefined, n: NetworkDef) {
     <div class="grid">
       ${unactivatedCard}
 
-      <div class="tile c12">
+      <div class="tile c12 lk lk-violet whero">
         <div class="row" style="margin:0;align-items:center">
           <div>
             <div class="k">${isLuma ? 'LUMA Network Accounts' : 'XRPL Network Accounts'}</div>
@@ -2279,8 +2280,11 @@ function renderWalletsView(a: AccountData | undefined, n: NetworkDef) {
         </div>
       </div>
 
+      ${a ? Pages.assetsShell() : ''}
+      ${a ? WAct.shell() : ''}
+
       <!-- Wallet List -->
-      <div class="tile c7">
+      <div class="tile c7 lk lk-violet">
         <div class="k">Stored ${isLuma ? 'LUMA' : 'XRPL'} Wallets in Vault</div>
         <div class="wlist" style="margin-top:.6rem">
           ${
@@ -2311,7 +2315,7 @@ function renderWalletsView(a: AccountData | undefined, n: NetworkDef) {
       </div>
 
       <!-- Create / Import Actions -->
-      <div class="tile c5">
+      <div class="tile c5 lk lk-violet">
         <div class="k">Wallet Management</div>
 
         <div class="card" style="margin-bottom:1rem">
