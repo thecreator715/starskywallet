@@ -348,17 +348,19 @@ export async function create(btn: HTMLButtonElement) {
     const feeVal = po.key === 'native' ? String(Math.ceil(po.need * 1e6)) : String(Math.ceil(po.need * 1e6) / 1e6);
     const feeAmt: any = po.key === 'native' ? feeVal : { currency: po.cur, issuer: po.iss, value: feeVal };
     btn.disabled = true;
-    const steps: [string, string][] = [];
-    const draw = () => ctx.modal(`<h2>Creating ${esc(F.name)}</h2><div class="steps">${steps.map(([s, st]) => `<div class="step ${st}"><i>${st === 'ok' ? '✓' : st === 'run' ? '…' : st === 'bad' ? '✕' : '•'}</i>${esc(s)}</div>`).join('')}</div>${steps.some(x => x[1] === 'bad') ? '<button class="grow" onclick="window.closeModal()">Close</button>' : ''}`);
+    const steps: [string, string][] = []; let failMsg = '';
+    const draw = () => ctx.modal(`<h2>Creating ${esc(F.name)}</h2><div class="steps">${steps.map(([s, st]) => `<div class="step ${st}"><i>${st === 'ok' ? '✓' : st === 'run' ? '…' : st === 'bad' ? '✕' : '•'}</i>${esc(s)}</div>`).join('')}</div>${failMsg ? `<p class="dn" style="font-size:.85rem;margin:.6rem 0">${esc(failMsg)}<br>Nothing is lost: the issuer wallet is saved in your vault. The token page has Mint more to send the supply to your wallet.</p>` : ''}${steps.some(x => x[1] === 'bad') ? '<button class="grow" onclick="window.closeModal()">Close</button>' : ''}`);
     const names = ['Create the issuer wallet and keep its key in your vault', `Pay the $${FEE_USD} creation fee (${fmt(po.need)} ${po.sym}) to the genesis wallet`, 'Fund the issuer wallet', 'Set up the issuer (rippling for pools and trading) and record the token details', ...(ICON && ICON.bytes.length ? ['Store the icon on the ledger'] : []), 'Open your trust line to the new token', `Issue ${fmt(supply)} ${F.sym} to your wallet`, ...(H.tab !== 'token' && H.steps ? H.steps(supply) : []), ...(F.pool ? [`Create the AMM pool: ${fmt(poolT)} ${F.sym} + ${fmt(poolP)} ${poolSym} (fee ${poolFee}%)`] : []), ...(F.nf ? ['Give up the freeze right'] : []), ...(F.lock ? ['Lock the supply forever'] : [])];
     names.forEach(n => steps.push([n, 'todo']));
     let k = 0;
-    const run = async (fn: () => Promise<{ ok: boolean; msg?: string }>) => {
+    const run = async (fn: () => Promise<{ ok: boolean; msg?: string }>, tries = 1) => {
       steps[k][1] = 'run';
       draw();
-      const r = await fn();
+      let r = await fn();
+      // the ledger may not have validated the previous step yet: wait and try again before giving up
+      for (let a = 1; !r.ok && a < tries; a++) { await new Promise(res => setTimeout(res, 4500)); r = await fn(); }
       if (!r.ok) {
-        steps[k][1] = 'bad';
+        steps[k][1] = 'bad'; failMsg = String(r.msg || 'refused');
         draw();
         throw new Error(`Stopped at "${steps[k][0]}": ${r.msg}. Anything already done stays on the ledger, and the issuer wallet is saved in your vault.`);
       }
@@ -381,8 +383,12 @@ export async function create(btn: HTMLButtonElement) {
       const ic = ICON;
       await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'AccountSet', Account: issuer.classicAddress, Memos: [{ Memo: { MemoType: hexOf(T_ICON), MemoFormat: hexOf(ic.mime), MemoData: Array.from(ic.bytes).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase() } }] }));
     }
-    await run(() => ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }));
-    await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }));
+    await run(() => ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }), 2);
+    await run(async () => {
+      // make sure the trust line is visible on the ledger before issuing into it
+      try { for (let i = 0; i < 5; i++) { const l: any = await ctx.req('account_lines', { account: acc, peer: issuer.classicAddress, ledger_index: 'validated' }); if ((l.lines || []).some((x: any) => x.currency === cur)) break; await new Promise(res => setTimeout(res, 2500)); } } catch { /* the payment will report any real problem */ }
+      return ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } });
+    }, 4);
     if (H.tab !== 'token' && H.run) await H.run({ issuer, cur, supply, acc, run });
     if (F.pool) await run(() => ctx.submit({ TransactionType: 'AMMCreate', Account: acc, Amount: amtTx({ c: cur, i: issuer.classicAddress }, poolT), Amount2: amtTx(poolAsset2, poolP), TradingFee: Math.round(poolFee * 1000) }));
     if (F.nf) await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'AccountSet', Account: issuer.classicAddress, SetFlag: 6 }));
