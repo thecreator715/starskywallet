@@ -63,6 +63,10 @@ export const cachedRegistry = () => regCache;
 export const iconOf = (key: string): string => { const r: any = regCache.find(t => t.key === key) || {}; return r.icon || r.img || ''; };
 export const imgOf = (key: string): string => { const r: any = regCache.find(t => t.key === key) || {}; return r.img || r.icon || ''; };
 
+/** tokens the operator retired (failed creations): hidden everywhere and their name is free again. The operator's control panel publishes the list; these two are built in. */
+const RETIRED0: { name: string; i: string; s: string }[] = [{ name: 'UBI', i: 'LZrQnLjV', s: 'yCDaP' }, { name: 'LUMAMETALINDEX', i: 'LZHJxbnn', s: '6WvLy' }];
+export const setRetired = (l: any[]) => { try { localStorage.setItem('starsky.retired', JSON.stringify(Array.isArray(l) ? l : [])); } catch {} };
+const isRetired = (name: string, issuer: string) => { let ex: any[] = []; try { ex = JSON.parse(localStorage.getItem('starsky.retired') || '[]'); } catch {} return [...RETIRED0, ...ex].some(r => r && String(r.name).toLowerCase() === String(name).toLowerCase() && String(issuer).startsWith(r.i) && String(issuer).endsWith(r.s)); };
 /** every token created through the token creator on this network: read from the fee payments to the genesis wallet */
 export async function registry(): Promise<TokenMeta[]> {
   return cached('reg' + genesisAddr(), 30000, async () => {
@@ -91,6 +95,7 @@ export async function registry(): Promise<TokenMeta[]> {
           } else if (typeof dl === 'object' || Number(dl || 0) / 1e6 + 1e-9 < FEE_LUMA) continue;
           const key = akey({ c: j.c, i: j.i });
           if (out.some(o => o.key === key)) continue;
+          if (isRetired(String(j.n || hexName(j.c)), j.i)) continue;
           out.push({ key, feeKey, a: { c: j.c, i: j.i }, name: String(j.n || hexName(j.c)).slice(0, 24), creator: t.Account, desc: '', site: '', icon: '', ms: t.date ? (t.date + 946684800) * 1000 : 0, hash: t.hash || x.hash || '', supply0: Number(j.s || 0) });
         } catch {}
       }

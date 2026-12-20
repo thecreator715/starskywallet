@@ -8,6 +8,7 @@ import { ctx } from './ctx.ts';
 import * as M from './market.ts';
 import { Asset, NATIVE, amtTx, esc, fmt, fromKey, hexName, nameToCur, short, ago, rippleToMs } from './util.ts';
 import { tryReq as chainTry } from './chain.ts';
+import * as T from './tokens.ts';
 
 const $ = (id: string) => document.getElementById(id);
 const setHtml = (id: string, h: string) => { const e = $(id) as any; if (e && e.__h !== h) { e.innerHTML = h; e.__h = h; } };
@@ -126,7 +127,7 @@ async function tryOperator() {
   await new Promise<void>(done => {
     const list = [...new Set(cands)]; let left = list.length, won = false;
     if (!left) return done();
-    for (const u of list) loadOperator(u).then(j => { if (won) return; won = true; OP.snap = j; OP.err = ''; OP.at = Date.now(); OP.url = u; done(); }, (e: any) => { OP.err = String(e?.message || e); if (--left === 0 && !won) done(); });
+    for (const u of list) loadOperator(u).then(j => { if (won) return; won = true; OP.snap = j; try { T.setRetired((j as any).retired || []); } catch {} OP.err = ''; OP.at = Date.now(); OP.url = u; done(); }, (e: any) => { OP.err = String(e?.message || e); if (--left === 0 && !won) done(); });
   });
 }
 function applyOperator(): string {
