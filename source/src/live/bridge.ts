@@ -263,6 +263,7 @@ const saveUi = () => { try { localStorage.setItem(UIK + ctx.netKey(), JSON.strin
 export function bridgeShell() {
   return `<div id="br" class="brpage" style="position:relative"><div class="brtop"><div id="br_head"></div><div id="br_tabs" class="seg"></div></div><div id="br_pend"></div>
   <div class="brmain"><div id="br_deck"></div><div class="card" id="br_xfer"></div></div>
+  <div class="card" id="br_conv" style="margin-top:.8rem"></div>
   <div style="height:.8rem"></div>
   <div id="brp_activity" class="brpane"><div class="card"><div class="row" style="justify-content:space-between"><div class="k" style="margin:0">Your bridge activity (read from both ledgers)</div><button class="sm ghost" onclick="window.br.refresh()">Refresh</button></div><div id="br_hist" style="overflow:auto">${(() => { try { return localStorage.getItem('starsky.br.hist.' + ctx.netKey() + '.' + ctx.account()) || ''; } catch { return ''; } })() || '<div class="mut" style="padding:1rem">Reading…</div>'}</div></div></div>
   <div id="brp_wallets" class="brpane" style="display:none"><div id="br_bw" class="card"><div class="mut" style="padding:.8rem">Reading both bridge wallets…</div></div></div>
@@ -474,7 +475,21 @@ function walletOptions(kind: 'luma' | 'xrpl') {
   const xw = xrplWallets();
   return xw.map(w => `<option value="${esc(w.address)}" ${w.address === selX() ? 'selected' : ''}>${esc(w.label)} · ${esc(short(w.address, 6, 5))}</option>`).join('') || '<option value="">No XRPL wallet (Wallets → XRPL → import seed)</option>';
 }
+const CV = { a: 'XRP', b: 'USD', amt: '1' };
+const convAssets = (): string[] => { const k = new Set<string>(['XRP', 'LUMA', 'USD']); const pr = (OP.snap && OP.snap.prices) || {}; for (const l of lanes()) k.add(l.asset); for (const n of Object.keys(pr)) if (typeof pr[n] === 'number' && pr[n] > 0) k.add(n); return [...k].filter(a => pxOf(a) != null).sort((x, y) => x === 'USD' ? -1 : y === 'USD' ? 1 : x.localeCompare(y)); };
+function paintConv() {
+  const e = $('br_conv'); if (!e) return; const A = convAssets(); if (!A.length) { e.innerHTML = '<div class="mut">Waiting for prices from the operator feed…</div>'; return; }
+  if (!A.includes(CV.a)) CV.a = A[0]; if (!A.includes(CV.b)) CV.b = A.find(x => x !== CV.a) || A[0];
+  const n = parseFloat(CV.amt) || 0, usd = usdOf(CV.a, n), pb = pxOf(CV.b), got = usd != null && pb ? usd / pb : null, rate = pxOf(CV.a) && pb ? (pxOf(CV.a) as number) / pb : null;
+  const opt = (sel: string) => A.map(a => `<option value="${esc(a)}" ${a === sel ? 'selected' : ''}>${esc(a)}</option>`).join('');
+  const fee = (OP.snap && OP.snap.fee) || null;
+  e.innerHTML = `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem"><div><div class="k" style="margin:0">Value estimator</div><div class="mut" style="font-size:.8rem">What any bridged token is worth in any other, at today's dollar price. Estimates only, the bridge fee is shown in the transfer box.</div></div><span class="mut" style="font-size:.75rem">prices from the operator feed</span></div>
+  <div class="row" style="gap:.6rem;margin-top:.7rem;align-items:center;flex-wrap:wrap"><input class="grow" style="min-width:140px;font-size:1.2rem" inputmode="decimal" value="${esc(CV.amt)}" oninput="window.br.cvAmt(this.value)"><select onchange="window.br.cvA(this.value)">${opt(CV.a)}</select><button class="ghost" onclick="window.br.cvFlip()" title="Swap">⇄</button><select onchange="window.br.cvB(this.value)">${opt(CV.b)}</select></div>
+  <div class="row" style="gap:1.2rem;margin-top:.8rem;flex-wrap:wrap"><div><div class="mut" style="font-size:.75rem">${esc(fmt(n, 6))} ${esc(CV.a)} is worth</div><div style="font-size:1.4rem;font-weight:800">${usd == null ? '–' : fUsd(usd)}</div></div><div><div class="mut" style="font-size:.75rem">which equals about</div><div style="font-size:1.4rem;font-weight:800">${got == null ? '–' : fmt(got, 6) + ' ' + esc(CV.b)}</div></div><div><div class="mut" style="font-size:.75rem">rate</div><div style="font-size:1rem;font-weight:700">${rate == null ? '–' : '1 ' + esc(CV.a) + ' = ' + fmt(rate, 6) + ' ' + esc(CV.b)}</div><div class="mut" style="font-size:.75rem">${pxOf(CV.a) ? '1 ' + esc(CV.a) + ' = ' + fUsd(pxOf(CV.a)) : ''}</div></div></div>${fee ? '' : ''}
+  <div class="row" style="gap:.4rem;flex-wrap:wrap;margin-top:.7rem">${A.filter(a => a !== CV.a).slice(0, 12).map(a => `<button class="sm ghost" onclick="window.br.cvB('${esc(a)}')">${esc(a)} ${usd != null && pxOf(a) ? '<small class="mut">' + fmt(usd / (pxOf(a) as number), 4) + '</small>' : ''}</button>`).join('')}</div>`;
+}
 function paintXfer() {
+  try { paintConv(); } catch {}
   if (ST.lastX !== ctx.xrpl()) { const first = ST.lastX === undefined; ST.lastX = ctx.xrpl(); if (ctx.xrpl()) ST.dir = 'in'; else if (!first) ST.dir = 'out'; }   // XRPL tab: bridge XRPL → LUMA from the selected XRPL wallet, like LUMA → XRPL from a LUMA wallet
   const L = lanes().slice().sort(byPri), ln = laneOf(), out = ST.dir === 'out', nat = ctx.native();
   const xw = xrplWallets();
@@ -800,6 +815,8 @@ export const brApi = {
     awaitArrival(fl, p.srcId, p.destNet, p.dest).then(() => paintPending());
   },
   forget() { X.pendingSet(null); paintPending(); },
+  cvAmt(v: string) { CV.amt = v; const e = $('br_conv'); if (e) { const act = document.activeElement as HTMLInputElement; paintConv(); const i = e.querySelector('input') as HTMLInputElement; if (i && act && act.tagName === 'INPUT') { i.focus(); i.setSelectionRange(v.length, v.length); } } },
+  cvA(v: string) { CV.a = v; paintConv(); }, cvB(v: string) { CV.b = v; paintConv(); }, cvFlip() { const t = CV.a; CV.a = CV.b; CV.b = t; paintConv(); },
   tab(t: string) { ST.tab = t; saveUi(); paintTabs(); },
   chg() { const d = $('br_dst') as HTMLInputElement; if (d) { d.style.display = ''; d.focus(); d.select(); } },
   pct(f: number) {
