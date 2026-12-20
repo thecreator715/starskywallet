@@ -139,7 +139,7 @@ function listHtml(allRows: Row[], un: number | null) {
         <td class="r mono">${fmt(r.rev, 6)}<div class="mut" style="font-size:.7rem">${esc(nm(r.p.a1))} per ${esc(nm(r.p.a2))}</div>${pctHtml(c.rev)}</td>
         <td class="r">${dual(r.valU, r.valN, nat)}${pctHtml(c.tvl)}</td>
         <td class="r">${r.p.fee}%</td>
-        <td class="r">${r.share > 0 ? (r.share * 100).toFixed(r.share < 0.0001 ? 6 : r.share < 0.01 ? 4 : 2) + '%' : '0.00%'}${pos ? `<div class="mut" style="font-size:.7rem">${un != null ? usd(pos.v * un) : fmt(pos.v, 2) + ' ' + esc(nat)}</div><div class="${dcol(pos.d)}" style="font-size:.7rem">24h ${pos.d == null ? '–' : un != null ? dsg(pos.d * un, n => usd(n)) : dsg(pos.d, n => fmt(n, 2))}</div>` : ''}</td>
+        <td class="r">${r.share > 0 ? (r.share * 100).toFixed(r.share < 0.0001 ? 6 : r.share < 0.01 ? 4 : 2) + '%' : '0.00%'}${r.share > 0 ? `<div class="mut" style="font-size:.7rem">${fmt(r.bal, 4)} LP</div><div style="font-size:.7rem">${fmt(r.p.r1 * r.share, 4)} ${esc(nm(r.p.a1))}<br>+ ${fmt(r.p.r2 * r.share, 4)} ${esc(nm(r.p.a2))}</div>` : ''}${pos ? `<div class="mut" style="font-size:.7rem">${un != null ? usd(pos.v * un) : fmt(pos.v, 2) + ' ' + esc(nat)}</div><div class="${dcol(pos.d)}" style="font-size:.7rem">24h ${pos.d == null ? '–' : un != null ? dsg(pos.d * un, n => usd(n)) : dsg(pos.d, n => fmt(n, 2))}</div>` : ''}</td>
         <td class="r" onclick="event.stopPropagation()"><div class="row" style="justify-content:flex-end;gap:.3rem"><button class="sm pri" onclick="window.openDepositModal(${r.idx})">Deposit</button><button class="sm" onclick="window.openWithdrawModal(${r.idx})">Withdraw</button><button class="sm pri acc" onclick="window.pl.trade(${r.idx})">Trade</button></div></td></tr>`;
     })
     .join('');

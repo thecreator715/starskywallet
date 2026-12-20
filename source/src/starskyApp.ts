@@ -902,7 +902,7 @@ export async function refreshAccount(quiet = false) {
       const ok = <T,>(p: Promise<any>, f: (r: any) => T, d: T): Promise<T> => p.then(f, () => d);
       // everything the account needs, asked at the same time (it used to be six requests one after another, on every ledger)
       const [ln, mp, nf, tx, of] = await Promise.all([
-        ok(cl.request({ command: 'account_lines', account: a.address, ledger_index: 'validated' }), (r: any) => (r.result.lines || []) as any[], lines),
+        ok((async () => { let all: any[] = [], marker: any = undefined; for (let i = 0; i < 12; i++) { const r: any = await cl.request({ command: 'account_lines', account: a.address, ledger_index: 'validated', limit: 400, ...(marker ? { marker } : {}) }); all = all.concat(r.result.lines || []); marker = r.result.marker; if (!marker) break; } return all; })(), (x: any[]) => x, lines),
         heavy ? ok(cl.request({ command: 'account_objects', account: a.address, type: 'mptoken', ledger_index: 'validated' }), (r: any) => ((r.result.account_objects || []) as any[]).map(o => ({ id: o.MPTokenIssuanceID, amount: String(o.MPTAmount || '0') })), [] as any[]) : Promise.resolve(null),
         heavy ? ok(cl.request({ command: 'account_nfts', account: a.address, ledger_index: 'validated', limit: 100 }), (r: any) => (r.result.account_nfts || []) as any[], [] as any[]) : Promise.resolve(null),
         heavy ? ok(cl.request({ command: 'account_tx', account: a.address, limit: 60 }), (r: any) => (r.result.transactions || []) as any[], [] as any[]) : Promise.resolve(null),
