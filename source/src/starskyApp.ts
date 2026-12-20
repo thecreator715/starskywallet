@@ -3060,12 +3060,18 @@ export function initWindowBindings() {
       const asset1 = c1.toUpperCase() === 'LUMA' || c1.toUpperCase() === 'XRP' || !i1 ? NATIVE : { c: nameToCur(c1), i: toClassic(i1) };
       const asset2 = c2.toUpperCase() === 'LUMA' || c2.toUpperCase() === 'XRP' || !i2 ? NATIVE : { c: nameToCur(c2), i: toClassic(i2) };
 
+      // check the wallet really holds both deposits (and keeps the reserve + the pool-creation fee) so the ledger does not answer tecUNFUNDED_AMM
+      { const need = (x: any, n: number, nm: string) => { const have = availOf(x); return have + 1e-9 < n ? `${nm}: you can spend ${fq(have)} but the deposit is ${fq(n)}${x.c === 'native' ? ' (the locked reserve and the pool fee are kept back)' : x.i && !lineOf(x) ? ' (this wallet has no trust line or balance for it: add the token first)' : ''}.` : ''; };
+        const m = need(asset1, a1 + (asset1.c === 'native' ? reserveInc() + 1 : 0), c1.toUpperCase() || 'Asset 1') || need(asset2, a2 + (asset2.c === 'native' ? reserveInc() + 1 : 0), c2.toUpperCase() || 'Asset 2');
+        if (m) throw new Error('Not enough to create this pool. ' + m);
+        if (JSON.stringify(asset1) === JSON.stringify(asset2)) throw new Error('Pick two different assets.'); }
       const tx = {
         TransactionType: 'AMMCreate',
         Account: activeAccount()!.address,
         Amount: amtTx(asset1, a1),
         Amount2: amtTx(asset2, a2),
         TradingFee: Math.round(fee * 1000),
+        Fee: String(Math.round(reserveInc() * 1e6)),   // pool creation burns one owner reserve as its fee
       };
 
       closeModal();
