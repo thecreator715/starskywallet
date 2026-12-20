@@ -511,7 +511,7 @@ function paintXfer() {
     <select id="br_xw" ${(out ? !(ctx.xrpl() && lumaWallets().length > 1) : xw.length < 2) ? 'style="display:none"' : 'class="grow" style="margin-top:.7rem;width:100%"'} onchange="${out ? 'window.br.lw(this.value)' : 'window.br.est()'}">${out ? walletOptions('luma') : walletOptions('xrpl')}</select>
     <div class="row" style="gap:.5rem;margin-top:.8rem"><input id="br_amt" class="grow" style="font-size:1.4rem;padding:.7rem" placeholder="0.00 ${esc(from)}" inputmode="decimal" oninput="window.br.est()"></div>
     <div class="row" style="gap:.4rem;margin-top:.4rem;justify-content:flex-end"><button class="sm ghost" onclick="window.br.pct(.25)">25%</button><button class="sm ghost" onclick="window.br.pct(.5)">50%</button><button class="sm ghost" onclick="window.br.pct(.75)">75%</button><button class="sm ghost" onclick="window.br.pct(1)">Max</button></div>
-    <div id="br_recv" style="margin-top:.7rem;min-height:1.3rem"></div>
+    ${out ? `<div class="row" style="gap:.5rem;margin-top:.7rem;align-items:center"><span class="mut" style="font-size:.8rem">Receive on XRPL as</span><select class="grow" onchange="window.br.want(this.value)"><option value="">Same token (${esc(ln.xrpl)})</option>${L.filter(l => l.id !== ln.id && pxOf(l.asset) != null && !(l.id === 'luma' && !showLumax())).map(l => `<option value="${esc(l.asset)}" ${ST.want === l.asset ? 'selected' : ''}>${esc(l.xrpl)} at today's dollar value</option>`).join('')}</select></div>` : ''}<div id="br_recv" style="margin-top:.7rem;min-height:1.3rem"></div>
     <div class="row" style="justify-content:space-between;align-items:center;gap:.5rem;margin-top:.5rem;font-size:.84rem;flex-wrap:wrap"><span class="mut">To: ${mine ? `<b>${esc((mine as any).label || 'your wallet')}</b> ${esc(short(dst, 8, 6))}` : dst ? esc(short(dst, 8, 6)) : '<span class="dn">no destination yet</span>'}</span><button class="sm ghost" onclick="window.br.chg()">${mine ? 'Send to a different address' : 'Edit address'}</button></div>
     <datalist id="br_book">${(ctx.book ? ctx.book() : []).map(b => `<option value="${esc(b.addr)}">${esc(b.name)}</option>`).join('')}</datalist><input id="br_dst" list="br_book" class="grow" style="${mine || !out && dst ? 'display:none;' : ''}width:100%;margin-top:.4rem" placeholder="${out ? 'Destination on XRPL (r…, optional :tag)' : 'Destination on LUMA (L… / T…)'}" value="${esc(dst)}" oninput="window.br.est()">
     <div id="br_warn" style="margin-top:.5rem"></div>
@@ -577,6 +577,7 @@ async function estimateNow() {
     row('Fee', `${fmt(p.fee, 6)} ${esc(from)}${withUsd(ln.asset, p.fee)}`);
     row('Network cost', `<span class="mut">about ${out ? '0.00001 ' + esc(ctx.native()) + ' on LUMA' : '0.00001 XRP on XRPL'} for the transaction itself; the bridge fee above covers the other side</span>`);
     row('You send', `${fmt(amt, 6)} ${esc(from)}${withUsd(ln.asset, amt)}`); row('You receive about', `<b>${fmt(p.net, 6)} ${esc(to)}</b>${withUsd(ln.asset, p.net)}`); if (pxOf(ln.asset) == null) row('Dollar value', '<span class="mut">no market price yet for ' + esc(ln.asset === 'USD' ? 'USD' : ln.xrpl) + ': it moves 1:1 minus the fee, same amount on both sides</span>'); else row('Value kept', `<span class="mut">${fUsd(usdOf(ln.asset, p.net))} of ${fUsd(usdOf(ln.asset, amt))} (the fee is the difference)</span>`);
+    if (out && ST.want && ST.want !== ln.asset) { const wl = lanes().find(l => l.asset === ST.want), pi = pxOf(ln.asset), po = pxOf(ST.want); if (wl && pi && po) { const got = Math.floor((p.net * pi / po) * 1e6) / 1e6; row('Paid out instead as', `<b>${fmt(got, 6)} ${esc(wl.xrpl)}</b>${withUsd(ST.want, got)}`); row('Rate', `<span class="mut">1 ${esc(ln.luma)} = ${fmt(pi / po, 6)} ${esc(wl.xrpl)}, the operator checks the dollar prices again when it pays</span>`); } else problems.push('No dollar price for that token yet, pick the same token instead.'); }
     row('Left in your wallet', `${fmt(Math.max(0, have - amt), 6)} ${esc(from)}${withUsd(ln.asset, Math.max(0, have - amt))}`);
     if (amt > have) problems.push(`You only have ${fmt(have, 6)} ${from}.`);
     if (amt < r.min) problems.push(`Below the minimum of ${fmt(r.min, 4)} ${from}.`);
@@ -808,7 +809,7 @@ export const brApi = {
   ...nbApi,
   refresh() { bridgeLoad(); },
   dir(d: string) { ST.dir = d; saveUi(); paintXfer(); paintClaim(); },
-  lane(l: string) { ST.lane = l; saveUi(); paintXfer(); paintClaim(); },
+  lane(l: string) { ST.lane = l; ST.want = ""; saveUi(); paintXfer(); paintClaim(); },
   resume() {
     const p = X.pendingGet(); if (!p) return paintPending();
     const fl = flowModal({ title: 'Bridge transfer in progress', rows: [['To wallet', `<span class="mono">${esc(short(p.dest, 10, 8))}</span> (${p.destNet === 'xrpl' ? 'XRPL' : 'LUMA'})`], ['Started', ago(Date.now() - p.t) + ' ago']], steps: ['Sign and send', 'Validated on the source ledger', 'Bridge confirms and pays out', 'Arrives in your wallet'] });
@@ -817,7 +818,8 @@ export const brApi = {
   },
   forget() { X.pendingSet(null); paintPending(); },
   cvAmt(v: string) { CV.amt = v; const e = $('br_conv'); if (e) { const act = document.activeElement as HTMLInputElement; paintConv(); const i = e.querySelector('input') as HTMLInputElement; if (i && act && act.tagName === 'INPUT') { i.focus(); i.setSelectionRange(v.length, v.length); } } },
-  cvUse(w: 'a' | 'b') { const a = w === 'a' ? CV.a : CV.b, n = parseFloat(CV.amt) || 0, usd = usdOf(CV.a, n), pb = pxOf(CV.b), v = w === 'a' ? n : (usd != null && pb ? usd / pb : 0), l = lanes().find(x => x.asset === a); if (!l || !(v > 0)) return; ST.lane = l.id; saveUi(); paintXfer(); const i = $('br_amt') as HTMLInputElement; if (i) { i.value = String(Math.floor(v * 1e6) / 1e6); (window as any).br.est(); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); } },
+  want(v: string) { ST.want = v; estimate(); },
+  cvUse(w: 'a' | 'b') { const a = w === 'a' ? CV.a : CV.b, n = parseFloat(CV.amt) || 0, usd = usdOf(CV.a, n), pb = pxOf(CV.b), v = w === 'a' ? n : (usd != null && pb ? usd / pb : 0), l = lanes().find(x => x.asset === a); if (!l || !(v > 0)) return; ST.lane = l.id; ST.want = ''; saveUi(); paintXfer(); const i = $('br_amt') as HTMLInputElement; if (i) { i.value = String(Math.floor(v * 1e6) / 1e6); (window as any).br.est(); i.scrollIntoView({ behavior: 'smooth', block: 'center' }); } },
   cvA(v: string) { CV.a = v; paintConv(); }, cvB(v: string) { CV.b = v; paintConv(); }, cvFlip() { const t = CV.a; CV.a = CV.b; CV.b = t; paintConv(); },
   tab(t: string) { ST.tab = t; saveUi(); paintTabs(); },
   chg() { const d = $('br_dst') as HTMLInputElement; if (d) { d.style.display = ''; d.focus(); d.select(); } },
@@ -935,7 +937,7 @@ export const brApi = {
         let Amount: any;
         if (ln.luma === ctx.native()) Amount = String(Math.round(amt * 1e6));
         else { const iss = await lumaIss(ln); const l = ((ST.bal.L && ST.bal.L.lines) || []).find((z: any) => z.account === iss && hexName(z.currency) === ln.luma); if (!l) throw new Error(`You hold no ${ln.luma} on this wallet.`); Amount = amtTx({ c: l.currency, i: iss } as Asset, amt); }
-        const r = await lsubmit({ TransactionType: 'Payment', Account: lumaAcc(), Destination: v, Amount, Memos: [{ Memo: { MemoType: hex(MEMO_TYPE), MemoData: hex('xrpl:' + addr + (tag != null ? ':' + tag : '')) } }] });
+        const r = await lsubmit({ TransactionType: 'Payment', Account: lumaAcc(), Destination: v, Amount, Memos: [{ Memo: { MemoType: hex(MEMO_TYPE), MemoData: hex('xrpl:' + addr + (tag != null ? ':' + tag : '') + (ST.want && ST.want !== ln.asset ? ' want=' + ST.want : '')) } }] });
         if (!r.ok) throw new Error('Rejected on LUMA: ' + r.msg);
         srcId = 'l:' + (r.hash || ''); fl.step(0, 'ok'); fl.step(1, 'ok', short(r.hash || '', 8, 6));
         say(`Sent. Transaction ${short(r.hash || '', 8, 6)} is validated on LUMA.`);
