@@ -390,10 +390,17 @@ export async function create(btn: HTMLButtonElement) {
     }
     await run(() => ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }), 2);
     await run(async () => {
-      // make sure the trust line is visible on the ledger before issuing into it
-      try { for (let i = 0; i < 5; i++) { const l: any = await ctx.req('account_lines', { account: acc, peer: issuer.classicAddress, ledger_index: 'validated' }); if ((l.lines || []).some((x: any) => x.currency === cur)) break; await new Promise(res => setTimeout(res, 2500)); } } catch { /* the payment will report any real problem */ }
-      return ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } });
-    }, 4);
+      // wait (up to ~75 s: the ledger can be slow) until the trust line is visible on the validated ledger; if it never shows up, send the TrustSet again once
+      const seen = async () => { try { const l: any = await ctx.req('account_lines', { account: acc, peer: issuer.classicAddress, ledger_index: 'validated' }); return (l.lines || []).some((x: any) => String(x.currency).toUpperCase() === cur.toUpperCase()); } catch { return false; } };
+      let ok = false;
+      for (let i = 0; i < 30 && !ok; i++) {
+        ok = await seen(); if (ok) break;
+        if (i === 12) await ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } });
+        await new Promise(res => setTimeout(res, 2500));
+      }
+      if (!ok) return { ok: false, msg: 'Your trust line to the new token is still not visible on the ledger after about 75 seconds. Nothing is lost: the issuer wallet is in your vault. Try "Mint more" on the token page in a minute' };
+      return ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) }, _skipSafe: true });
+    }, 3);
     if (H.tab !== 'token' && H.run) await H.run({ issuer, cur, supply, acc, run });
     if (F.pool) await run(() => ctx.submit({ TransactionType: 'AMMCreate', Account: acc, Amount: amtTx({ c: cur, i: issuer.classicAddress }, poolT), Amount2: amtTx(poolAsset2, poolP), TradingFee: Math.round(poolFee * 1000) }));
     if (F.nf) await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'AccountSet', Account: issuer.classicAddress, SetFlag: 6 }));

@@ -1047,11 +1047,12 @@ async function again<T>(luma: boolean, f: () => Promise<T>, n = 4): Promise<T> {
   throw err;
 }
 export async function submitTx(tx: any, seed?: string, luma = false) {
+  const skipSafe = !!(tx && tx._skipSafe); if (skipSafe) { tx = { ...tx }; delete tx._skipSafe; }   // set only by the token creator for the issuer's own first payment, after it has itself checked the trust line
   const a = activeAccount();
   if (!st.client || (!a && !seed)) throw new Error('No active account or connection');
 
   { const big = await More.largeGuard({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); if (big) return { ok: false, msg: big }; }
-  { const stop = await SF.preflight({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); if (stop) return { ok: false, msg: stop }; }
+  if (!skipSafe) { const stop = await SF.preflight({ ...tx, Account: tx.Account || (seed ? '' : a?.address) }); if (stop) return { ok: false, msg: stop }; }
   const dup = NL.guard({ ...tx, Account: tx.Account || (seed ? '' : a?.address) });
   if (dup) return { ok: false, msg: dup };
   let cl: any, w: any, p: any;
