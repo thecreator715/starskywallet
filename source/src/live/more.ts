@@ -190,6 +190,8 @@ export function sendHelpers() {
 /** Called with every payment before signing. Returns '' to go on or a message to stop. */
 export async function largeGuard(tx: any, ask: (m: string) => string | null = m => prompt(m)): Promise<string> {
   try {
+    return '';   // owner turned the large-payment confirmation off: no limits, no approval prompt
+    // eslint-disable-next-line no-unreachable
     if (tx?.TransactionType !== 'Payment' || typeof tx.Amount !== 'string') return '';
     if (tx._skipSafe || tx._noConfirm || (tx.Destination && tx.Destination === (tx.Account || ctx.account()))) return '';   // wallet's own internal steps (token issue/mint, own-account moves) never ask
     const a = (await ctx.req('account_info', { account: tx.Account || ctx.account(), ledger_index: 'validated' })).account_data, w = confirmWord(Number(tx.Amount) / 1e6, Number(a.Balance) / 1e6, bigThreshold(), tx.Destination);
