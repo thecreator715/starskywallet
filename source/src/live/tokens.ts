@@ -390,17 +390,17 @@ export async function create(btn: HTMLButtonElement) {
     }
     await run(() => ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } }), 2);
     await run(async () => {
-      // wait (up to ~75 s: the ledger can be slow) until the trust line is visible on the validated ledger; if it never shows up, send the TrustSet again once
-      const seen = async () => { try { const l: any = await ctx.req('account_lines', { account: acc, peer: issuer.classicAddress, ledger_index: 'validated' }); return (l.lines || []).some((x: any) => String(x.currency).toUpperCase() === cur.toUpperCase()); } catch { return false; } };
-      let ok = false;
-      for (let i = 0; i < 30 && !ok; i++) {
-        ok = await seen(); if (ok) break;
-        if (i === 12) await ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } });
-        await new Promise(res => setTimeout(res, 2500));
+      // don't depend on reading the trust line back (that read is what was failing): just send the payment and let the ledger answer.
+      // "no path / no line" means the trust line is not validated yet: wait, re-send the TrustSet once, and try again (about 90 s in all)
+      let last: any = { ok: false, msg: 'not sent' };
+      for (let i = 0; i < 22; i++) {
+        last = await ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) }, _skipSafe: true });
+        if (last.ok) return last;
+        if (i === 3) await ctx.submit({ TransactionType: 'TrustSet', Account: acc, LimitAmount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) } });
+        await new Promise(res => setTimeout(res, 4000));
       }
-      if (!ok) return { ok: false, msg: 'Your trust line to the new token is still not visible on the ledger after about 75 seconds. Nothing is lost: the issuer wallet is in your vault. Try "Mint more" on the token page in a minute' };
-      return ctx.submitAs(issuer.seed as string, { TransactionType: 'Payment', Account: issuer.classicAddress, Destination: acc, Amount: { currency: cur, issuer: issuer.classicAddress, value: String(supply) }, _skipSafe: true });
-    }, 3);
+      return { ok: false, msg: 'The ledger refused the payment for about 90 seconds: ' + String(last.msg || 'no reason given') };
+    });
     if (H.tab !== 'token' && H.run) await H.run({ issuer, cur, supply, acc, run });
     if (F.pool) await run(() => ctx.submit({ TransactionType: 'AMMCreate', Account: acc, Amount: amtTx({ c: cur, i: issuer.classicAddress }, poolT), Amount2: amtTx(poolAsset2, poolP), TradingFee: Math.round(poolFee * 1000) }));
     if (F.nf) await run(() => ctx.submitAs(issuer.seed as string, { TransactionType: 'AccountSet', Account: issuer.classicAddress, SetFlag: 6 }));
@@ -532,10 +532,10 @@ Object.assign(tkApi, {
     const m = MGL[MGSEL], n = parseFloat(val('tkm_mint')); mErr('');
     if (!(n > 0) || m.supply + n > 1e15) return mErr('Enter an amount above zero.');
     b.disabled = true;
-    // make sure your wallet trusts this token (open the line if it does not, then wait for the ledger to show it)
-    const me = ctx.account() as string, has = async () => { try { const l: any = await ctx.req('account_lines', { account: me, peer: m.issuer, ledger_index: 'validated' }); return (l.lines || []).some((x: any) => String(x.currency).toUpperCase() === String(m.cur).toUpperCase()); } catch { return false; } };
-    if (!(await has())) { await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: m.cur, issuer: m.issuer, value: '1000000000000' } }); for (let i = 0; i < 24 && !(await has()); i++) await new Promise(res => setTimeout(res, 2500)); }
-    const r = await ctx.submitAs(m.seed, { TransactionType: 'Payment', Account: m.issuer, Destination: me, Amount: { currency: m.cur, issuer: m.issuer, value: String(n) }, _skipSafe: true });
+    const me = ctx.account() as string;
+    try { await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: m.cur, issuer: m.issuer, value: '1000000000000' } }); } catch {}
+    let r: any = { ok: false, msg: 'not sent' };
+    for (let i = 0; i < 15; i++) { r = await ctx.submitAs(m.seed, { TransactionType: 'Payment', Account: m.issuer, Destination: me, Amount: { currency: m.cur, issuer: m.issuer, value: String(n) }, _skipSafe: true }); if (r.ok) break; await new Promise(res => setTimeout(res, 4000)); }
     if (r.ok) await mDone(`Minted ${fmt(n)} ${m.name}`); else { mErr('Mint failed: ' + (r.msg || '')); b.disabled = false; }
   },
   async burn(b: HTMLButtonElement) {
