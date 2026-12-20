@@ -64,7 +64,7 @@ export const iconOf = (key: string): string => { const r: any = regCache.find(t 
 export const imgOf = (key: string): string => { const r: any = regCache.find(t => t.key === key) || {}; return r.img || r.icon || ''; };
 
 /** tokens the operator retired (failed creations): hidden everywhere and their name is free again. The operator's control panel publishes the list; these two are built in. */
-const RETIRED0: { name: string; i: string; s: string }[] = [{ name: 'UBI', i: 'LZrQnLjV', s: 'yCDaP' }, { name: 'LUMAMETALINDEX', i: 'LZHJxbnn', s: '6WvLy' }];
+const RETIRED0: { name: string; i: string; s: string }[] = [{ name: 'UBI', i: 'LZrQnLjV', s: 'yCDaP' }, { name: 'UBI', i: 'LZmmTcws', s: 'LNXVA' }, { name: 'UBI', i: 'Lei6giqK', s: '41WjC' }, { name: 'UBI', i: 'L5Wb5HDd', s: 'gb9JJ' }, { name: 'LUMAMETALINDEX', i: 'LZHJxbnn', s: '6WvLy' }];
 export const setRetired = (l: any[]) => { try { localStorage.setItem('starsky.retired', JSON.stringify(Array.isArray(l) ? l : [])); } catch {} };
 const isRetired = (name: string, issuer: string) => { let ex: any[] = []; try { ex = JSON.parse(localStorage.getItem('starsky.retired') || '[]'); } catch {} return [...RETIRED0, ...ex].some(r => r && String(r.name).toLowerCase() === String(name).toLowerCase() && String(issuer).startsWith(r.i) && String(issuer).endsWith(r.s)); };
 /** every token created through the token creator on this network: read from the fee payments to the genesis wallet */

@@ -41,7 +41,7 @@ import * as Nft from './live/nft.ts';
 import * as Hist from './live/history.ts';
 import * as WAct from './live/walletact.ts';
 import * as Hold from './live/holders.ts';
-import { tkApi } from './live/tokens.ts';
+import { tkApi, cachedRegistry as cachedReg } from './live/tokens.ts';
 import './live/tokentabs.ts';
 import * as Tc from './live/tokenctl.ts';
 import * as Hub from './live/tokenhub.ts';
@@ -2990,15 +2990,15 @@ export function initWindowBindings() {
       <h2>Create Liquidity Pool (XLS-30)</h2>
       <p class="mut" style="margin:.4rem 0">Deposit starting assets to initialize an on-ledger automated market maker pool.</p>
       <div class="row">
-        <input id="cp_c1" class="grow" placeholder="Asset 1 Currency (LUMA or USD, GOLD)" value="LUMA">
-        <input id="cp_i1" class="grow" placeholder="Asset 1 Issuer (leave empty for native)">
+        <input id="cp_c1" class="grow" list="cp_dlc" autocomplete="off" placeholder="Asset 1 Currency (LUMA or USD, GOLD)" value="LUMA" oninput="window.cpFill(1)" onchange="window.cpFill(1)">
+        <input id="cp_i1" class="grow" list="cp_dli1" autocomplete="off" placeholder="Asset 1 Issuer (leave empty for native)" oninput="window.cpEst()"><datalist id="cp_dli1"></datalist>
       </div>
       <div class="row">
         <input id="cp_a1" class="grow" placeholder="Asset 1 Deposit Amount" inputmode="decimal" oninput="window.cpEst()">
       </div>
       <div class="row" style="margin-top:1rem">
-        <input id="cp_c2" class="grow" placeholder="Asset 2 Currency (e.g. USD, GOLD)">
-        <input id="cp_i2" class="grow" placeholder="Asset 2 Issuer address">
+        <input id="cp_c2" class="grow" list="cp_dlc" autocomplete="off" placeholder="Asset 2 Currency (e.g. USD, GOLD)" oninput="window.cpFill(2)" onchange="window.cpFill(2)"><datalist id="cp_dlc"></datalist>
+        <input id="cp_i2" class="grow" list="cp_dli2" autocomplete="off" placeholder="Asset 2 Issuer address" oninput="window.cpEst()"><datalist id="cp_dli2"></datalist>
       </div>
       <div class="row">
         <input id="cp_a2" class="grow" placeholder="Asset 2 Deposit Amount" inputmode="decimal" oninput="window.cpEst()">
@@ -3013,6 +3013,26 @@ export function initWindowBindings() {
       </div>
     `);
     void PC.loadPrices();
+  };
+  // every token the wallet knows (created tokens, pool assets, trust lines): typing a currency fills its issuer, or offers the choices when several issuers use the same name
+  const cpKnown = (): { name: string; issuer: string; mine: boolean }[] => {
+    const out: { name: string; issuer: string; mine: boolean }[] = [], seen = new Set<string>(), L = (a: string) => { try { return LumaAddr.toL(a); } catch { return a; } };
+    const mine = new Set((st.lines || []).map((l: any) => String(l.currency) + ':' + l.account));
+    const add = (name: string, issuerClassic: string, cur?: string) => { if (!name || !issuerClassic || issuerClassic.startsWith('L') && issuerClassic.length > 30 && false) return; const k = name.toLowerCase() + ':' + issuerClassic; if (seen.has(k)) return; seen.add(k); out.push({ name, issuer: L(issuerClassic), mine: mine.has((cur || nameToCur(name)) + ':' + issuerClassic) }); };
+    try { for (const t of (cachedReg() || []) as any[]) add(t.name, t.a.i, t.a.c); } catch {}
+    try { for (const pl of (st.pools || []) as any[]) for (const sd of [pl.a, pl.b]) { if (!sd || sd.native) continue; const iss = sd.issuer_r || (sd.issuer ? (() => { try { return toClassic(sd.issuer); } catch { return ''; } })() : '') || sd.i; add(String(sd.label || sd.currency || sd.c || ''), String(iss || ''), sd.currency || sd.c); } } catch {}
+    for (const l of (st.lines || []) as any[]) { try { add(curName(l.currency), l.account, l.currency); } catch {} }
+    return out;
+  };
+  (window as any).cpFill = (n: number) => {
+    const c = document.getElementById('cp_c' + n) as HTMLInputElement | null, i = document.getElementById('cp_i' + n) as HTMLInputElement | null, dl = document.getElementById('cp_dli' + n) as HTMLDataListElement | null; if (!c || !i) return;
+    const all = cpKnown(), cl = document.getElementById('cp_dlc') as HTMLDataListElement | null;
+    if (cl && !cl.childElementCount) cl.innerHTML = Array.from(new Set(all.map(k => k.name))).sort().map(nm => `<option value="${nm.replace(/"/g, '')}">`).join('');
+    const v = c.value.trim().toLowerCase(); if (!v || v === 'luma' || v === 'xrp') { if (v) i.value = ''; if (dl) dl.innerHTML = ''; (window as any).cpEst(); return; }
+    const m = all.filter(k => k.name.toLowerCase() === v);
+    if (dl) dl.innerHTML = m.map(k => `<option value="${k.issuer}">${k.name} · ${k.issuer.slice(0, 8)}…${k.issuer.slice(-4)}${k.mine ? ' · in your wallet' : ''}</option>`).join('');
+    if (m.length) { const pick = m.length === 1 ? m[0] : (m.filter(k => k.mine).length === 1 ? m.find(k => k.mine)! : null); if (pick && (!i.value || m.some(k => k.issuer === i.value) === false)) i.value = pick.issuer; }
+    (window as any).cpEst();
   };
   (window as any).cpEst = async () => {
     const g = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() || '';
