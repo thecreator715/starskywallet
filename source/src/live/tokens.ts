@@ -532,7 +532,10 @@ Object.assign(tkApi, {
     const m = MGL[MGSEL], n = parseFloat(val('tkm_mint')); mErr('');
     if (!(n > 0) || m.supply + n > 1e15) return mErr('Enter an amount above zero.');
     b.disabled = true;
-    const r = await ctx.submitAs(m.seed, { TransactionType: 'Payment', Account: m.issuer, Destination: ctx.account() as string, Amount: { currency: m.cur, issuer: m.issuer, value: String(n) } });
+    // make sure your wallet trusts this token (open the line if it does not, then wait for the ledger to show it)
+    const me = ctx.account() as string, has = async () => { try { const l: any = await ctx.req('account_lines', { account: me, peer: m.issuer, ledger_index: 'validated' }); return (l.lines || []).some((x: any) => String(x.currency).toUpperCase() === String(m.cur).toUpperCase()); } catch { return false; } };
+    if (!(await has())) { await ctx.submit({ TransactionType: 'TrustSet', Account: me, LimitAmount: { currency: m.cur, issuer: m.issuer, value: '1000000000000' } }); for (let i = 0; i < 24 && !(await has()); i++) await new Promise(res => setTimeout(res, 2500)); }
+    const r = await ctx.submitAs(m.seed, { TransactionType: 'Payment', Account: m.issuer, Destination: me, Amount: { currency: m.cur, issuer: m.issuer, value: String(n) }, _skipSafe: true });
     if (r.ok) await mDone(`Minted ${fmt(n)} ${m.name}`); else { mErr('Mint failed: ' + (r.msg || '')); b.disabled = false; }
   },
   async burn(b: HTMLButtonElement) {
