@@ -260,9 +260,9 @@ const UIK = BK + 'ui.';
 const loadUi = () => { try { const j = JSON.parse(localStorage.getItem(UIK + ctx.netKey()) || '{}'); if (j.dir === 'in' || j.dir === 'out') ST.dir = j.dir; if (j.lane && lanes().some(l => l.id === j.lane)) ST.lane = j.lane; if (j.tab) ST.tab = j.tab; } catch {} };
 const saveUi = () => { try { localStorage.setItem(UIK + ctx.netKey(), JSON.stringify({ dir: ST.dir, lane: ST.lane, tab: ST.tab })); } catch {} };
 export function bridgeShell() {
-  return `<div id="br" class="brpage" style="position:relative"><div id="br_head"></div><div id="br_deck"></div><div id="br_pend"></div>
-  <div class="card" id="br_xfer" style="margin-top:.6rem"></div>
-  <div id="br_tabs" class="seg" style="margin:1rem 0 .6rem;flex-wrap:wrap"></div>
+  return `<div id="br" class="brpage" style="position:relative"><div class="brtop"><div id="br_head"></div><div id="br_tabs" class="seg"></div></div><div id="br_pend"></div>
+  <div class="brmain"><div id="br_deck"></div><div class="card" id="br_xfer"></div></div>
+  <div style="height:.8rem"></div>
   <div id="brp_activity" class="brpane"><div class="card"><div class="row" style="justify-content:space-between"><div class="k" style="margin:0">Your bridge activity (read from both ledgers)</div><button class="sm ghost" onclick="window.br.refresh()">Refresh</button></div><div id="br_hist" style="overflow:auto">${(() => { try { return localStorage.getItem('starsky.br.hist.' + ctx.netKey() + '.' + ctx.account()) || ''; } catch { return ''; } })() || '<div class="mut" style="padding:1rem">Reading…</div>'}</div></div></div>
   <div id="brp_wallets" class="brpane" style="display:none"><div id="br_bw" class="card"><div class="mut" style="padding:.8rem">Reading both bridge wallets…</div></div></div>
   <div id="brp_stats" class="brpane" style="display:none"><div id="br_stats" class="card"><div class="mut" style="padding:.8rem">Reading bridge statistics…</div></div></div>
@@ -378,6 +378,10 @@ function vaultUsdNow(): { xUsd: number; lUsd: number; unpriced: boolean } {
 const DECK_CSS = `<style>@media(max-width:700px){.bdk{overflow-x:hidden}.bdk .hero{grid-template-columns:1fr 1fr}.bdk .hero>:first-child{grid-column:1/-1}.bdk>*{min-width:0}.bdk svg{max-width:100%;height:auto}}
 .brpage{--bg:#04080d;--p:#0c141d;--p2:#122030;--l:#1f3347;--t:#eef6ff;--m:#8aa3bd;--a:#22d3ee;--a2:#7ef0ff;--g:#34d399;--r:#ff6b7a;--y:#f5b84b;width:100%;max-width:none;padding:1.1rem clamp(.8rem,3vw,2.2rem) 3rem;color:var(--t);background:radial-gradient(900px 520px at 90% -10%,#22d3ee1c,transparent),radial-gradient(700px 500px at -5% 25%,#2f7bff18,transparent)}
 .brpage .card{border-radius:24px;background:linear-gradient(160deg,var(--p2),var(--p));border:1px solid var(--l);box-shadow:0 18px 40px #0006}
+.brtop{display:flex;flex-direction:column;gap:.8rem;padding:1rem 1.2rem;border-radius:22px;background:radial-gradient(700px 240px at 90% -40%,#8b5cf655,transparent 70%),radial-gradient(520px 220px at -5% 130%,#22d3ee33,transparent 70%),linear-gradient(180deg,#121729,#0c1020);border:1px solid #ffffff1f;margin-bottom:.8rem}
+.brtop .seg{margin:0!important;flex-wrap:nowrap!important;overflow:auto;border-radius:14px!important;padding:4px!important;width:auto!important;max-width:100%}.brtop .seg button{flex:none;border-radius:10px!important;padding:.55rem 1.1rem!important;background:transparent!important;color:#8b929e!important;font-weight:600!important;white-space:nowrap}.brtop .seg button.on{color:#fff!important;background:linear-gradient(135deg,#7c3aed,#2563eb)!important;box-shadow:0 6px 20px #4c1d9555!important}
+.brmain{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:.8rem;align-items:stretch}.brmain>*{margin:0!important;min-width:0}@media(max-width:1020px){.brmain{grid-template-columns:1fr}}
+.brpage .brpane .card,.brpage .brmain .card{border-radius:20px!important}.brpage .lkk>div,.brpage .lkp{border-radius:18px!important}
 .brpage{font-size:clamp(12px,.82vw + 6px,15px)}
 .brpage .brpane{display:grid!important;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;grid-auto-flow:dense;align-items:stretch}.brpage .brpane[style*="display:none"],.brpage .brpane[style*="display: none"]{display:none!important}
 .brpage .brpane>*{grid-column:1/-1;min-width:0}
