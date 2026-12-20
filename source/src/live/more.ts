@@ -191,6 +191,7 @@ export function sendHelpers() {
 export async function largeGuard(tx: any, ask: (m: string) => string | null = m => prompt(m)): Promise<string> {
   try {
     if (tx?.TransactionType !== 'Payment' || typeof tx.Amount !== 'string') return '';
+    if (tx._skipSafe || tx._noConfirm || (tx.Destination && tx.Destination === (tx.Account || ctx.account()))) return '';   // wallet's own internal steps (token issue/mint, own-account moves) never ask
     const a = (await ctx.req('account_info', { account: tx.Account || ctx.account(), ledger_index: 'validated' })).account_data, w = confirmWord(Number(tx.Amount) / 1e6, Number(a.Balance) / 1e6, bigThreshold(), tx.Destination);
     if (!w) return ''; const r = ask(`This is a large payment. To be sure it goes to the right place, type the last 4 characters of the recipient address (${tx.Destination.slice(0, 6)}…):`);
     return r != null && r.trim() === w ? '' : 'Cancelled: the characters did not match, nothing was sent.';
