@@ -1653,7 +1653,7 @@ export function renderApp() {
 
     case 'pools': {
       const lpOf = (m: any) => {
-        const l = st.lines.find((x: any) => x.currency === m.lp_token?.currency && x.account === m.account);
+        const l = st.lines.find((x: any) => String(x.currency).toUpperCase() === String(m.lp_token?.currency).toUpperCase() && x.account === m.account);
         const mine = l ? Number(l.balance) : 0;
         const tot = Number(m.lp_token?.value || 0);
         return tot > 0 ? (mine / tot) * 100 : 0;
@@ -2108,9 +2108,9 @@ export function renderApp() {
   if (st.tab === 'wallets') loadWB();
   if (st.tab === 'pools')
     PL.mount(st.pools, (p: any) => {
-      const l = st.lines.find((x: any) => x.currency === p.m.lp_token?.currency && x.account === p.m.account);
+      const l = st.lines.find((x: any) => String(x.currency).toUpperCase() === String(p.m.lp_token?.currency).toUpperCase() && x.account === p.m.account);
       const bal = l ? Number(l.balance) : 0, tot = Number(p.m.lp_token?.value || 0);
-      return { bal, share: tot > 0 ? Math.min(1, bal / tot) : 0 };
+      return { bal, share: tot > 0 ? Math.min(1, bal / tot) : bal > 0 ? 1 : 0 };
     });
   if (st.tab === 'activity') Hist.mount();
   if (st.tab === 'holders') Hold.mount();

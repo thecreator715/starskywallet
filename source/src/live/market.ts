@@ -61,6 +61,19 @@ export async function poolRefs(): Promise<PoolRef[]> {
   pickMainUsd(out);
   return out.filter(q => !isOldUsd(q.a) && !isOldUsd(q.b));   // pools on an OLD USD are not shown in Starsky
 }
+/** LP supply read from the pool account's own lines: every LP holder is a (negative) line in the LP currency, so the sum is what was issued */
+async function lpFromLines(ref: PoolRef, li: any): Promise<number> {
+  try {
+    let sum = 0, marker: any;
+    for (let i = 0; i < 20; i++) {
+      const r: any = await tryReq('account_lines', { account: ref.account, ...li, limit: 400, ...(marker ? { marker } : {}) });
+      if (!r) break;
+      for (const x of r.lines || []) if (String(x.currency).toUpperCase() === String(ref.lpCur).toUpperCase()) sum += Math.abs(Number(x.balance));
+      marker = r.marker; if (!marker) break;
+    }
+    return sum;
+  } catch { return 0; }
+}
 /** reserves of a pool now (seq undefined) or at a past validated ledger */
 export async function poolState(ref: PoolRef, seq?: number): Promise<PoolState | null> {
   const key = `pst${ref.account}|${seq ?? 'now'}`;
@@ -70,7 +83,7 @@ export async function poolState(ref: PoolRef, seq?: number): Promise<PoolState |
       try {
         const r: any = await req('amm_info', { asset: issueOf(ref.a), asset2: issueOf(ref.b), ...(seq ? { ledger_index: seq } : {}) });
         const m = r.amm;
-        if (m) return { ...ref, ra: amtNum(m.amount), rb: amtNum(m.amount2), lp: Number((m.lp_token || {}).value || 0), fee: (m.trading_fee ?? ref.fee * 1000) / 1000 } as PoolState;
+        if (m) { let lp = Number((m.lp_token || {}).value || 0); if (!(lp > 0)) lp = await lpFromLines(ref, li); return { ...ref, ra: amtNum(m.amount), rb: amtNum(m.amount2), lp, fee: (m.trading_fee ?? ref.fee * 1000) / 1000 } as PoolState; }
       } catch {}
       // fallback: read the pool account's own balances
       const [ai, al]: any[] = await Promise.all([tryReq('account_info', { account: ref.account, ...li }), tryReq('account_lines', { account: ref.account, ...li, limit: 400 })]);
@@ -80,7 +93,7 @@ export async function poolState(ref: PoolRef, seq?: number): Promise<PoolState |
         const l = ((al && al.lines) || []).find((x: any) => x.currency === a.c && x.account === a.i);
         return l ? Math.abs(Number(l.balance)) : 0;
       };
-      return { ...ref, ra: bal(ref.a), rb: bal(ref.b), lp: 0 } as PoolState;
+      return { ...ref, ra: bal(ref.a), rb: bal(ref.b), lp: await lpFromLines(ref, li) } as PoolState;
     }, seq ? { persist: true } : {});
   } catch {
     return null;

@@ -36,7 +36,8 @@ async function gather(account: string): Promise<Ctx> {
     const bal = (a: Asset) => (isNative(a) ? nativeFree : Number((lines.find((l: any) => l.currency === a.c && l.account === a.i) || {}).balance || 0));
     b1 = bal(p.a);
     b2 = bal(p.b);
-    const lpl = lines.find((l: any) => l.currency === p.lpCur && l.account === p.account);
+    let lpl = lines.find((l: any) => String(l.currency).toUpperCase() === String(p.lpCur).toUpperCase() && l.account === p.account);
+    if (!lpl) { const pr: any = await tryReq('account_lines', { account: acc, peer: p.account, ledger_index: 'validated', limit: 50 }); lpl = ((pr && pr.lines) || []).find((l: any) => String(l.currency).toUpperCase() === String(p.lpCur).toUpperCase()); }
     mine = lpl ? Number(lpl.balance) : 0;
   }
   const snap = await snapP;
