@@ -232,6 +232,7 @@ export async function networkLoad(soft: boolean) {
     const rows: Row[] = [];
     for (const l of [...led].reverse()) for (const t of [...l.txs].reverse()) rows.push(norm(t, l, gen0));
     NW.rows = rows;
+    (window as any).__nw = NW;
     const ok = rows.filter(r => r.result === 'tesSUCCESS').length;
     const fails = rows.length - ok;
     const feeSum = rows.reduce((s, r) => s + r.fee, 0);
@@ -256,6 +257,7 @@ export async function networkLoad(soft: boolean) {
     const tt = Object.entries(typeC).sort((a, b) => b[1] - a[1]);
     NW.types = tt.map(x => x[0]);
     if (NW.f && !typeC[NW.f]) NW.f = '';
+    NW.burned = burned; NW.payN = payN; NW.payVol = payVol; NW.newAcc = newAcc; NW.ledgers24 = dh && nowH ? fmt(Math.max(0, nowH.seq - dh.seq), 0) : '';
     const tot = rows.length || 1;
     const n = nat();
     setHtml(
