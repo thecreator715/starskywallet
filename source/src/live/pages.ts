@@ -250,6 +250,7 @@ function renderPools(t: any, refs: M.PoolRef[], acts: Map<string, Act>) {
     );
   });
 }
+const actsFor = (k: string, refs: M.PoolRef[], acts: Map<string, Act>) => { let vol = 0, swaps = 0, fees = 0; for (const p of refs) if (akey(p.a) === k || akey(p.b) === k) { const a = acts.get(p.account); if (a) { vol += a.vol || 0; swaps += a.swaps || 0; fees += a.fees || 0; } } return { vol, swaps, fees }; };
 const lineOf = (a: Asset) => (MK.bal ? MK.bal.lines.find((l: any) => l.currency === a.c && l.account === a.i) : null);
 function renderTokens(t: { rows: M.TokenRow[]; now: M.Snap; ws: M.WinSnap[] }, refs: M.PoolRef[], acts: Map<string, Act>) {
   const nat = ctx.native();
@@ -271,7 +272,7 @@ function renderTokens(t: { rows: M.TokenRow[]; now: M.Snap; ws: M.WinSnap[] }, r
       })
       .join('')}</tbody></table>`;
   const vis = t.rows.filter(r => isNative(r.a) || !M.isOldUsd(r.a));
-  MK.card = { rows: vis.map(r => { const ps = poolSum(r.key); return { r, volN: (ps.vol || 0) * (t.now.usdPerNative || 1) }; }), now: t.now, nat, at: Date.now() };
+  MK.card = { rows: vis.map(r => { const ps = poolSum(r.key), ax = actsFor(r.key, refs, acts), u = t.now.usdPerNative || 1; return { r, volN: (ps.vol || 0) * u, swaps: ax.swaps, feesN: ax.fees * u }; }), now: t.now, nat, at: Date.now() };
   const other = vis.filter(r => MK.other.has(r.key)), main = vis.filter(r => !MK.other.has(r.key));
   setHtml(
     'mk_tokens',
@@ -857,8 +858,12 @@ export function tokenCardFor(k: string, pos?: MC.TokenCard['pos']): MC.TokenCard
   const inPool = (() => { let v = 0; for (const p of n.pools) { if (akey(p.a) === k) v += p.ra; else if (akey(p.b) === k) v += p.rb; } return v; })();
   const lines: any[] = []; let tot = 0;
   for (const p of n.pools) { const mine = akey(p.a) === k ? p.ra : akey(p.b) === k ? p.rb : 0; if (!mine) continue; tot += mine; lines.push({ name: M.labelOf(p.a) + ' / ' + M.labelOf(p.b), mine, tvlN: (n.px.get(akey(p.a)) ?? 0) * p.ra * 2 }); }
+  const counter: { name: string; price: string }[] = [];
+  for (const p of n.pools) { const isA = akey(p.a) === k, isB = akey(p.b) === k; if (!isA && !isB) continue; const o = isA ? p.b : p.a, pr = M.poolPrice(p, isA ? p.a : p.b); if (pr != null && isFinite(pr)) counter.push({ name: M.labelOf(o), price: fmt(pr, pr < 1 ? 6 : 4), w: isA ? p.ra : p.rb } as any); }
+  counter.sort((a: any, z: any) => z.w - a.w);
+  const tvlNum = r.tvlUsd != null ? r.tvlUsd : null;
   const poolLines = lines.sort((a, z) => z.mine - a.mine).map(l => ({ name: l.name, tvl: usdOr(l.tvlN, n), share: ((l.mine / (tot || 1)) * 100).toFixed(0) + '%', shareN: l.mine }));
-  return { name: r.name, sub: isNative(r.a) ? 'Native coin of the network' : 'Issuer ' + short(ctx.show(r.issuer), 8, 5), key: k, icon: '', native: nat, price: r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + nat : '–', priceNative: r.nativePx != null ? fmt(r.nativePx, 6) : '–', usdPerNative: un != null ? usd(un) : '–', chg: r.chg, supply: r.supply != null ? fmt(r.supply, 0) : '–', mcap: r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative, 0) + ' ' + nat : '–', tvl: r.tvlUsd != null ? usd(r.tvlUsd) : fmt(r.tvlNative, 0) + ' ' + nat, pooled: r.supply ? ((inPool / r.supply) * 100).toFixed(inPool / r.supply < 0.1 ? 1 : 0) + '%' : '–', vol: x.volN > 0 ? (un != null ? usd(x.volN) : fmt(x.volN, 0)) : '–', pools: String(r.pools), poolLines, pos, link: LINK + '/#token=' + encodeURIComponent(k), asOf: asOf(), network: nat + ' network', isNative: isNative(r.a) };
+  return { name: r.name, sub: isNative(r.a) ? 'Native coin of the network' : 'Issuer ' + short(ctx.show(r.issuer), 8, 5), key: k, icon: '', native: nat, price: r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + nat : '–', priceNative: r.nativePx != null ? fmt(r.nativePx, 6) : '–', usdPerNative: un != null ? usd(un) : '–', chg: r.chg, supply: r.supply != null ? fmt(r.supply, 0) : '–', mcap: r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative, 0) + ' ' + nat : '–', tvl: r.tvlUsd != null ? usd(r.tvlUsd) : fmt(r.tvlNative, 0) + ' ' + nat, pooled: r.supply ? (() => { const f = (inPool / r.supply) * 100; return (f >= 10 ? f.toFixed(0) : f >= 0.1 ? f.toFixed(1) : f >= 0.001 ? f.toFixed(3) : f.toFixed(5)) + '%'; })() : '–', swaps: String(x.swaps ?? '–'), fees: x.feesN != null ? (un != null ? usd(x.feesN) : fmt(x.feesN, 2)) : '–', turnover: tvlNum ? ((x.volN / tvlNum) * 100).toFixed(1) + '%' : '–', counter: counter.slice(0, 4), vol: x.volN > 0 ? (un != null ? usd(x.volN) : fmt(x.volN, 0)) : '–', pools: String(r.pools), poolLines, pos, link: LINK + '/#token=' + encodeURIComponent(k), asOf: asOf(), network: nat + ' network', isNative: isNative(r.a) };
 }
 async function shareTokenCard(k: string) {
   await ensureCards().catch(() => {});
@@ -882,7 +887,7 @@ export function ensureCards(): Promise<void> {
       await poolMap(refs, 6, async (p: M.PoolRef) => { const s = t.now.pools.find(x => x.account === p.account); const pa = s ? t.now.px.get(akey(p.a)) : null; acts.set(p.account, await poolActivity(p, t.now, s && pa != null ? s.ra * pa * 2 : null)); });
       const poolSum = (k: string) => { let vol = 0; for (const p of refs) if (akey(p.a) === k || akey(p.b) === k) vol += (acts.get(p.account) || ({} as Act)).vol || 0; return { vol }; };
       const vis = t.rows.filter(r => isNative(r.a) || !M.isOldUsd(r.a));
-      (MK as any).card = { rows: vis.map(r => ({ r, volN: (poolSum(r.key).vol || 0) * (t.now.usdPerNative || 1) })), now: t.now, nat: ctx.native(), at: Date.now() };
+      (MK as any).card = { rows: vis.map(r => { const ax = actsFor(r.key, refs, acts), u = t.now.usdPerNative || 1; return { r, volN: (poolSum(r.key).vol || 0) * u, swaps: ax.swaps, feesN: ax.fees * u }; }), now: t.now, nat: ctx.native(), at: Date.now() };
       (MK as any).pcard = { rows: refs.map(p => { const s = t.now.pools.find((x: M.PoolState) => x.account === p.account); const pa = t.now.px.get(akey(p.a)); return { p, s, tvlN: s && pa != null ? s.ra * pa * 2 : null, now: s ? M.poolPrice(s, p.a) : null, a: acts.get(p.account), ch: null }; }), now: t.now, at: Date.now() };
     } finally { ensuring = null; }
   })(), new Promise<void>(res => setTimeout(res, 15000))]).then(() => { ensuring = null; });
