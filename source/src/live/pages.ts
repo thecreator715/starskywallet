@@ -872,7 +872,7 @@ export function ensureCards(): Promise<void> {
   const c = (MK as any).card;
   if (c && Date.now() - (c.at || 0) < 180000) return Promise.resolve();
   if (ensuring) return ensuring;
-  ensuring = (async () => {
+  ensuring = Promise.race([(async () => {
     try {
       await loadLines().catch(() => {});
       const [regList, bl, refs] = await Promise.all([TK.registry().catch(() => [] as TK.TokenMeta[]), import('./bridge.ts').then(m => m.laneAssets()).catch(() => [] as Asset[]), M.poolRefs()]);
@@ -885,6 +885,6 @@ export function ensureCards(): Promise<void> {
       (MK as any).card = { rows: vis.map(r => ({ r, volN: (poolSum(r.key).vol || 0) * (t.now.usdPerNative || 1) })), now: t.now, nat: ctx.native(), at: Date.now() };
       (MK as any).pcard = { rows: refs.map(p => { const s = t.now.pools.find((x: M.PoolState) => x.account === p.account); const pa = t.now.px.get(akey(p.a)); return { p, s, tvlN: s && pa != null ? s.ra * pa * 2 : null, now: s ? M.poolPrice(s, p.a) : null, a: acts.get(p.account), ch: null }; }), now: t.now, at: Date.now() };
     } finally { ensuring = null; }
-  })();
+  })(), new Promise<void>(res => setTimeout(res, 15000))]).then(() => { ensuring = null; });
   return ensuring;
 }

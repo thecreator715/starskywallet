@@ -142,9 +142,11 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
       try { if (n.canShare && n.canShare({ files: [f] })) { await n.share({ files: [f], text: CUR.text, url: CUR.link }); return; } } catch (e: any) { if (e && e.name === 'AbortError') return; }
     }
     // computers: open X's post box with the text and link filled in and put the picture on the clipboard, so one paste adds it
-    let copied = false;   // copy BEFORE opening X: once the new tab takes focus the browser refuses clipboard writes
-    try { await n.clipboard.write([new (window as any).ClipboardItem({ 'image/png': CUR.blob })]); copied = true; } catch { /* falls back to saving the file */ }
-    window.open(url, '_blank');
+    // Both calls happen in the same instant as the click: the copy starts while this tab still has focus, and the window opens while the click still counts as a user action.
+    let cp: Promise<boolean>;
+    try { cp = n.clipboard.write([new (window as any).ClipboardItem({ 'image/png': Promise.resolve(CUR.blob) })]).then(() => true, () => false); } catch { cp = Promise.resolve(false); }
+    const w = window.open(url, '_blank'); if (!w) say('Your browser blocked the X window. Allow pop-ups for this site, then press Share to X again.');
+    const copied = await cp;
     save();   // always keep a copy in Downloads too, so the picture can be attached by hand if the paste does not take
     say(copied ? 'X is open. Click in the post box and press Cmd+V (Ctrl+V on Windows). If nothing appears, click the picture icon in X and choose the file just saved to Downloads, or come back here and press Copy picture.' : 'X is open with your text and link. The picture was saved to your downloads: attach it with the picture icon in X.');
   },
