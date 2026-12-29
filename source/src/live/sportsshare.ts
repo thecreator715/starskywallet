@@ -124,13 +124,15 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
         <button class="pri acc" style="min-height:3rem;font-weight:800" onclick="window.sbShare.x()">𝕏 &nbsp;Share to X</button>
         <button class="pri" style="min-height:3rem;font-weight:800" onclick="window.sbShare.social(this)">✦ &nbsp;LUMA Social</button>
         <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.copy()">🔗 &nbsp;Copy link</button>
-        <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.save()">⬇ &nbsp;Save PNG</button></div>
+        <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.save()">⬇ &nbsp;Save PNG</button>
+        <button style="min-height:3rem;font-weight:700" onclick="window.sbShare.pic()">▣ &nbsp;Copy picture</button></div>
       <div id="shr_msg" class="mut" style="font-size:.76rem;margin:.65rem 0 .5rem;min-height:1.1rem;line-height:1.4">Computer: Share to X opens X with your text and link filled in and copies the picture, so press Cmd+V in the post box to add it. Phone: it opens your share sheet with the picture attached.</div>
       <button style="width:100%;min-height:2.6rem" onclick="window.closeModal()">Close</button>`);
   } catch (e: any) { ctx.modal(`<h2>${esc(title)}</h2><div class="crit">${esc(String(e?.message || e))}</div><button class="grow" onclick="window.closeModal()">Close</button>`); }
 }
 (window as any).sbShare = {
   save,
+  async pic() { if (!CUR) return; try { await (navigator as any).clipboard.write([new (window as any).ClipboardItem({ 'image/png': CUR.blob })]); say('Picture copied. Go to the X post box and press Cmd+V.'); } catch { say('Your browser blocked copying the picture. Use Save PNG and attach it with the picture icon in X.'); } },
   copy() { if (!CUR) return; try { void navigator.clipboard.writeText(CUR.link); say('Link copied: ' + CUR.link); } catch { say(CUR.link); } },
   async x() {
     if (!CUR) return; const n: any = navigator, phone = /iPhone|iPad|iPod|Android/i.test(n.userAgent) || (n.maxTouchPoints > 1 && /Mac/.test(n.platform));
@@ -143,8 +145,8 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
     let copied = false;   // copy BEFORE opening X: once the new tab takes focus the browser refuses clipboard writes
     try { await n.clipboard.write([new (window as any).ClipboardItem({ 'image/png': CUR.blob })]); copied = true; } catch { /* falls back to saving the file */ }
     window.open(url, '_blank');
-    if (!copied) save();
-    say(copied ? 'X is open with your text and link. Click in the post box and press Cmd+V (Ctrl+V on Windows) to add the picture, then Post.' : 'X is open with your text and link. The picture was saved to your downloads: attach it to the post.');
+    save();   // always keep a copy in Downloads too, so the picture can be attached by hand if the paste does not take
+    say(copied ? 'X is open. Click in the post box and press Cmd+V (Ctrl+V on Windows). If nothing appears, click the picture icon in X and choose the file just saved to Downloads, or come back here and press Copy picture.' : 'X is open with your text and link. The picture was saved to your downloads: attach it with the picture icon in X.');
   },
   async social(b: HTMLButtonElement) {
     if (!CUR) return; b.disabled = true; say('Uploading the picture…');
