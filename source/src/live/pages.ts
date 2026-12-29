@@ -261,11 +261,12 @@ function renderTokens(t: { rows: M.TokenRow[]; now: M.Snap; ws: M.WinSnap[] }, r
         const l = isNative(r.a) ? null : lineOf(r.a);
         const bal = isNative(r.a) ? (MK.bal ? MK.bal.native : null) : l ? Number(l.balance) : null;
         const ps = poolSum(r.key);
+        const shb = `<button class="sm" onclick="window.mk.shareToken('${esc(r.key)}')">Share</button> `;
         const act = isNative(r.a)
-          ? '<span class="mut">native</span>'
+          ? shb + '<span class="mut">native</span>'
           : l
-            ? `<button class="sm dng" onclick="window.mk.untrust('${esc(r.key)}',this)" title="Removes the trust line (needs a zero balance)">Remove</button>`
-            : `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this)">Add trust line</button>`;
+            ? shb + `<button class="sm dng" onclick="window.mk.untrust('${esc(r.key)}',this)" title="Removes the trust line (needs a zero balance)">Remove</button>`
+            : shb + `<button class="sm pri" onclick="window.mk.trust('${esc(r.key)}',this)">Add trust line</button>`;
         return `<tr><td><b>${esc(r.name)}</b><div class="mut mono" style="font-size:.7rem">${isNative(r.a) ? 'native coin' : esc(short(ctx.show(r.issuer), 8, 5))}</div></td><td class="r">${r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + nat : '–'}</td>${K.map(k => `<td class="r">${pctHtml(r.chg[k])}${r.partial[k] ? '<small class="mut" title="Since listing">*</small>' : ''}</td>`).join('')}<td class="r">${r.supply != null ? fmt(r.supply) : '–'}</td><td class="r">${r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative) + ' ' + nat : '–'}</td><td class="r">${fmt(ps.inPool)}</td><td class="r">${r.supply ? ((ps.inPool / r.supply) * 100).toFixed(3) + '%' : '–'}</td><td class="r">${t.now.usdPerNative != null ? usd(ps.vol * t.now.usdPerNative) : fmt(ps.vol)}</td><td class="r">${bal != null ? fmt(bal) : '<span class="mut">–</span>'}</td><td class="r">${act}</td></tr>`;
       })
       .join('')}</tbody></table>`;
@@ -321,6 +322,7 @@ async function trustTx(a: Asset, limit: string) {
 }
 export const mkApi = {
   share(kind: string) { shareBoard(kind); },
+  shareToken(k: string) { void shareTokenCard(k); },
   sharePool(acct: string) { sharePoolCard(acct); },
   q(id: string, v: string) { mkQ[id] = v; mkFilter(); },
   range(k: string) {
@@ -842,4 +844,19 @@ function shareDaily(b: { rows: MC.BRow[]; now: M.Snap }) {
     gainers: ok.filter(r => (r.chg as number) > 0).sort((a, z) => (z.chg as number) - (a.chg as number)).slice(0, 5), losers: ok.filter(r => (r.chg as number) < 0).sort((a, z) => (a.chg as number) - (z.chg as number)).slice(0, 5), volume: rows.filter(r => r.volN > 0).sort((a, z) => z.volN - a.volN).slice(0, 10), pools,
   };
   SH.openShare('Daily LUMA report', () => DC.drawDaily(d), `Daily ${ctx.native()} report on Starsky: price ${d.price} (${MC.pct(d.chg24 ?? null)}), ${d.tvl} in pools, ${d.vol24} traded in 24h`, LINK, 'starsky-daily-report.png');
+}
+
+export function tokenCardFor(k: string, pos?: MC.TokenCard['pos']): MC.TokenCard | null {
+  const c = (MK as any).card; if (!c) return null;
+  const x = c.rows.find((q: any) => q.r.key === k); if (!x) return null;
+  const r = x.r as M.TokenRow, n: M.Snap = c.now, nat = ctx.native(), un = n.usdPerNative;
+  const inPool = (() => { let v = 0; for (const p of n.pools) { if (akey(p.a) === k) v += p.ra; else if (akey(p.b) === k) v += p.rb; } return v; })();
+  const lines: any[] = []; let tot = 0;
+  for (const p of n.pools) { const mine = akey(p.a) === k ? p.ra : akey(p.b) === k ? p.rb : 0; if (!mine) continue; tot += mine; lines.push({ name: M.labelOf(p.a) + ' / ' + M.labelOf(p.b), mine, tvlN: (n.px.get(akey(p.a)) ?? 0) * p.ra * 2 }); }
+  const poolLines = lines.sort((a, z) => z.mine - a.mine).map(l => ({ name: l.name, tvl: usdOr(l.tvlN, n), share: ((l.mine / (tot || 1)) * 100).toFixed(0) + '%', shareN: l.mine }));
+  return { name: r.name, sub: isNative(r.a) ? 'Native coin of the network' : 'Issuer ' + short(ctx.show(r.issuer), 8, 5), key: k, icon: '', native: nat, price: r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + nat : '–', priceNative: r.nativePx != null ? fmt(r.nativePx, 6) : '–', usdPerNative: un != null ? usd(un) : '–', chg: r.chg, supply: r.supply != null ? fmt(r.supply, 0) : '–', mcap: r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative, 0) + ' ' + nat : '–', tvl: r.tvlUsd != null ? usd(r.tvlUsd) : fmt(r.tvlNative, 0) + ' ' + nat, pooled: r.supply ? ((inPool / r.supply) * 100).toFixed(inPool / r.supply < 0.1 ? 1 : 0) + '%' : '–', vol: x.volN > 0 ? (un != null ? usd(x.volN) : fmt(x.volN, 0)) : '–', pools: String(r.pools), poolLines, pos, link: LINK + '/#token=' + encodeURIComponent(k), asOf: asOf(), network: nat + ' network', isNative: isNative(r.a) };
+}
+async function shareTokenCard(k: string) {
+  const d = tokenCardFor(k); if (!d) return (window as any).toast && (window as any).toast('Markets are still loading. Try again in a moment.');
+  await SH.openShare(d.name + ' card', () => MC.drawTokenCard(d), `${d.name} on Starsky: ${d.price} (24h ${MC.pct(d.chg['24h'] ?? null)}) · market cap ${d.mcap} · ${d.tvl} in pools`, d.link, `starsky-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.png`);
 }

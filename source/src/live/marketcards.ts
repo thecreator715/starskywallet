@@ -96,3 +96,41 @@ export async function drawPool(d: PoolCard): Promise<Blob> {
   c.fillStyle = '#6e7580'; c.font = `500 13px ${F}`; c.fillText('Pool figures from on-chain data · liquidity providers can lose value · not financial advice.', 72, H - 52);
   return png(cv);
 }
+
+// ---- one token, with the full market picture (and the holder's position when there is one) ----
+export interface TokenCard { name: string; sub: string; key: string; icon: string; native: string; price: string; priceNative: string; usdPerNative: string; chg: Record<string, number | null>; supply: string; mcap: string; tvl: string; pooled: string; vol: string; pools: string; poolLines: { name: string; tvl: string; share: string; shareN: number }[]; pos?: { amount: string; value: string; avg: string; pnl: string; pnlPct: string; pnlTone: number | null; realized: string; share: number }; link: string; asOf: string; network: string; isNative: boolean }
+export async function drawTokenCard(d: TokenCard): Promise<Blob> {
+  const W = 1200, hasPos = !!d.pos, H = hasPos ? 1040 : 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d') as CanvasRenderingContext2D;
+  const [c1, c2] = tint(d.key, d.name), acc = d.chg['24h'] != null && (d.chg['24h'] as number) < 0 ? RED : GREEN;
+  backdrop(c, W, H, c2); c.textBaseline = 'middle';
+  const T = (t: string, x: number, y: number, px: number, col = INK, wt = 700, al: CanvasTextAlign = 'left', max = 0) => { c.font = `${wt} ${px}px ${F}`; c.fillStyle = col; c.textAlign = al; if (max) fit(c, t, px, max, wt); c.fillText(t, x, y); c.textAlign = 'left'; };
+  const box = (x: number, y: number, w: number, h: number, r = 22, f = '#121719') => { rr(c, x, y, w, h, r); c.fillStyle = f; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke(); };
+  T(d.isNative ? 'NATIVE COIN' : 'TOKEN', 72, 70, 17, GOLD, 800); brand(c, W, 40);
+  await badge(c, 136, 178, 62, d.name, d.key, d.icon);
+  T(d.name, 224, 156, 62, INK, 900, 'left', 520); T(d.sub, 224, 208, 22, MUT, 600, 'left', 520);
+  // price
+  T(`PRICE  ·  ${d.asOf}`, 72, 296, 15, MUT, 800); const g = c.createLinearGradient(72, 0, 600, 0); g.addColorStop(0, '#fff'); g.addColorStop(1, c2); c.fillStyle = g; c.font = `900 80px ${F}`; fit(c, d.price, 80, 560, 900); c.textAlign = 'left'; c.fillText(d.price, 72, 362);
+  T(`${d.priceNative} ${d.native}   ·   1 ${d.native} = ${d.usdPerNative}`, 72, 418, 21, '#c9ced8', 600, 'left', 600);
+  // change pills
+  ['1h', '24h', '7d', 'all'].forEach((k, i) => { const v = d.chg[k] ?? null, x = 72 + i * 150; box(x, 448, 138, 78, 18, hexA(v == null ? '#8b929e' : v >= 0 ? '#4ade80' : '#f87171', 0.13)); T(k === 'all' ? 'SINCE START' : k.toUpperCase(), x + 69, 472, 13, MUT, 800, 'center'); T(pct(v, 1), x + 69, 505, 26, tone(v), 900, 'center'); });
+  // stats grid right
+  const st: [string, string, string?][] = [['MARKET CAP', d.mcap], ['SUPPLY', d.supply], ['VALUE IN POOLS', d.tvl], ['% OF SUPPLY POOLED', d.pooled], ['24H VOLUME', d.vol], ['AMM POOLS', d.pools]];
+  st.forEach(([k, v], i) => { const x = 700 + (i % 2) * 238, y = 270 + Math.floor(i / 2) * 100; box(x, y, 224, 88, 18); T(k, x + 18, y + 24, 12, MUT, 800); T(v, x + 18, y + 58, 28, INK, 900, 'left', 190); });
+  // pool breakdown
+  let y = 580; T('WHERE IT TRADES', 72, y, 17, INK, 800); T('share of the token held in each pool', 300, y, 15, MUT, 600);
+  const pl = d.poolLines.slice(0, 5); const pm = Math.max(1e-9, ...pl.map(p => p.shareN));
+  if (!pl.length) T('No AMM pool holds this token yet.', 72, y + 52, 19, MUT, 500);
+  pl.forEach((p, i) => { const yy = y + 48 + i * 40; T(p.name, 72, yy, 20, '#e6e9f0', 700, 'left', 330); rr(c, 420, yy - 8, 460, 16, 8); c.fillStyle = 'rgba(255,255,255,.09)'; c.fill(); rr(c, 420, yy - 8, Math.max(10, 460 * p.shareN / pm), 16, 8); const gg = c.createLinearGradient(420, 0, 880, 0); gg.addColorStop(0, c1); gg.addColorStop(1, c2); c.fillStyle = gg; c.fill(); T(p.tvl, W - 72, yy, 20, INK, 700, 'right'); T(p.share, 920, yy, 17, MUT, 600, 'left'); });
+  y = 580 + 48 + 5 * 40 + 24;
+  if (d.pos) {
+    const P = d.pos; box(72, y, W - 144, 160, 24, hexA(c2, 0.1)); T('YOUR POSITION', 100, y + 28, 14, GOLD, 800);
+    const cols: [string, string, string?][] = [['YOU HOLD', P.amount], ['VALUE', P.value], ['AVERAGE COST', P.avg], ['PROFIT / LOSS', P.pnl, P.pnlTone == null ? INK : P.pnlTone >= 0 ? GREEN : RED], ['REALIZED', P.realized]];
+    cols.forEach(([k, v, col], i) => { const x = 100 + i * 208; T(k, x, y + 70, 12, MUT, 800); T(v, x, y + 108, 25, col || INK, 900, 'left', 196); if (i === 3) T(P.pnlPct, x, y + 138, 16, col || MUT, 700, 'left', 196); });
+    y += 184;
+  }
+  // footer
+  const fh = H - 56 - y; box(72, y, W - 144, fh, 24); const qs = fh - 36; rr(c, 96 - 6, y + 18 - 6, qs + 12, qs + 12, 12); c.fillStyle = '#f4f7fb'; c.fill(); await qrSmall(c, d.link, 96, y + 18, qs);
+  T(`Trade ${d.name} on Starsky`, 96 + qs + 28, y + fh / 2 - 14, 28, INK, 800, 'left', 760); T('Scan the code or visit starsky-luma.org', 96 + qs + 28, y + fh / 2 + 20, 18, '#c0c6d0', 600);
+  T(`${d.network}  ·  prices from on-chain pools  ·  not financial advice`, W - 96, y + fh - 14, 13, '#6e7580', 500, 'right');
+  return png(cv);
+}
