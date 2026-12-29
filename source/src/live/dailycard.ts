@@ -7,7 +7,7 @@ export interface PoolLine { name: string; tvl: string; tvlN: number; vol: string
 export interface Daily {
   date: string; network: string; native: string; link: string;
   // network side (any of these may be missing when the Network page has not been opened yet)
-  ledger?: string; ledgers24?: string; closeSec?: string; tps?: string; txSample?: string; okPct?: number | null; burned24?: string; supply?: string; newAcc?: string; payVol?: string; payN?: string; types?: [string, number][]; perLedger?: number[]; extra?: [string, string][]; tvlN?: number; volN?: number;
+  ledger?: string; ledgers24?: string; closeSec?: string; tps?: string; txSample?: string; okPct?: number | null; burned24?: string; supply?: string; newAcc?: string; payVol?: string; payN?: string; types?: [string, number][]; perLedger?: number[]; extra?: [string, string][]; breadth?: { up: number; down: number; flat: number; tokens: number; pools: number }; tvlN?: number; volN?: number;
   // market side
   price?: string; chg24?: number | null; chg7?: number | null; tvl?: string; vol24?: string; swaps24?: string; fees24?: string; poolsN?: string; tokensN?: string; usdNote?: string;
   gainers?: BRow[]; losers?: BRow[]; volume?: BRow[]; pools?: PoolLine[];
@@ -47,11 +47,13 @@ export async function drawDaily(d: Daily): Promise<Blob> {
   const x2 = M + pw3 + 18; box(x2, y, pw3, ph); head('OUTCOME OF TRANSACTIONS', x2 + 28, y + 38);
   const okp = d.okPct ?? null, cx = x2 + pw3 / 2, cy = y + 230, R = 104; c.lineWidth = 30; c.strokeStyle = 'rgba(248,113,113,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.stroke(); if (okp != null) { c.strokeStyle = GREEN; c.lineCap = 'round'; c.beginPath(); c.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + (okp / 100) * Math.PI * 2); c.stroke(); c.lineCap = 'butt'; }
   T(okp != null ? okp.toFixed(0) + '%' : '–', cx, cy - 6, 50, INK, 900, 'center'); T('succeeded', cx, cy + 34, 18, MUT, 600, 'center');
-  T(`Payments ${d.payN || '–'}  ·  value ${d.payVol || '–'}`, cx, y + ph - 46, 18, '#c9ced8', 600, 'center', pw3 - 40);
+  { const okc = d.okPct != null && d.txSample && d.txSample !== '–' ? Math.round(Number(d.txSample) * d.okPct / 100) : null, fl = okc != null ? Number(d.txSample) - okc : null; const lx = x2 + 40; ([['Succeeded', okc, GREEN], ['Failed', fl, RED]] as [string, number | null, string][]).forEach(([n, v, col], i) => { const xx = lx + i * ((pw3 - 80) / 2); c.beginPath(); c.arc(xx + 8, y + ph - 82, 7, 0, 7); c.fillStyle = col; c.fill(); T(`${n}  ${v ?? '–'}`, xx + 24, y + ph - 82, 18, INK, 700, 'left', (pw3 - 80) / 2 - 30); }); }
+  T(`Payments ${d.payN || '–'}  ·  value ${d.payVol || '–'}`, cx, y + ph - 40, 17, '#c9ced8', 600, 'center', pw3 - 40);
   const x3 = M + 2 * (pw3 + 18); box(x3, y, pw3, ph); head('TRANSACTIONS PER LEDGER', x3 + 28, y + 38);
   const pl = (d.perLedger || []).slice(-40), pm = Math.max(1, ...pl), bw = (pw3 - 56) / Math.max(1, pl.length);
   pl.forEach((v, i) => { const hh = (v / pm) * (ph - 160); rr(c, x3 + 28 + i * bw + 1.5, y + ph - 70 - hh, Math.max(3, bw - 3), Math.max(4, hh), 3); const gg = c.createLinearGradient(0, y + ph - 70 - hh, 0, y + ph - 70); gg.addColorStop(0, '#22d3ee'); gg.addColorStop(1, '#6d28d9'); c.fillStyle = gg; c.fill(); });
-  T(`New accounts in sample: ${d.newAcc || '–'}  ·  supply ${d.supply || '–'}`, x3 + pw3 / 2, y + ph - 30, 17, MUT, 600, 'center', pw3 - 40);
+  { const avg = pl.length ? pl.reduce((q, v) => q + v, 0) / pl.length : 0; [['PEAK', String(pl.length ? Math.max(...pl) : '–')], ['AVERAGE', avg.toFixed(1)], ['LEDGERS', String(pl.length)]].forEach(([k, v], i) => { const xx = x3 + 28 + i * ((pw3 - 56) / 3); T(k, xx, y + 70, 13, MUT, 800); T(v, xx, y + 98, 24, INK, 900); }); }
+  T(`New accounts in sample: ${d.newAcc || '–'}`, x3 + pw3 / 2, y + ph - 30, 17, MUT, 600, 'center', pw3 - 40);
   // movers
   y += ph + 22; const mh = 480, mw = (IW - 2 * 18) / 3;
   const list = (title: string, rows: BRow[] | undefined, x: number, mode: 'chg' | 'vol', col: string) => {
@@ -63,6 +65,10 @@ export async function drawDaily(d: Daily): Promise<Blob> {
       else { T(row.name, x + 76, yy - 14, 26, INK, 800, 'left', 190); T(row.price, x + 76, yy + 12, 16, MUT, 600, 'left', 190); T(pct(row.chg), x + mw - 28, yy - 14, 26, col, 800, 'right'); T('7d ' + pct(row.chg7, 1) + '  ·  vol ' + (row.vol || '–'), x + mw - 28, yy + 12, 15, MUT, 600, 'right', 260); const bg = c.createLinearGradient(x + 76, 0, x + mw - 28, 0); bg.addColorStop(0, hexA(col, 0.25)); bg.addColorStop(1, col); rr(c, x + 76, yy + 28, Math.max(10, (mw - 104) * Math.abs(row.chg || 0) / maxA), 5, 2.5); c.fillStyle = bg; c.fill(); } });
   };
   list('TOP 5 GAINERS · 24H', d.gainers, M, 'chg', GREEN); list('TOP 5 LOSERS · 24H', d.losers, M + mw + 18, 'chg', RED); list('TOP 10 BY VOLUME', d.volume, M + 2 * (mw + 18), 'vol', GOLD);
+  if (d.breadth) { const bx = M + 2 * (mw + 18), by = y + mh - 150, B = d.breadth, tot = Math.max(1, B.up + B.down + B.flat); c.fillStyle = 'rgba(130,150,255,.16)'; c.fillRect(bx + 28, by - 16, mw - 56, 1.5); T('MARKET BREADTH · 24H', bx + 28, by + 6, 15, MUT, 800);
+    let xx = bx + 28; const bw = mw - 56; ([[B.up, GREEN], [B.flat, '#6b7390'], [B.down, RED]] as [number, string][]).forEach(([v, col]) => { const w = (bw * v) / tot; if (w > 0) { rr(c, xx, by + 26, Math.max(4, w - 3), 16, 8); c.fillStyle = col; c.fill(); xx += w; } });
+    ([['Up', B.up, GREEN], ['Flat', B.flat, '#9aa3c4'], ['Down', B.down, RED]] as [string, number, string][]).forEach(([n, v, col], i) => { T(String(v), bx + 28 + i * 150, by + 74, 30, col, 900); T(`${n} (${Math.round((v / tot) * 100)}%)`, bx + 28 + i * 150, by + 104, 15, MUT, 700); });
+    T(`${B.tokens} tokens · ${B.pools} pools`, bx + mw - 28, by + 6, 15, MUT, 700, 'right'); }
   // pools table
   y += mh + 22; const th = 372; box(M, y, IW, th); head('BIGGEST AMM POOLS', M + 28, y + 38, '');
   const cols = [M + 28, M + 400, M + 640, M + 960, M + 1150, M + 1290, M + IW - 28]; ['POOL', 'VALUE IN POOL', 'SHARE OF ALL POOL VALUE', '24H VOLUME', '% OF VOLUME', 'APR EST.', '24H PRICE'].forEach((t, i) => T(t, cols[i], y + 82, 15, '#6e7580', 700, i === 6 ? 'right' : 'left'));
