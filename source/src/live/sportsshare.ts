@@ -140,9 +140,9 @@ export async function openShare(title: string, make: () => Promise<Blob>, text: 
       try { if (n.canShare && n.canShare({ files: [f] })) { await n.share({ files: [f], text: CUR.text, url: CUR.link }); return; } } catch (e: any) { if (e && e.name === 'AbortError') return; }
     }
     // computers: open X's post box with the text and link filled in and put the picture on the clipboard, so one paste adds it
-    const w = window.open('about:blank', '_blank'); let copied = false;
+    let copied = false;   // copy BEFORE opening X: once the new tab takes focus the browser refuses clipboard writes
     try { await n.clipboard.write([new (window as any).ClipboardItem({ 'image/png': CUR.blob })]); copied = true; } catch { /* falls back to saving the file */ }
-    if (w) w.location.href = url; else window.open(url, '_blank');
+    window.open(url, '_blank');
     if (!copied) save();
     say(copied ? 'X is open with your text and link. Click in the post box and press Cmd+V (Ctrl+V on Windows) to add the picture, then Post.' : 'X is open with your text and link. The picture was saved to your downloads: attach it to the post.');
   },

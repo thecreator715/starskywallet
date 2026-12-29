@@ -815,7 +815,8 @@ async function shareBoard(kind: string) {
     ? [['TOP 10 VOLUME', usdOr(rows.reduce((s, r) => s + r.volN, 0) / (b.now.usdPerNative || 1), b.now)], ['BUSIEST TOKEN', best.name], ['ALL VOLUME 24H', usdOr(totV / (b.now.usdPerNative || 1), b.now)], ['TOKENS TRADED', String(b.rows.filter(r => r.volN > 0).length)]]
     : [['AVG MOVE', MC.pct(avg)], [k === 'gainers' ? 'BEST TOKEN' : 'WORST TOKEN', best.name], ['VOLUME 24H', usdOr(totV / (b.now.usdPerNative || 1), b.now)], ['TOKENS', String(b.rows.length)]];
   const name = ctx.native();
-  const text = k === 'gainers' ? `Top 5 gainers on Starsky, last 24h: ${rows.map(r => r.name + ' ' + MC.pct(r.chg)).join(', ')}` : k === 'losers' ? `Top 5 losers on Starsky, last 24h: ${rows.map(r => r.name + ' ' + MC.pct(r.chg)).join(', ')}` : `Top 10 by volume on Starsky, last 24h: ${rows.slice(0, 5).map(r => r.name + ' ' + r.vol).join(', ')}`;
+  const bl = (r: MC.BRow) => k === 'volume' ? `• ${r.name}  ${r.vol}  (${MC.pct(r.chg)})` : `• ${r.name}  ${MC.pct(r.chg)}  ·  ${r.price}`;
+  const text = `${k === 'gainers' ? 'Top 5 gainers' : k === 'losers' ? 'Top 5 losers' : 'Top 10 by volume'} on Starsky, last 24h\n\n${rows.map(bl).join('\n')}\n\nTrade them on Starsky ${LINK}\n#LUMA #Starsky`;
   await SH.openShare(k === 'gainers' ? 'Top 5 gainers' : k === 'losers' ? 'Top 5 losers' : 'Top 10 by volume', () => MC.drawBoard(rows, { kind: k, tiles, asOf: asOf(), link: LINK, network: name + ' network' }), text, LINK, 'starsky-' + k + '.png');
 }
 async function sharePoolCard(acct: string) {
@@ -826,7 +827,7 @@ async function sharePoolCard(acct: string) {
   const pxB = n.px.get(akey(p.b)), usdUnit = n.usdPerNative != null && pxB != null ? pxB * n.usdPerNative : null;
   const price = now != null ? (usdUnit != null ? usd(now * usdUnit) : fmt(now)) : '–';
   const d: MC.PoolCard = { a: A, b: B, fee: p.fee, price, priceUnit: `1 ${A} = ${now != null ? fmt(now) : '–'} ${B}`, chg24: r.ch && r.ch['24h'] ? r.ch['24h'].v : null, chg7: r.ch && r.ch['7d'] ? r.ch['7d'].v : null, tvl: usdOr(tvlN, n), vol: a ? usdOr(a.vol, n) : '–', swaps: a ? String(a.swaps) : '–', fees: a ? usdOr(a.fees, n) : '–', apr: a && a.apr != null ? a.apr.toFixed(1) + '%' : '–', lp: a && a.lp != null ? String(a.lp) : '–', resA: fmt(s.ra), resB: fmt(s.rb), keyA: akey(p.a), keyB: akey(p.b), iconA: '', iconB: '', link: LINK + '/#pool=' + acct, asOf: asOf(), network: ctx.native() + ' network' };
-  SH.openShare(`${A}/${B} pool`, () => MC.drawPool(d), `${A}/${B} AMM pool on Starsky: ${d.tvl} in the pool, ${d.vol} traded in 24h, ${d.apr} estimated APR`, d.link, `starsky-pool-${A}-${B}.png`.replace(/[^\w.-]/g, '_'));
+  SH.openShare(`${A}/${B} pool`, () => MC.drawPool(d), `${A}/${B} AMM pool on Starsky\n\n• Price: ${d.price}\n• Value in pool: ${d.tvl}\n• 24h volume: ${d.vol}\n• Fees 24h: ${d.fees}\n• APR estimate: ${d.apr}\n• LP holders: ${d.lp}\n\n#LUMA #Starsky`, d.link, `starsky-pool-${A}-${B}.png`.replace(/[^\w.-]/g, '_'));
 }
 async function shareDaily(b: { rows: MC.BRow[]; now: M.Snap }) {
   try { await (await import('./network.ts')).networkSample(); } catch {}
@@ -846,7 +847,7 @@ async function shareDaily(b: { rows: MC.BRow[]; now: M.Snap }) {
     burned24: N.burned != null ? fmt(N.burned, 4) + ' ' + ctx.native() : '–', ledgers24: N.ledgers24 || '–', types: Object.entries(types).sort((a, z) => z[1] - a[1]), perLedger: led.map((l: any) => l.txs.length), payN: N.payN != null ? String(N.payN) : '–', payVol: N.payVol != null ? fmt(N.payVol, 2) + ' ' + ctx.native() : '–', newAcc: N.newAcc != null ? String(N.newAcc) : '–', supply: nat ? '' : '',
     gainers: ok.filter(r => (r.chg as number) > 0).sort((a, z) => (z.chg as number) - (a.chg as number)).slice(0, 5), losers: ok.filter(r => (r.chg as number) < 0).sort((a, z) => (a.chg as number) - (z.chg as number)).slice(0, 5), volume: rows.filter(r => r.volN > 0).sort((a, z) => z.volN - a.volN).slice(0, 10), pools,
   };
-  SH.openShare('Daily LUMA report', () => DC.drawDaily(d), `Daily ${ctx.native()} report on Starsky: price ${d.price} (${MC.pct(d.chg24 ?? null)}), ${d.tvl} in pools, ${d.vol24} traded in 24h`, LINK, 'starsky-daily-report.png');
+  SH.openShare('Daily LUMA report', () => DC.drawDaily(d), `Daily ${ctx.native()} network report on Starsky\n\n• ${ctx.native()} price: ${d.price} (${MC.pct(d.chg24 ?? null)})\n• Value in pools: ${d.tvl}\n• 24h DEX volume: ${d.vol24}\n• Throughput: ${d.tps || '–'} tx/s\n• Success rate: ${d.okPct != null ? d.okPct.toFixed(1) + '%' : '–'}\n\n#LUMA #Starsky`, LINK, 'starsky-daily-report.png');
 }
 
 export function tokenCardFor(k: string, pos?: MC.TokenCard['pos']): MC.TokenCard | null {
@@ -862,7 +863,7 @@ export function tokenCardFor(k: string, pos?: MC.TokenCard['pos']): MC.TokenCard
 async function shareTokenCard(k: string) {
   await ensureCards().catch(() => {});
   const d = tokenCardFor(k); if (!d) return (window as any).toast && (window as any).toast('Markets are still loading. Try again in a moment.');
-  await SH.openShare(d.name + ' card', () => MC.drawTokenCard(d), `${d.name} on Starsky: ${d.price} (24h ${MC.pct(d.chg['24h'] ?? null)}) · market cap ${d.mcap} · ${d.tvl} in pools`, d.link, `starsky-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.png`);
+  await SH.openShare(d.name + ' card', () => MC.drawTokenCard(d), `${d.name} on Starsky\n\n• Price: ${d.price}\n• 24h: ${MC.pct(d.chg['24h'] ?? null)}  ·  7d: ${MC.pct(d.chg['7d'] ?? null)}\n• Market cap: ${d.mcap}\n• Value in pools: ${d.tvl}\n• 24h volume: ${d.vol}\n\n#LUMA #Starsky`, d.link, `starsky-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.png`);
 }
 
 /** Makes sure the share cards have market data even when the Markets page was never opened (e.g. from Home or Portfolio). */
