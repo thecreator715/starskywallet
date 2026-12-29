@@ -9,26 +9,24 @@ export type BKind = 'gainers' | 'losers' | 'volume';
 export interface BMeta { kind: BKind; tiles: [string, string][]; asOf: string; link: string; network: string }
 export interface PoolCard { a: string; b: string; fee: number; price: string; priceUnit: string; chg24: number | null; chg7: number | null; tvl: string; vol: string; swaps: string; fees: string; apr: string; lp: string; resA: string; resB: string; keyA: string; keyB: string; iconA: string; iconB: string; link: string; asOf: string; network: string }
 
-export const EDGE = (c: CanvasRenderingContext2D, a = 0.62): CanvasGradient => { const W = c.canvas.width, H = c.canvas.height, g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, `rgba(139,92,246,${a})`); g.addColorStop(0.35, `rgba(34,211,238,${a})`); g.addColorStop(0.65, `rgba(74,222,128,${a * 0.9})`); g.addColorStop(1, `rgba(245,184,75,${a})`); return g; };
+export const EDGE = (c: CanvasRenderingContext2D, a = 0.62): CanvasGradient => { const W = c.canvas.width, H = c.canvas.height, g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, `rgba(124,92,255,${a})`); g.addColorStop(0.5, `rgba(70,140,255,${a * 0.8})`); g.addColorStop(1, `rgba(56,210,240,${a * 0.7})`); return g; };
 export function halo(c: CanvasRenderingContext2D, W: number, H: number) {
-  // soft coloured glow hugging the outer frame, then a bright gradient rim
-  c.save(); const g = EDGE(c, 1); rr(c, 24, 24, W - 48, H - 48, 34); c.shadowColor = 'rgba(139,92,246,.75)'; c.shadowBlur = 38; c.strokeStyle = g; c.lineWidth = 5; c.stroke(); c.shadowColor = 'rgba(34,211,238,.55)'; c.shadowBlur = 18; c.lineWidth = 2.5; c.stroke(); c.restore();
-  const v = c.createLinearGradient(0, 0, 0, 40); v.addColorStop(0, 'rgba(139,92,246,.35)'); v.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = v; c.fillRect(0, 0, W, 40);
-  const b = c.createLinearGradient(0, H - 40, 0, H); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(1, 'rgba(245,184,75,.3)'); c.fillStyle = b; c.fillRect(0, H - 40, W, 40);
+  c.save(); rr(c, 24, 24, W - 48, H - 48, 34); c.shadowColor = 'rgba(110,90,255,.55)'; c.shadowBlur = 34; c.strokeStyle = EDGE(c, 1); c.lineWidth = 3.5; c.stroke(); c.restore();
+  const v = c.createLinearGradient(0, 0, 0, 90); v.addColorStop(0, 'rgba(110,90,255,.22)'); v.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = v; c.fillRect(0, 0, W, 90);
 }
 const GREEN = '#4ade80', RED = '#f87171', GOLD = '#f5b84b', INK = '#f4f7fb', MUT = '#8b929e';
 export const pct = (v: number | null, d = 2) => (v == null || !isFinite(v) ? '–' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : d) + '%');
 const tone = (v: number | null) => (v == null ? MUT : v >= 0 ? GREEN : RED);
 
 function backdrop(c: CanvasRenderingContext2D, W: number, H: number, acc: string) {
-  c.fillStyle = '#090c0e'; c.fillRect(0, 0, W, H);
-  let g = c.createRadialGradient(W * 0.85, 0, 0, W * 0.85, 0, W * 0.8); g.addColorStop(0, hexA(acc, 0.34)); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-  g = c.createRadialGradient(0, H * 0.85, 0, 0, H * 0.85, W * 0.7); g.addColorStop(0, 'rgba(90,60,14,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const bg = c.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0a0e22'); bg.addColorStop(0.55, '#070b1a'); bg.addColorStop(1, '#05070f'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  let g = c.createRadialGradient(W * 0.9, 0, 0, W * 0.9, 0, W * 0.75); g.addColorStop(0, hexA(acc, 0.28)); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  g = c.createRadialGradient(0, H, 0, 0, H, W * 0.7); g.addColorStop(0, 'rgba(60,90,255,.26)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   halo(c, W, H);
 }
 function star(c: CanvasRenderingContext2D, cx: number, cy: number, R: number, r: number) { c.beginPath(); for (let k = 0; k < 10; k++) { const rad = k % 2 ? r : R, a = -Math.PI / 2 + (k * Math.PI) / 5; c.lineTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a)); } c.closePath(); c.fillStyle = GOLD; c.fill(); }
 function brand(c: CanvasRenderingContext2D, W: number, y: number) {
-  rr(c, W - 300, y, 228, 66, 33); c.fillStyle = '#141a1c'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 2; c.stroke();
+  rr(c, W - 300, y, 228, 66, 33); c.fillStyle = '#10162b'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 2; c.stroke();
   star(c, W - 262, y + 33, 17, 7); c.fillStyle = INK; c.font = `800 27px ${F}`; c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillText('STARSKY', W - 232, y + 34);
 }
 function tint(key: string, name: string): [string, string] { return tokColors(key || name); }
@@ -49,20 +47,20 @@ export async function drawBoard(rows: BRow[], m: BMeta): Promise<Blob> {
   c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(24, 186, W - 48, 2);
   // stat tiles
   const tw = (W - 120 - 42) / 4;
-  m.tiles.slice(0, 4).forEach(([k, v], i) => { const x = 60 + i * (tw + 14); rr(c, x, 214, tw, 116, 24); c.fillStyle = i === 0 ? hexA(acc, 0.12) : '#121719'; c.fill(); c.strokeStyle = i === 0 ? hexA(acc, 0.55) : EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); c.textAlign = 'center'; c.fillStyle = MUT; c.font = `700 16px ${F}`; c.fillText(k, x + tw / 2, 246); c.fillStyle = i === 0 ? acc : INK; fit(c, v, 28, tw - 24, 800); c.fillText(v, x + tw / 2, 291); });
+  m.tiles.slice(0, 4).forEach(([k, v], i) => { const x = 60 + i * (tw + 14); rr(c, x, 214, tw, 116, 24); c.fillStyle = i === 0 ? hexA(acc, 0.12) : '#0e1326'; c.fill(); c.strokeStyle = i === 0 ? hexA(acc, 0.55) : EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); c.textAlign = 'center'; c.fillStyle = MUT; c.font = `700 16px ${F}`; c.fillText(k, x + tw / 2, 246); c.fillStyle = i === 0 ? acc : INK; fit(c, v, 28, tw - 24, 800); c.fillText(v, x + tw / 2, 291); });
   // column headers
   c.font = `700 15px ${F}`; c.fillStyle = '#6e7580'; c.textAlign = 'left'; c.fillText('RANK', 96, 372); c.fillText('TOKEN', 312, 372); c.textAlign = 'center'; c.fillText(m.kind === 'volume' ? 'SHARE OF VOLUME' : '7D CHANGE', 660, 372); c.textAlign = 'right'; c.fillText(m.kind === 'volume' ? '24H VOLUME · PRICE' : '24H CHANGE · PRICE', W - 92, 372);
   const maxV = Math.max(...rows.map(r => r.volN), 1e-12), totV = rows.reduce((s, r) => s + r.volN, 0) || 1;
   for (let i = 0; i < n; i++) {
     const r = rows[i], y = top + i * (rowH + gap), mid = y + rowH / 2, R = big ? 28 : 36;
-    rr(c, 60, y, W - 120, rowH, big ? 22 : 28); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
+    rr(c, 60, y, W - 120, rowH, big ? 22 : 28); c.fillStyle = '#0e1326'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
     // rank
     c.beginPath(); c.arc(122, mid, big ? 22 : 30, 0, 7); c.fillStyle = hexA(acc, 0.2); c.fill(); c.strokeStyle = hexA(acc, 0.65); c.stroke(); c.fillStyle = acc; c.textAlign = 'center'; c.font = `800 ${big ? 22 : 30}px ${F}`; c.fillText(String(i + 1), 122, mid + 1);
     await badge(c, 204, mid, R, r.name, r.key, r.icon);
     c.textAlign = 'left'; c.fillStyle = INK; fit(c, r.name, big ? 26 : 32, 250, 800); c.fillText(r.name, 258 + (big ? 0 : 14), mid - (big ? 12 : 16));
     c.fillStyle = MUT; fit(c, r.sub, 15, 250, 500); c.fillText(r.sub, 258 + (big ? 0 : 14), mid + (big ? 14 : 18));
     if (m.kind === 'volume') {
-      const bx = 540, bw = 220, share = r.volN / totV; rr(c, bx, mid - 8, bw, 16, 8); c.fillStyle = 'rgba(255,255,255,.1)'; c.fill(); rr(c, bx, mid - 8, Math.max(10, (bw * r.volN) / maxV), 16, 8); const g = c.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#b45309'); g.addColorStop(1, GOLD); c.fillStyle = g; c.fill();
+      const bx = 540, bw = 220, share = r.volN / totV; rr(c, bx, mid - 8, bw, 16, 8); c.fillStyle = 'rgba(130,150,255,.16)'; c.fill(); rr(c, bx, mid - 8, Math.max(10, (bw * r.volN) / maxV), 16, 8); const g = c.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, '#5b4bff'); g.addColorStop(1, GOLD); c.fillStyle = g; c.fill();
       c.textAlign = 'center'; c.fillStyle = '#c9ced8'; c.font = `700 ${big ? 16 : 18}px ${F}`; c.fillText((share * 100).toFixed(share < 0.1 ? 1 : 0) + '%', bx + bw / 2, mid + (big ? 24 : 30));
     } else { c.textAlign = 'center'; c.fillStyle = tone(r.chg7); c.font = `800 ${big ? 24 : 30}px ${F}`; c.fillText(pct(r.chg7, 1), 660, mid - 6); c.fillStyle = MUT; c.font = `600 15px ${F}`; c.fillText('past week', 660, mid + 24); }
     // right block
@@ -73,7 +71,7 @@ export async function drawBoard(rows: BRow[], m: BMeta): Promise<Blob> {
     if (m.kind !== 'volume') { const wBar = (W - 126) * Math.min(1, Math.abs(r.chg || 0) / Math.max(1e-9, Math.abs(rows[0].chg || 1))); rr(c, 63, y + rowH - 12, Math.max(14, wBar * 0.94), 3, 1.5); c.fillStyle = acc; c.fill(); }
   }
   // footer with QR
-  const fy = top + n * (rowH + gap) + 6, fh = H - 60 - fy; rr(c, 60, fy, W - 120, fh, 30); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
+  const fy = top + n * (rowH + gap) + 6, fh = H - 60 - fy; rr(c, 60, fy, W - 120, fh, 30); c.fillStyle = '#0e1326'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
   const qs = fh - 44; rr(c, 84 - 8, fy + 22 - 8, qs + 16, qs + 16, 18); c.fillStyle = '#f4f7fb'; c.fill(); await qrSmall(c, m.link, 84, fy + 22, qs);
   const tx = 84 + qs + 36, cy = fy + fh / 2; c.textAlign = 'left'; c.fillStyle = INK; c.font = `800 34px ${F}`; c.fillText('Trade these on Starsky', tx, cy - 40); c.fillStyle = '#c0c6d0'; c.font = `600 22px ${F}`; c.fillText('Scan the code or visit starsky-luma.org', tx, cy + 4);
   c.fillStyle = '#6e7580'; c.font = `500 15px ${F}`; c.fillText(`Prices from on-chain pools · ${m.asOf} · digital assets are volatile and may result in loss. Not financial advice.`, tx, cy + 44, W - 60 - tx - 24);
@@ -111,12 +109,12 @@ export async function drawTokenCard(d: TokenCard): Promise<Blob> {
   const [c1, c2] = tint(d.key, d.name);
   backdrop(c, W, H, c2); c.textBaseline = 'middle';
   const T = (t: string, x: number, y: number, px: number, col = INK, wt = 700, al: CanvasTextAlign = 'left', max = 0) => { c.font = `${wt} ${px}px ${F}`; c.fillStyle = col; c.textAlign = al; if (max) fit(c, t, px, max, wt); c.fillText(t, x, y); c.textAlign = 'left'; };
-  const box = (x: number, y: number, w: number, h: number, r = 22, f: string | CanvasGradient = '#121719') => { rr(c, x, y, w, h, r); c.fillStyle = f; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); };
-  const tile = (k: string, v: string, x: number, y: number, w: number, h: number, col = INK) => { const gf = c.createLinearGradient(x, y, x + w, y + h); gf.addColorStop(0, hexA(c2, 0.2)); gf.addColorStop(0.7, '#121719'); gf.addColorStop(1, '#121719'); box(x, y, w, h, 18, gf); T(k, x + 20, y + 28, 12, MUT, 800); T(v, x + 20, y + h - 30, 28, col, 900, 'left', w - 40); };
+  const box = (x: number, y: number, w: number, h: number, r = 22, f: string | CanvasGradient = '#0e1326') => { rr(c, x, y, w, h, r); c.fillStyle = f; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); };
+  const tile = (k: string, v: string, x: number, y: number, w: number, h: number, col = INK) => { const gf = c.createLinearGradient(x, y, x + w, y + h); gf.addColorStop(0, hexA(c2, 0.2)); gf.addColorStop(0.7, '#0e1326'); gf.addColorStop(1, '#0e1326'); box(x, y, w, h, 18, gf); T(k, x + 20, y + 28, 12, MUT, 800); T(v, x + 20, y + h - 30, 28, col, 900, 'left', w - 40); };
   T(d.isNative ? 'NATIVE COIN' : 'TOKEN', 78, 80, 18, GOLD, 800); brand(c, W, 46);
   await badge(c, 144, 196, 62, d.name, d.key, d.icon);
   T(d.name, 230, 174, 66, INK, 900, 'left', 760); T(d.sub, 230, 228, 22, MUT, 600, 'left', 760);
-  c.fillStyle = 'rgba(255,255,255,.1)'; c.fillRect(78, 282, W - 156, 2);
+  c.fillStyle = 'rgba(130,150,255,.16)'; c.fillRect(78, 282, W - 156, 2);
   // left column
   const LX = 78, LW = 640;
   T(`PRICE  ·  ${d.asOf}`, LX, 328, 15, MUT, 800); const g = c.createLinearGradient(LX, 0, LX + 600, 0); g.addColorStop(0, '#fff'); g.addColorStop(1, c2); c.fillStyle = g; c.font = `900 88px ${F}`; fit(c, d.price, 88, 600, 900); c.textAlign = 'left'; c.fillText(d.price, LX, 398);
@@ -126,7 +124,7 @@ export async function drawTokenCard(d: TokenCard): Promise<Blob> {
   const py = 624; T('WHERE IT TRADES', LX, py, 17, INK, 800); T('share of the token held in each pool', LX + 190, py, 15, MUT, 600);
   const pl = d.poolLines.slice(0, 5), pm = Math.max(1e-9, ...pl.map(p => p.shareN)), bx = LX + 200, bw = LW - 200 - 180 - 64;
   if (!pl.length) T('No AMM pool holds this token yet.', LX, py + 52, 19, MUT, 500);
-  pl.forEach((p, i) => { const yy = py + 54 + i * 42; T(p.name, LX, yy, 20, '#e6e9f0', 700, 'left', 190); rr(c, bx, yy - 8, bw, 16, 8); c.fillStyle = 'rgba(255,255,255,.09)'; c.fill(); rr(c, bx, yy - 8, Math.max(10, bw * p.shareN / pm), 16, 8); const gg = c.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, c1); gg.addColorStop(1, c2); c.fillStyle = gg; c.fill(); T(p.share, bx + bw + 12, yy, 16, MUT, 600, 'left', 52); T(p.tvl, LX + LW, yy, 19, INK, 700, 'right', 170); });
+  pl.forEach((p, i) => { const yy = py + 54 + i * 42; T(p.name, LX, yy, 20, '#e6e9f0', 700, 'left', 190); rr(c, bx, yy - 8, bw, 16, 8); c.fillStyle = 'rgba(130,150,255,.14)'; c.fill(); rr(c, bx, yy - 8, Math.max(10, bw * p.shareN / pm), 16, 8); const gg = c.createLinearGradient(bx, 0, bx + bw, 0); gg.addColorStop(0, c1); gg.addColorStop(1, c2); c.fillStyle = gg; c.fill(); T(p.share, bx + bw + 12, yy, 16, MUT, 600, 'left', 52); T(p.tvl, LX + LW, yy, 19, INK, 700, 'right', 170); });
   // price in other tokens
   const cy = 872; T(`1 ${d.name} IS WORTH`, LX, cy, 17, INK, 800);
   d.counter.slice(0, 4).forEach((q, i) => { const x = LX + (i % 2) * 324, y = cy + 40 + Math.floor(i / 2) * 58; box(x, y - 22, 308, 48, 14); T(q.price, x + 18, y + 2, 21, INK, 800, 'left', 190); T(q.name, x + 290, y + 2, 17, MUT, 700, 'right', 90); });
@@ -142,7 +140,7 @@ export async function drawTokenCard(d: TokenCard): Promise<Blob> {
     const cw = (w - 52) / 3;
     cols.forEach(([k, v, col], i) => { const x = RX + 26 + (i % 3) * cw, yy = y + 72 + Math.floor(i / 3) * 76; T(i === 3 && P.pnlPct && P.pnlPct !== '–' ? k + '  ' + P.pnlPct : k, x, yy, 12, i === 3 ? (col || MUT) : MUT, 800, 'left', cw - 12); T(v, x, yy + 32, 25, col || INK, 900, 'left', cw - 14); });
   } else {
-    box(RX, 652, W - 78 - RX, 202, 24, '#121719'); T('NOT IN YOUR WALLET', RX + 26, 682, 15, GOLD, 800); T('Add a trust line on Starsky to hold ' + d.name + '.', RX + 26, 736, 22, '#c9ced8', 600, 'left', W - 78 - RX - 52);
+    box(RX, 652, W - 78 - RX, 202, 24, '#0e1326'); T('NOT IN YOUR WALLET', RX + 26, 682, 15, GOLD, 800); T('Add a trust line on Starsky to hold ' + d.name + '.', RX + 26, 736, 22, '#c9ced8', 600, 'left', W - 78 - RX - 52);
   }
   // footer
   const fy = 940, fh = 112; box(78, fy, W - 156, fh, 26); const qs = fh - 28; rr(c, 100 - 5, fy + 14 - 5, qs + 10, qs + 10, 10); c.fillStyle = '#f4f7fb'; c.fill(); await qrSmall(c, d.link, 100, fy + 14, qs);
