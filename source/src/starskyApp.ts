@@ -1609,7 +1609,7 @@ export function renderApp() {
       body = `
         <div class="grid">
           <div class="card hero c12 lk lk-violet whero">
-            <div class="row" style="justify-content:space-between;align-items:center;gap:.5rem"><div class="k" style="color:#d9ccff">Total Balance (${st.walletMode === 'luma' ? 'LUMA Network' : 'XRPL Network'})</div><button class="sm ghost" style="padding:.15rem .6rem;font-size:.72rem" title="Share today's full network and market report as a picture" onclick="window.mk.share('daily')">Share network report</button></div>
+            <div class="row" style="justify-content:flex-start;align-items:center;gap:.6rem;flex-wrap:wrap;position:relative;z-index:4"><div class="k" style="color:#d9ccff">Total Balance (${st.walletMode === 'luma' ? 'LUMA Network' : 'XRPL Network'})</div><button class="sm ghost" style="padding:.15rem .6rem;font-size:.72rem" title="Share today's full network and market report as a picture" onclick="window.mk.share('daily')">Share network report</button></div>
             <div class="big"><span>${fq(nativeBal())}</span><small>${esc(n.native)}</small></div>
             <div class="mut" style="color:#d9ccff;margin-top:.3rem">
               ${h.length > 1 ? `Portfolio worth ${fq(tn)} ${esc(n.native)}${usd ? ` · $${fq(tn * usd, 2)}` : ''}` : usd ? `$${fq(nativeBal() * usd, 2)}` : '&nbsp;'}
