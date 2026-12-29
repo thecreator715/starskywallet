@@ -1,6 +1,6 @@
 // "Daily LUMA report": one US-Letter (8.5 x 11 in) sheet with the day's network activity and market analytics, drawn at 200 dpi (1700 x 2200).
 import * as SH from './sportsshare.ts';
-import { pct, type BRow } from './marketcards.ts';
+import { pct, EDGE, halo, type BRow } from './marketcards.ts';
 const { rr, F, hexA, fit, png, qrSmall } = SH;
 
 export interface PoolLine { name: string; tvl: string; tvlN: number; vol: string; volN: number; apr: string; chg: number | null }
@@ -20,9 +20,9 @@ export async function drawDaily(d: Daily): Promise<Blob> {
   c.fillStyle = '#090c0e'; c.fillRect(0, 0, W, H);
   let g = c.createRadialGradient(W * 0.9, 0, 0, W * 0.9, 0, W * 0.9); g.addColorStop(0, 'rgba(120,80,255,.30)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   g = c.createRadialGradient(0, H, 0, 0, H, W * 0.8); g.addColorStop(0, 'rgba(90,60,14,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-  const M = 70, IW = W - 2 * M; c.textBaseline = 'middle'; c.textAlign = 'left';
+  halo(c, W, H); const M = 70, IW = W - 2 * M; c.textBaseline = 'middle'; c.textAlign = 'left';
   const T = (t: string, x: number, y: number, px: number, col = INK, wt = 700, al: CanvasTextAlign = 'left', max = 0) => { c.font = `${wt} ${px}px ${F}`; c.fillStyle = col; c.textAlign = al; if (max) fit(c, t, px, max, wt); c.fillText(t, x, y); c.textAlign = 'left'; };
-  const box = (x: number, y: number, w: number, h: number, r = 26, fill = CARD) => { rr(c, x, y, w, h, r); c.fillStyle = fill; c.fill(); c.strokeStyle = LINE; c.lineWidth = 2; c.stroke(); };
+  const box = (x: number, y: number, w: number, h: number, r = 26, fill = CARD) => { rr(c, x, y, w, h, r); c.fillStyle = fill; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); };
   const head = (t: string, x: number, y: number, right = '') => { T(t, x, y, 24, INK, 800); if (right) T(right, x + 0, y, 17, MUT, 600, 'left'); };
   // header
   { const tg = c.createLinearGradient(M, 0, M + 900, 0); tg.addColorStop(0, '#ffffff'); tg.addColorStop(1, '#b9a4ff'); c.font = `900 76px ${F}`; c.fillStyle = tg; c.fillText('DAILY LUMA REPORT', M, 104); } T(`${d.date}  ·  ${d.network.toUpperCase()}  ·  NETWORK ACTIVITY AND MARKET ANALYTICS`, M, 176, 25, MUT, 600);

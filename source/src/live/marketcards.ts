@@ -9,6 +9,13 @@ export type BKind = 'gainers' | 'losers' | 'volume';
 export interface BMeta { kind: BKind; tiles: [string, string][]; asOf: string; link: string; network: string }
 export interface PoolCard { a: string; b: string; fee: number; price: string; priceUnit: string; chg24: number | null; chg7: number | null; tvl: string; vol: string; swaps: string; fees: string; apr: string; lp: string; resA: string; resB: string; keyA: string; keyB: string; iconA: string; iconB: string; link: string; asOf: string; network: string }
 
+export const EDGE = (c: CanvasRenderingContext2D, a = 0.62): CanvasGradient => { const W = c.canvas.width, H = c.canvas.height, g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, `rgba(139,92,246,${a})`); g.addColorStop(0.35, `rgba(34,211,238,${a})`); g.addColorStop(0.65, `rgba(74,222,128,${a * 0.9})`); g.addColorStop(1, `rgba(245,184,75,${a})`); return g; };
+export function halo(c: CanvasRenderingContext2D, W: number, H: number) {
+  // soft coloured glow hugging the outer frame, then a bright gradient rim
+  c.save(); const g = EDGE(c, 1); rr(c, 24, 24, W - 48, H - 48, 34); c.shadowColor = 'rgba(139,92,246,.75)'; c.shadowBlur = 38; c.strokeStyle = g; c.lineWidth = 5; c.stroke(); c.shadowColor = 'rgba(34,211,238,.55)'; c.shadowBlur = 18; c.lineWidth = 2.5; c.stroke(); c.restore();
+  const v = c.createLinearGradient(0, 0, 0, 40); v.addColorStop(0, 'rgba(139,92,246,.35)'); v.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = v; c.fillRect(0, 0, W, 40);
+  const b = c.createLinearGradient(0, H - 40, 0, H); b.addColorStop(0, 'rgba(0,0,0,0)'); b.addColorStop(1, 'rgba(245,184,75,.3)'); c.fillStyle = b; c.fillRect(0, H - 40, W, 40);
+}
 const GREEN = '#4ade80', RED = '#f87171', GOLD = '#f5b84b', INK = '#f4f7fb', MUT = '#8b929e';
 export const pct = (v: number | null, d = 2) => (v == null || !isFinite(v) ? '–' : (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(Math.abs(v) >= 100 ? 0 : d) + '%');
 const tone = (v: number | null) => (v == null ? MUT : v >= 0 ? GREEN : RED);
@@ -17,7 +24,7 @@ function backdrop(c: CanvasRenderingContext2D, W: number, H: number, acc: string
   c.fillStyle = '#090c0e'; c.fillRect(0, 0, W, H);
   let g = c.createRadialGradient(W * 0.85, 0, 0, W * 0.85, 0, W * 0.8); g.addColorStop(0, hexA(acc, 0.34)); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
   g = c.createRadialGradient(0, H * 0.85, 0, 0, H * 0.85, W * 0.7); g.addColorStop(0, 'rgba(90,60,14,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-  rr(c, 24, 24, W - 48, H - 48, 34); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke();
+  halo(c, W, H);
 }
 function star(c: CanvasRenderingContext2D, cx: number, cy: number, R: number, r: number) { c.beginPath(); for (let k = 0; k < 10; k++) { const rad = k % 2 ? r : R, a = -Math.PI / 2 + (k * Math.PI) / 5; c.lineTo(cx + rad * Math.cos(a), cy + rad * Math.sin(a)); } c.closePath(); c.fillStyle = GOLD; c.fill(); }
 function brand(c: CanvasRenderingContext2D, W: number, y: number) {
@@ -42,13 +49,13 @@ export async function drawBoard(rows: BRow[], m: BMeta): Promise<Blob> {
   c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(24, 186, W - 48, 2);
   // stat tiles
   const tw = (W - 120 - 42) / 4;
-  m.tiles.slice(0, 4).forEach(([k, v], i) => { const x = 60 + i * (tw + 14); rr(c, x, 214, tw, 116, 24); c.fillStyle = i === 0 ? hexA(acc, 0.12) : '#121719'; c.fill(); c.strokeStyle = i === 0 ? hexA(acc, 0.55) : 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke(); c.textAlign = 'center'; c.fillStyle = MUT; c.font = `700 16px ${F}`; c.fillText(k, x + tw / 2, 246); c.fillStyle = i === 0 ? acc : INK; fit(c, v, 28, tw - 24, 800); c.fillText(v, x + tw / 2, 291); });
+  m.tiles.slice(0, 4).forEach(([k, v], i) => { const x = 60 + i * (tw + 14); rr(c, x, 214, tw, 116, 24); c.fillStyle = i === 0 ? hexA(acc, 0.12) : '#121719'; c.fill(); c.strokeStyle = i === 0 ? hexA(acc, 0.55) : EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); c.textAlign = 'center'; c.fillStyle = MUT; c.font = `700 16px ${F}`; c.fillText(k, x + tw / 2, 246); c.fillStyle = i === 0 ? acc : INK; fit(c, v, 28, tw - 24, 800); c.fillText(v, x + tw / 2, 291); });
   // column headers
   c.font = `700 15px ${F}`; c.fillStyle = '#6e7580'; c.textAlign = 'left'; c.fillText('RANK', 96, 372); c.fillText('TOKEN', 312, 372); c.textAlign = 'center'; c.fillText(m.kind === 'volume' ? 'SHARE OF VOLUME' : '7D CHANGE', 660, 372); c.textAlign = 'right'; c.fillText(m.kind === 'volume' ? '24H VOLUME · PRICE' : '24H CHANGE · PRICE', W - 92, 372);
   const maxV = Math.max(...rows.map(r => r.volN), 1e-12), totV = rows.reduce((s, r) => s + r.volN, 0) || 1;
   for (let i = 0; i < n; i++) {
     const r = rows[i], y = top + i * (rowH + gap), mid = y + rowH / 2, R = big ? 28 : 36;
-    rr(c, 60, y, W - 120, rowH, big ? 22 : 28); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke();
+    rr(c, 60, y, W - 120, rowH, big ? 22 : 28); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
     // rank
     c.beginPath(); c.arc(122, mid, big ? 22 : 30, 0, 7); c.fillStyle = hexA(acc, 0.2); c.fill(); c.strokeStyle = hexA(acc, 0.65); c.stroke(); c.fillStyle = acc; c.textAlign = 'center'; c.font = `800 ${big ? 22 : 30}px ${F}`; c.fillText(String(i + 1), 122, mid + 1);
     await badge(c, 204, mid, R, r.name, r.key, r.icon);
@@ -66,7 +73,7 @@ export async function drawBoard(rows: BRow[], m: BMeta): Promise<Blob> {
     if (m.kind !== 'volume') { const wBar = (W - 126) * Math.min(1, Math.abs(r.chg || 0) / Math.max(1e-9, Math.abs(rows[0].chg || 1))); rr(c, 63, y + rowH - 12, Math.max(14, wBar * 0.94), 3, 1.5); c.fillStyle = acc; c.fill(); }
   }
   // footer with QR
-  const fy = top + n * (rowH + gap) + 6, fh = H - 60 - fy; rr(c, 60, fy, W - 120, fh, 30); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke();
+  const fy = top + n * (rowH + gap) + 6, fh = H - 60 - fy; rr(c, 60, fy, W - 120, fh, 30); c.fillStyle = '#121719'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke();
   const qs = fh - 44; rr(c, 84 - 8, fy + 22 - 8, qs + 16, qs + 16, 18); c.fillStyle = '#f4f7fb'; c.fill(); await qrSmall(c, m.link, 84, fy + 22, qs);
   const tx = 84 + qs + 36, cy = fy + fh / 2; c.textAlign = 'left'; c.fillStyle = INK; c.font = `800 34px ${F}`; c.fillText('Trade these on Starsky', tx, cy - 40); c.fillStyle = '#c0c6d0'; c.font = `600 22px ${F}`; c.fillText('Scan the code or visit starsky-luma.org', tx, cy + 4);
   c.fillStyle = '#6e7580'; c.font = `500 15px ${F}`; c.fillText(`Prices from on-chain pools · ${m.asOf} · digital assets are volatile and may result in loss. Not financial advice.`, tx, cy + 44, W - 60 - tx - 24);
@@ -85,11 +92,11 @@ export async function drawPool(d: PoolCard): Promise<Blob> {
   const chip = (t: string, v: number | null, x: number) => { const s = `${t} ${pct(v)}`; c.font = `800 20px ${F}`; const w = c.measureText(s).width + 34; rr(c, x, 400, w, 40, 20); c.fillStyle = hexA(v == null ? '#8b929e' : v >= 0 ? '#4ade80' : '#f87171', 0.2); c.fill(); c.fillStyle = tone(v); c.textAlign = 'center'; c.fillText(s, x + w / 2, 421); c.textAlign = 'left'; return w; };
   const w1 = chip('24h', d.chg24, 72); chip('7d', d.chg7, 72 + w1 + 12);
   // reserves
-  rr(c, 72, 466, 470, 94, 22); c.fillStyle = 'rgba(255,255,255,.06)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 1.5; c.stroke();
+  rr(c, 72, 466, 470, 94, 22); c.fillStyle = 'rgba(255,255,255,.06)'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 1.5; c.stroke();
   c.fillStyle = MUT; c.font = `700 13px ${F}`; c.fillText('INSIDE THE POOL', 92, 488); c.fillStyle = INK; fit(c, `${d.resA} ${d.a}`, 24, 430, 800); c.fillText(`${d.resA} ${d.a}`, 92, 517); fit(c, `${d.resB} ${d.b}`, 24, 430, 800); c.fillText(`${d.resB} ${d.b}`, 92, 546);
   // stats grid
   const stats: [string, string, string?][] = [['VALUE IN POOL', d.tvl], ['24H VOLUME', d.vol], ['FEES 24H', d.fees], ['APR ESTIMATE', d.apr, GREEN], ['SWAPS 24H', d.swaps], ['LP HOLDERS', d.lp]];
-  stats.forEach(([k, v, col], i) => { const x = 600 + (i % 2) * 288, y = 150 + Math.floor(i / 2) * 130; rr(c, x, y, 270, 112, 22); c.fillStyle = 'rgba(255,255,255,.07)'; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 1.5; c.stroke(); c.fillStyle = MUT; c.font = `700 14px ${F}`; c.fillText(k, x + 22, y + 30); c.fillStyle = col || INK; fit(c, v, 34, 226, 900); c.fillText(v, x + 22, y + 74); });
+  stats.forEach(([k, v, col], i) => { const x = 600 + (i % 2) * 288, y = 150 + Math.floor(i / 2) * 130; rr(c, x, y, 270, 112, 22); c.fillStyle = 'rgba(255,255,255,.07)'; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 1.5; c.stroke(); c.fillStyle = MUT; c.font = `700 14px ${F}`; c.fillText(k, x + 22, y + 30); c.fillStyle = col || INK; fit(c, v, 34, 226, 900); c.fillText(v, x + 22, y + 74); });
   // QR + footer
   rr(c, 600, 548, 90, 90, 14); c.fillStyle = '#fff'; c.fill(); await qrSmall(c, d.link, 608, 556, 74);
   c.fillStyle = INK; c.font = `800 22px ${F}`; c.fillText('Add liquidity on Starsky', 708, 576); c.fillStyle = '#c0c6d0'; c.font = `600 17px ${F}`; c.fillText('Scan the code or visit starsky-luma.org', 708, 604);
@@ -104,7 +111,7 @@ export async function drawTokenCard(d: TokenCard): Promise<Blob> {
   const [c1, c2] = tint(d.key, d.name);
   backdrop(c, W, H, c2); c.textBaseline = 'middle';
   const T = (t: string, x: number, y: number, px: number, col = INK, wt = 700, al: CanvasTextAlign = 'left', max = 0) => { c.font = `${wt} ${px}px ${F}`; c.fillStyle = col; c.textAlign = al; if (max) fit(c, t, px, max, wt); c.fillText(t, x, y); c.textAlign = 'left'; };
-  const box = (x: number, y: number, w: number, h: number, r = 22, f = '#121719') => { rr(c, x, y, w, h, r); c.fillStyle = f; c.fill(); c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 2; c.stroke(); };
+  const box = (x: number, y: number, w: number, h: number, r = 22, f = '#121719') => { rr(c, x, y, w, h, r); c.fillStyle = f; c.fill(); c.strokeStyle = EDGE(c, 0.5); c.lineWidth = 2; c.stroke(); };
   T(d.isNative ? 'NATIVE COIN' : 'TOKEN', 72, 74, 18, GOLD, 800); brand(c, W, 44);
   await badge(c, 136, 178, 60, d.name, d.key, d.icon);
   T(d.name, 220, 158, 64, INK, 900, 'left', 700); T(d.sub, 220, 210, 22, MUT, 600, 'left', 700);
