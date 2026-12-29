@@ -358,3 +358,22 @@ export const nwApi = {
     }
   },
 };
+
+/** Reads the latest ledgers into NW without drawing the Network page, so the daily report works from any page. */
+export async function networkSample(): Promise<void> {
+  if (!ctx.online()) return;
+  if (NW.led && NW.led.length && NW.at && Date.now() - NW.at < 120000) return;
+  const i = await info();
+  const seqs = Array.from({ length: WINDOW }, (_, k) => i.seq - k).filter(s => s >= i.minSeq);
+  const led = ((await poolMap(seqs, 6, ledgerFull)).filter(Boolean) as Led[]).sort((a, b) => a.seq - b.seq);
+  const nowH = await header(i.seq);
+  const dayP = await cached('nw:day', 120000, async () => { const day = await ledgerAgo(86400); const dh = await header(day.seq); return { day, dh }; });
+  const dh = dayP.dh;
+  const rows: Row[] = [];
+  for (const l of [...led].reverse()) for (const t of [...l.txs].reverse()) rows.push(norm(t, l, ''));
+  let payVol = 0, newAcc = 0, payN = 0;
+  for (const l of led) for (const t of l.txs) { const x = t.tx_json || t; const r = (t.meta || t.metaData || {}).TransactionResult; newAcc += created(t); const a = x.DeliverMax ?? x.Amount; if (x.TransactionType === 'Payment' && r === 'tesSUCCESS') { payN++; if (typeof a === 'string') payVol += Number(a) / 1e6; } }
+  NW.led = led; NW.rows = rows; NW.at = Date.now();
+  NW.burned = nowH && dh && dh.seq < nowH.seq ? dh.total - nowH.total : null; NW.payN = payN; NW.payVol = payVol; NW.newAcc = newAcc; NW.ledgers24 = dh && nowH ? fmt(Math.max(0, nowH.seq - dh.seq), 0) : '';
+  (window as any).__nw = NW;
+}

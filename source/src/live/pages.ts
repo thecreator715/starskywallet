@@ -234,7 +234,7 @@ function renderPools(t: any, refs: M.PoolRef[], acts: Map<string, Act>) {
     }
     return { ...r, ch };
   });
-  MK.pcard = { rows, now: t.now };
+  MK.pcard = { rows, now: t.now, at: Date.now() };
   pending.then(full => {
     if (!$('mk_pools')) return;
     const K = ['1h', '24h', '7d', 'all'];
@@ -271,7 +271,7 @@ function renderTokens(t: { rows: M.TokenRow[]; now: M.Snap; ws: M.WinSnap[] }, r
       })
       .join('')}</tbody></table>`;
   const vis = t.rows.filter(r => isNative(r.a) || !M.isOldUsd(r.a));
-  MK.card = { rows: vis.map(r => { const ps = poolSum(r.key); return { r, volN: (ps.vol || 0) * (t.now.usdPerNative || 1) }; }), now: t.now, nat };
+  MK.card = { rows: vis.map(r => { const ps = poolSum(r.key); return { r, volN: (ps.vol || 0) * (t.now.usdPerNative || 1) }; }), now: t.now, nat, at: Date.now() };
   const other = vis.filter(r => MK.other.has(r.key)), main = vis.filter(r => !MK.other.has(r.key));
   setHtml(
     'mk_tokens',
@@ -543,7 +543,7 @@ function heroPaint(rows: any[], t: any) {
   const movers = chips.filter((z: any) => !isNative(z.x.r.a) && z.pc != null && isFinite(z.pc)).map((z: any) => ({ n: M.labelOf(z.x.r.a), pc: z.pc as number, k: z.x.r.key as string, px: z.x.r.nativePx as number | null, bal: z.x.bal as number, vU: z.vU as number | null, vL: z.vL as number }));
   const gain = movers.filter(m => m.pc > 0).sort((a, b) => b.pc - a.pc).slice(0, 5), lose = movers.filter(m => m.pc < 0).sort((a, b) => a.pc - b.pc).slice(0, 5);
   const NK = akey(NATIVE as any);
-  const mv = (t2: string, list: any[], c: string) => `<div class="k">${t2}</div><div style="overflow-x:auto"><table class="dxt"><thead><tr><th>Token</th><th class="r">Price</th><th class="r">24h</th></tr></thead><tbody>${list.length ? list.map(m => `<tr style="cursor:pointer" title="Open ${esc(m.n)} / ${esc(nat)} on the DEX · you hold ${fmt(m.bal, 2)} (${m.vU != null ? usd(m.vU) : fmt(m.vL, 2) + ' ' + esc(nat)})" onclick="window.mk.trade('${esc(m.k)}','${esc(NK)}')"><td>${esc(m.n)}</td><td class="r">${m.px == null ? '–' : un != null ? usd(m.px * un) : fmt(m.px, 6) + ' ' + esc(nat)}</td><td class="r" style="color:${c};font-weight:700">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</td></tr>`).join('') : '<tr><td colspan="3" class="mut">None in the last 24h.</td></tr>'}</tbody></table></div>`;
+  const mv = (t2: string, list: any[], c: string) => `<div class="row" style="justify-content:space-between;align-items:center;gap:.4rem"><div class="k">${t2}</div><span class="row" style="gap:.3rem"><button class="sm ghost" style="padding:.15rem .5rem;font-size:.7rem" title="Share the top 5 as a picture" onclick="window.mk.share('${c === '#3dffa0' ? 'gainers' : 'losers'}')">Share</button><button class="sm ghost" style="padding:.15rem .5rem;font-size:.7rem" title="Share the top 10 by 24h volume" onclick="window.mk.share('volume')">Top 10 vol</button></span></div><div style="overflow-x:auto"><table class="dxt"><thead><tr><th>Token</th><th class="r">Price</th><th class="r">24h</th></tr></thead><tbody>${list.length ? list.map(m => `<tr style="cursor:pointer" title="Open ${esc(m.n)} / ${esc(nat)} on the DEX · you hold ${fmt(m.bal, 2)} (${m.vU != null ? usd(m.vU) : fmt(m.vL, 2) + ' ' + esc(nat)})" onclick="window.mk.trade('${esc(m.k)}','${esc(NK)}')"><td>${esc(m.n)}</td><td class="r">${m.px == null ? '–' : un != null ? usd(m.px * un) : fmt(m.px, 6) + ' ' + esc(nat)}</td><td class="r" style="color:${c};font-weight:700">${m.pc > 0 ? '+' : '−'}${Math.abs(m.pc).toFixed(2)}%</td></tr>`).join('') : '<tr><td colspan="3" class="mut">None in the last 24h.</td></tr>'}</tbody></table></div>`;
   const html = `<div style="display:flex;gap:.6rem;flex-wrap:wrap">
     ${tile('Portfolio value', totU != null ? usd(totU) : '–', fmt(totL, 2) + ' ' + esc(nat), '#fff')}
     ${tile('Day P&L · ' + esc(nat), sg(dL, n => fmt(n, 2)) + ' ' + esc(nat), pL == null ? 'since 24h ago' : sg(pL, n => n.toFixed(2)) + '% vs 24h ago' + (dL != null && un != null ? ' · ≈ ' + sg(dL * un, n => usd(n)) : ''), col(dL))}
@@ -800,6 +800,7 @@ function boardRows(): { rows: MC.BRow[]; now: M.Snap } | null {
   return { rows, now: c.now };
 }
 async function shareBoard(kind: string) {
+  await ensureCards().catch(() => {});
   const b = boardRows(); if (!b) return (window as any).toast && (window as any).toast('Markets are still loading. Try again in a moment.');
   if (kind === 'daily') return shareDaily(b);
   const k = kind as MC.BKind, ok = b.rows.filter(r => r.chg != null && isFinite(r.chg as number) && r.price !== '–');
@@ -817,7 +818,8 @@ async function shareBoard(kind: string) {
   const text = k === 'gainers' ? `Top 5 gainers on Starsky, last 24h: ${rows.map(r => r.name + ' ' + MC.pct(r.chg)).join(', ')}` : k === 'losers' ? `Top 5 losers on Starsky, last 24h: ${rows.map(r => r.name + ' ' + MC.pct(r.chg)).join(', ')}` : `Top 10 by volume on Starsky, last 24h: ${rows.slice(0, 5).map(r => r.name + ' ' + r.vol).join(', ')}`;
   await SH.openShare(k === 'gainers' ? 'Top 5 gainers' : k === 'losers' ? 'Top 5 losers' : 'Top 10 by volume', () => MC.drawBoard(rows, { kind: k, tiles, asOf: asOf(), link: LINK, network: name + ' network' }), text, LINK, 'starsky-' + k + '.png');
 }
-function sharePoolCard(acct: string) {
+async function sharePoolCard(acct: string) {
+  await ensureCards().catch(() => {});
   const pc = (MK as any).pcard; if (!pc) return;
   const r = pc.rows.find((x: any) => x.p.account === acct); if (!r || !r.s) return (window as any).toast && (window as any).toast('This pool is still loading.');
   const { p, s, a, tvlN, now } = r, n: M.Snap = pc.now, A = M.labelOf(p.a), B = M.labelOf(p.b);
@@ -826,7 +828,8 @@ function sharePoolCard(acct: string) {
   const d: MC.PoolCard = { a: A, b: B, fee: p.fee, price, priceUnit: `1 ${A} = ${now != null ? fmt(now) : '–'} ${B}`, chg24: r.ch && r.ch['24h'] ? r.ch['24h'].v : null, chg7: r.ch && r.ch['7d'] ? r.ch['7d'].v : null, tvl: usdOr(tvlN, n), vol: a ? usdOr(a.vol, n) : '–', swaps: a ? String(a.swaps) : '–', fees: a ? usdOr(a.fees, n) : '–', apr: a && a.apr != null ? a.apr.toFixed(1) + '%' : '–', lp: a && a.lp != null ? String(a.lp) : '–', resA: fmt(s.ra), resB: fmt(s.rb), keyA: akey(p.a), keyB: akey(p.b), iconA: '', iconB: '', link: LINK + '/#pool=' + acct, asOf: asOf(), network: ctx.native() + ' network' };
   SH.openShare(`${A}/${B} pool`, () => MC.drawPool(d), `${A}/${B} AMM pool on Starsky: ${d.tvl} in the pool, ${d.vol} traded in 24h, ${d.apr} estimated APR`, d.link, `starsky-pool-${A}-${B}.png`.replace(/[^\w.-]/g, '_'));
 }
-function shareDaily(b: { rows: MC.BRow[]; now: M.Snap }) {
+async function shareDaily(b: { rows: MC.BRow[]; now: M.Snap }) {
+  try { await (await import('./network.ts')).networkSample(); } catch {}
   const rows = b.rows, ok = rows.filter(r => r.chg != null && isFinite(r.chg as number) && r.price !== '–');
   const nat = rows.find(r => r.key === 'native'), N: any = (window as any).__nw || {};
   const led: any[] = N.led || [], R: any[] = N.rows || [];
@@ -857,6 +860,30 @@ export function tokenCardFor(k: string, pos?: MC.TokenCard['pos']): MC.TokenCard
   return { name: r.name, sub: isNative(r.a) ? 'Native coin of the network' : 'Issuer ' + short(ctx.show(r.issuer), 8, 5), key: k, icon: '', native: nat, price: r.usdPx != null ? usd(r.usdPx) : r.nativePx != null ? fmt(r.nativePx) + ' ' + nat : '–', priceNative: r.nativePx != null ? fmt(r.nativePx, 6) : '–', usdPerNative: un != null ? usd(un) : '–', chg: r.chg, supply: r.supply != null ? fmt(r.supply, 0) : '–', mcap: r.mcapUsd != null ? usd(r.mcapUsd) : r.mcapNative != null ? fmt(r.mcapNative, 0) + ' ' + nat : '–', tvl: r.tvlUsd != null ? usd(r.tvlUsd) : fmt(r.tvlNative, 0) + ' ' + nat, pooled: r.supply ? ((inPool / r.supply) * 100).toFixed(inPool / r.supply < 0.1 ? 1 : 0) + '%' : '–', vol: x.volN > 0 ? (un != null ? usd(x.volN) : fmt(x.volN, 0)) : '–', pools: String(r.pools), poolLines, pos, link: LINK + '/#token=' + encodeURIComponent(k), asOf: asOf(), network: nat + ' network', isNative: isNative(r.a) };
 }
 async function shareTokenCard(k: string) {
+  await ensureCards().catch(() => {});
   const d = tokenCardFor(k); if (!d) return (window as any).toast && (window as any).toast('Markets are still loading. Try again in a moment.');
   await SH.openShare(d.name + ' card', () => MC.drawTokenCard(d), `${d.name} on Starsky: ${d.price} (24h ${MC.pct(d.chg['24h'] ?? null)}) · market cap ${d.mcap} · ${d.tvl} in pools`, d.link, `starsky-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '')}.png`);
+}
+
+/** Makes sure the share cards have market data even when the Markets page was never opened (e.g. from Home or Portfolio). */
+let ensuring: Promise<void> | null = null;
+export function ensureCards(): Promise<void> {
+  const c = (MK as any).card;
+  if (c && Date.now() - (c.at || 0) < 180000) return Promise.resolve();
+  if (ensuring) return ensuring;
+  ensuring = (async () => {
+    try {
+      await loadLines().catch(() => {});
+      const [regList, bl, refs] = await Promise.all([TK.registry().catch(() => [] as TK.TokenMeta[]), import('./bridge.ts').then(m => m.laneAssets()).catch(() => [] as Asset[]), M.poolRefs()]);
+      const lineAssets: Asset[] = (MK.bal ? MK.bal.lines : []).map((l: any) => ({ c: l.currency, i: l.account }));
+      const t = await M.tokenTable([...lineAssets, ...regList.map(x => x.a), ...bl], true);
+      const acts = new Map<string, Act>();
+      await poolMap(refs, 6, async (p: M.PoolRef) => { const s = t.now.pools.find(x => x.account === p.account); const pa = s ? t.now.px.get(akey(p.a)) : null; acts.set(p.account, await poolActivity(p, t.now, s && pa != null ? s.ra * pa * 2 : null)); });
+      const poolSum = (k: string) => { let vol = 0; for (const p of refs) if (akey(p.a) === k || akey(p.b) === k) vol += (acts.get(p.account) || ({} as Act)).vol || 0; return { vol }; };
+      const vis = t.rows.filter(r => isNative(r.a) || !M.isOldUsd(r.a));
+      (MK as any).card = { rows: vis.map(r => ({ r, volN: (poolSum(r.key).vol || 0) * (t.now.usdPerNative || 1) })), now: t.now, nat: ctx.native(), at: Date.now() };
+      (MK as any).pcard = { rows: refs.map(p => { const s = t.now.pools.find((x: M.PoolState) => x.account === p.account); const pa = t.now.px.get(akey(p.a)); return { p, s, tvlN: s && pa != null ? s.ra * pa * 2 : null, now: s ? M.poolPrice(s, p.a) : null, a: acts.get(p.account), ch: null }; }), now: t.now, at: Date.now() };
+    } finally { ensuring = null; }
+  })();
+  return ensuring;
 }
